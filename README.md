@@ -1,32 +1,33 @@
-# React + TypeScript + Vite
+# Pad Mode
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Bare-minimum Chrome Extension (Manifest V3) starter built with **Vite+**, **React 19**, **Tailwind CSS v4**, **TypeScript**, and **Playwright** E2E testing.
 
-Currently, two official plugins are available:
+## Project Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/manifest.ts` — Typed MV3 manifest (version synced with `package.json`), emitted to `dist/manifest.json`.
+- `src/background/index.ts` — MV3 service worker (ESM → `dist/background.js`).
+- `src/content/index.ts` — Content script (self-contained IIFE → `dist/content.js`).
+- `src/popup/` & `src/options/` — React + Tailwind CSS UI entrypoints (`popup.html`, `options.html`).
+- `src/styles.css` — Tailwind CSS v4 entrypoint (`@import "tailwindcss";`).
+- `e2e/extension.ts` — Playwright fixture that loads `dist/` in headless Chromium and provides `extensionId` + `openTestPage(html)`.
+- `e2e/smoke.spec.ts` — End-to-end smoke tests for content script injection, popup, and options.
+- `scripts/pack.ts` — Zips `dist/` into `release/pad-mode-<version>.zip`.
 
-## React Compiler
+## Commands
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+vp install          # Install dependencies
+vp run ready        # Run all checks, unit tests, and E2E tests
+vp run dev          # Watch & rebuild dist/ on changes
+vp run dev:ui       # Vite dev server with HMR for popup/options UI
+vp run build        # Typecheck + production build into dist/
+vp check            # Format, lint, and typecheck
+vp test --run       # Run unit tests (Vitest + happy-dom)
+vp run test:e2e     # Build + run headless Chromium extension E2E tests
+vp run pack         # Build and zip dist/ into release/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Loading in Chrome
+
+1. Run `vp run build` (or `vp run dev` for watch mode).
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `dist/`.
