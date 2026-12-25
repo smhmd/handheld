@@ -14,7 +14,7 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Target**: something on a page that focus can land on. One card or player is one target, even when built from several links.
 
-**Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike. Its main target is what A does on it.
+**Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike, or by the page marking it as an article. Its main target is what A does on it.
 
 **Stop**: where a move can land: a card, or a target that is in no card.
 
@@ -34,7 +34,7 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Masking**: hiding the pad from a page that would otherwise react to it while Pad Mode is in charge.
 
-**Remote**: the layer that turns the pad into a media remote.
+**Remote**: the layer that turns the pad into a media remote. It opens by itself on a page that is about one video, playing or not, and on moving to that video.
 
 **Player**: a video plus the site's controls around it, treated as one target.
 

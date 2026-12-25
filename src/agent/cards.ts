@@ -30,6 +30,7 @@ const MIN_HEIGHT = 14;
 const LIST_SHARE = 0.3;
 /** A large box around a small link is a stretch of text, better read than jumped to. */
 const TEXT_BOX = { screen: 0.35, main: 0.2 };
+const HEADING_LINK = "h1 a, h2 a, h3 a, h4 a, a:has(h1, h2, h3, h4)";
 /** Controls that stand on their own count as stops too, but links in running text do not. */
 const LOOSE_HEIGHT = 26;
 
@@ -146,10 +147,7 @@ function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target |
       ({ item, rect: own }) =>
         item === card || postAround(item) === item || similarity(own, rect) > 0.75,
     ) ??
-    targets.find(
-      ({ item }) =>
-        item.matches("h1 a, h2 a, h3 a, h4 a, a:has(h1, h2, h3, h4)") && card.contains(item),
-    ) ??
+    targets.find(({ item }) => item.matches(HEADING_LINK) && card.contains(item)) ??
     (rect.bottom - rect.top < ROW_HEIGHT ? leadingLink(targets) : undefined) ??
     bySize.find(({ item }) => item.matches("a[href]")) ??
     bySize[0]
@@ -284,7 +282,9 @@ export function findCards(targets: readonly Target[]): Card[] {
     if (!main) {
       continue;
     }
+    // A linked heading says that the box is an item, whatever else is in it.
     const isText =
+      !main.item.matches(HEADING_LINK) &&
       area(rect) > innerWidth * innerHeight * TEXT_BOX.screen &&
       area(main.rect) < area(rect) * TEXT_BOX.main;
     if (isText) {

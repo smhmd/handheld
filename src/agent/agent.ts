@@ -82,6 +82,8 @@ const ROW_MIN = 14;
 const ROW_SLACK = 4;
 /** How long after pressing play a starting video still counts as the one asked for. */
 const EXPECT_PLAY_MS = 5000;
+/** How long a page gets to show again what it was left from. */
+const RETURN_MS = 4000;
 const SEARCH =
   "input[type=search], [role=searchbox], [role=search] input:not([type=hidden]), input[name=q], input[name=query], input[name=search], input[name=search_query], input[aria-label*=search i], input[placeholder*=search i], textarea[name=q]";
 const REGIONS =
@@ -190,7 +192,13 @@ export class Agent {
       document.addEventListener(type, () => this.ring.raise(), true);
     }
     document.addEventListener("fullscreenchange", () => this.reportPlayer());
-    addEventListener("popstate", () => this.drop());
+    addEventListener("popstate", () => {
+      this.drop();
+      this.returnUntil = performance.now() + RETURN_MS;
+      if (this.awake) {
+        this.emit({ type: "focus", focus: null });
+      }
+    });
   }
 
   async run(command: AgentCommand): Promise<AgentReply> {
@@ -363,6 +371,18 @@ export class Agent {
 
   private playerState: AgentReply["player"] = null;
   private expectPlayUntil = 0;
+  private returnUntil = 0;
+
+  /** Sites that swap pages themselves take a moment to bring back the one that was left. */
+  private comeBack(): void {
+    const left = recall(this.present());
+    if (left) {
+      this.returnUntil = 0;
+      this.settleOn(left, false);
+      this.emit({ type: "focus", focus: this.describeFocus() });
+    }
+  }
+
   private arrivedOnPlayer = false;
 
   /** Pages change on their own: replace a focus that has vanished, and follow the video. */
@@ -375,6 +395,8 @@ export class Agent {
     refreshHoverStyles();
     if (this.focus && !(this.focus.isConnected && isVisible(boxOf(this.focus)))) {
       this.recover();
+    } else if (!this.focus && performance.now() < this.returnUntil) {
+      this.comeBack();
     }
     this.reportPlayer();
   }
@@ -1353,6 +1375,7 @@ export class Agent {
     this.inside = null;
     this.focus = player.video;
     this.player = player;
+    this.anchor = center(toRect(player.container.getBoundingClientRect()));
     // While the pad is a remote there is nothing to point at, and a frame around a film distracts.
     this.ring.hide();
     if (!isFullscreen(player)) {

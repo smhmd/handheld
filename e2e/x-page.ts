@@ -19,7 +19,7 @@ ${["Home", "Explore", "Notifications", "Messages", "Bookmarks", "Profile"].map((
 <script>
 const D = (cls, inner, extra = "") => '<div class="css-175oi2r ' + cls + '" ' + extra + '>' + inner + '</div>';
 const kind = (i) => ["text", "photo", "long", "video", "text", "photo"][i % 6];
-const tall = { text: 118, photo: 430, long: 1010, video: 430 };
+const tall = { text: 118, photo: 430, long: 1070, video: 430 };
 const N = 120, tops = [0]; for (let i = 0; i < N; i++) tops.push(tops[i] + tall[kind(i)]);
 const post = (i) => { const k = kind(i), u = "user" + i;
   const media = k === "photo" ? D("r-9aw3ui", D("r-1p0dtai", '<a href="/' + u + '/status/' + i + '/photo/1" role="link" class="css-175oi2r r-1pi2tsx" id="photo' + i + '">' + D("photo", "") + '</a>')) : k === "video" ? D("r-9aw3ui", D("r-1p0dtai", D("video", '<video muted></video><button role="button" aria-label="Play this video" class="css-175oi2r" style="position:absolute;left:250px;top:120px;width:60px;height:60px" id="play' + i + '">\\u25b6</button>', 'data-testid="videoPlayer"'))) : "";

@@ -353,6 +353,47 @@ test("the content is found though its element has no box of its own", async ({
   expect(await active(page)).toBe("first");
 });
 
+test("a large item with a linked heading stays one stop", async ({ openTestPage, connectPad }) => {
+  const story = (i: number): string => `<div class="story"><a href="#who${i}">Someone ${i}</a>
+    <h2><a id="story${i}" href="#story${i}">Story ${i}</a></h2><a href="#tag${i}">#tag</a><p>Words.</p><button>Save</button></div>`;
+  const page = await openTestPage(`<!doctype html><title>Stories</title>
+    <style>body{margin:0}main{width:760px}.story{height:640px;border-bottom:1px solid}</style>
+    <main>${[1, 2, 3, 4].map(story).join("")}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await expect(page.locator("#story1")).toBeFocused();
+  for (const id of ["story2", "story3"]) {
+    await expect(async () => {
+      await pad.tap("down");
+      await expect(page.locator(`#${id}`)).toBeFocused({ timeout: 400 });
+    }).toPass({ intervals: [0, 0], timeout: 2000 });
+  }
+});
+
+test("going back within a site returns to the item that was opened", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>List</title><main></main><script>
+    const main = document.querySelector("main");
+    const show = () => { main.innerHTML = location.search
+      ? "<h1>Item</h1><p><a href='#more'>More</a></p>"
+      : [1, 2, 3, 4, 5].map((i) => '<div class="row" style="height:90px"><a id="item' + i + '" href="?' + i + '">Item ' + i + ", " + Math.round(performance.now()) + ' ms ago</a> <button>Save</button></div>').join(""); };
+    addEventListener("click", (event) => { const link = event.target.closest("a"); if (!link) return; event.preventDefault(); history.pushState(null, "", link.href); show(); });
+    addEventListener("popstate", () => { main.innerHTML = ""; setTimeout(show, 700); });
+    show();
+  </script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 3);
+  await expect(page.locator("#item3")).toBeFocused();
+  await pad.tap("a");
+  await expect(page.locator("h1")).toBeVisible();
+  await page.waitForTimeout(400);
+  await pad.tap("b");
+  await expect(page.locator("#item3")).toBeFocused();
+  await expect.poll(() => pad.ring()).not.toBeNull();
+});
+
 test("on a page like x.com every post is one stop, long ones too, both ways", async ({
   openTestPage,
   connectPad,

@@ -151,3 +151,30 @@ test("a page about a video is ready to seek before it plays, and again on coming
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
+
+test("down from a video leads to what is below it, not beside it", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const aside = [1, 2, 3, 4, 5, 6]
+    .map(
+      (i) =>
+        `<div class="side" style="height:140px"><a id="side${i}" href="#s${i}" style="display:block;height:90px">Side ${i}</a><button>More</button></div>`,
+    )
+    .join("");
+  const page = await openTestPage(
+    site
+      .replace("</main>", "")
+      .replace(
+        "<main>",
+        `<main style="position:absolute;left:830px;top:0;width:300px">${aside}</main>`,
+      ),
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  // As on YouTube, where the video is not in the main part, focus started out beside it.
+  await expect(page.locator("#side1")).toBeFocused();
+  await expect.poll(() => pad.hud()).toContain("Fullscreen");
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
+});

@@ -95,3 +95,10 @@ describe("controls inside a focused card", () => {
     expect(best(card.rect, "down", [like, next, beside])).toBe("like");
   });
 });
+
+test("down goes to what is below, not to something beside that reaches a little lower", () => {
+  const story = box("story", 272, 169, 651, 628);
+  const next = box("next", 272, 818, 651, 580);
+  const sidebar = box("sidebar", 16, 778, 254, 24);
+  expect(best(story.rect, "down", [sidebar, next], { anchor: 276 })).toBe("next");
+});

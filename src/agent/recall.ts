@@ -54,10 +54,10 @@ export function recall<T extends { item: Element }>(targets: readonly T[]): T | 
   if (!saved || (!saved.href && !saved.name)) {
     return null;
   }
-  return (
-    targets.find(({ item }) => {
-      const { href, name } = trace(item);
-      return href === saved.href && name === saved.name;
-    }) ?? null
-  );
+  const traces = targets.map((target) => ({ target, ...trace(target.item) }));
+  const found =
+    traces.find(({ href, name }) => href === saved.href && name === saved.name) ??
+    // Names can tell the time: "2 minutes ago".
+    traces.find(({ href }) => href !== "" && href === saved.href);
+  return found?.target ?? null;
 }

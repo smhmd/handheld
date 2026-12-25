@@ -81,6 +81,7 @@ const OFF_LINE_WEIGHT = 2;
 /** Sideways, anything in the same row beats anything outside it. */
 const OFF_ROW_PENALTY = 5_000;
 
+const BESIDE_PENALTY = 300;
 const PINNED_PENALTY = 100_000;
 const DIVE_BONUS = -10_000;
 
@@ -142,6 +143,10 @@ export function rankCandidates<T>(
         continue;
       }
       score += OFF_ROW_PENALTY;
+    }
+    if (vertical && !inLine && to.near < from.far - 1) {
+      // Beside the source and only reaching a little further, so not really above or below it.
+      score += BESIDE_PENALTY;
     }
     if (vertical && candidate.pinned && !options.sourcePinned) {
       score += PINNED_PENALTY;
