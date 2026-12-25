@@ -42,20 +42,32 @@ function looks(element: Element): string {
   return [element.localName, element.classList[0], id, element.getAttribute("role")].join("|");
 }
 
+/** Siblings that look alike, by element. Good for one search only, since pages change. */
+type Families = Map<Element, Element[]>;
+
 /** Siblings like this one, itself included, that hold something. */
-function repeats(element: Element): Element[] {
+function repeats(element: Element, families: Families): Element[] {
+  const known = families.get(element);
+  if (known) {
+    return known;
+  }
   const root = element.getRootNode();
   const parent = element.parentElement ?? (root instanceof ShadowRoot ? root : null);
   const look = looks(element);
-  return parent
+  const family = parent
     ? Array.from(parent.children).filter(
-        (sibling) => looks(sibling) === look && sibling.childElementCount > 0,
+        (sibling) => sibling.childElementCount > 0 && looks(sibling) === look,
       )
     : [];
+  // In a long list, comparing every item with every other would take most of the search.
+  for (const member of [element, ...family]) {
+    families.set(member, family);
+  }
+  return family;
 }
 
-function isRepeated(element: Element): boolean {
-  const family = repeats(element);
+function isRepeated(element: Element, families: Families): boolean {
+  const family = repeats(element, families);
   if (family.length !== 2) {
     return family.length >= MIN_SIBLINGS;
   }
@@ -81,7 +93,7 @@ function isCardSized(rect: Rect): boolean {
 }
 
 /** The outermost repeat around an element that is not itself made of large repeats. */
-export function cardAround(element: Element): Element | null {
+export function cardAround(element: Element, families: Families = new Map()): Element | null {
   const repeating: { element: Element; rect: Rect }[] = [];
   let steps = 0;
   for (
@@ -92,7 +104,7 @@ export function cardAround(element: Element): Element | null {
     if (current === document.body) {
       break;
     }
-    if (current.localName === "p" || !isRepeated(current)) {
+    if (current.localName === "p" || !isRepeated(current, families)) {
       continue;
     }
     const rect = toRect(current.getBoundingClientRect());
@@ -103,7 +115,7 @@ export function cardAround(element: Element): Element | null {
   let found: { element: Element; rect: Rect } | null = null;
   for (const candidate of repeating) {
     if (found) {
-      const peers = repeats(found.element).map((peer) =>
+      const peers = repeats(found.element, families).map((peer) =>
         area(toRect(peer.getBoundingClientRect())),
       );
       const filled = peers.reduce((sum, peer) => sum + peer, 0);
@@ -223,9 +235,10 @@ function standalone(target: Target): Card {
 export function findCards(targets: readonly Target[]): Card[] {
   const groups = new Map<Element, Target[]>();
   const small: Target[] = [];
+  const families: Families = new Map();
   const cards: Card[] = [];
   for (const target of targets) {
-    const element = cardAround(target.item);
+    const element = cardAround(target.item, families);
     if (element) {
       groups.set(element, [...(groups.get(element) ?? []), target]);
     } else if (standsAlone(target)) {

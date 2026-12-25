@@ -269,6 +269,11 @@ export class Scroller {
     return this.speed.x !== 0 || this.speed.y !== 0;
   }
 
+  /** Whether anything is scrolling, by hand or on its way somewhere. */
+  isMoving(): boolean {
+    return this.frame !== 0;
+  }
+
   private start(): void {
     if (!this.frame) {
       if (this.velocity.x !== 0 || this.velocity.y !== 0) {

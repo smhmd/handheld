@@ -11,7 +11,8 @@ const STYLES = `
   position: absolute; left: 0; top: 0; box-sizing: border-box; contain: layout style; opacity: 0;
   border: 3px solid #4c9dff; box-shadow: 0 0 0 2px #fffffff2;
 }
-.ring.on { opacity: 1; }
+/* A layer of its own. Without one, each step it takes makes the browser sort out all the page's layers. */
+.ring.on { opacity: 1; will-change: transform; }
 .ring.editing { border-color: #35d07f; }
 `;
 
@@ -37,7 +38,7 @@ export class Ring {
   private shown: Rect | null = null;
   /** Where the current move began. The end is wherever the target is by then. */
   private flight: { from: Rect; since: number } | null = null;
-  private drawn = "";
+  private drawn: string | null = null;
   private frame = 0;
 
   constructor(locate: () => Rect | null) {
@@ -143,15 +144,20 @@ export class Ring {
     const top = Math.round(Math.max(3, rect.top - GAP));
     const width = Math.round(Math.min(innerWidth - 3, rect.right + GAP)) - left;
     const height = Math.round(Math.min(innerHeight - 3, rect.bottom + GAP)) - top;
-    const next = `${left} ${top} ${width} ${height}`;
+    const isInView = width > 0 && height > 0;
+    // Off screen every place is the same, so scrolling on costs nothing.
+    const next = isInView ? `${left} ${top} ${width} ${height}` : "";
     if (next === this.drawn) {
       return;
     }
     this.drawn = next;
     const { style } = this.ring;
+    style.visibility = isInView ? "visible" : "hidden";
+    if (!isInView) {
+      return;
+    }
     style.transform = `translate(${left}px, ${top}px)`;
-    style.width = `${Math.max(0, width)}px`;
-    style.height = `${Math.max(0, height)}px`;
-    style.visibility = width > 0 && height > 0 ? "visible" : "hidden";
+    style.width = `${width}px`;
+    style.height = `${height}px`;
   }
 }

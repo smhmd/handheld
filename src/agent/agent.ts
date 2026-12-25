@@ -46,6 +46,7 @@ import {
   isVisible,
   nameOf,
   queryAll,
+  refreshRoots,
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
@@ -135,6 +136,15 @@ function describe(element: Element): Pick<FocusInfo, "kind" | "label"> {
   return { kind: element.matches("a[href]") ? "link" : "button", label };
 }
 
+/** Commands that come in quick succession while something is held, so each has to be cheap. */
+function isPassing(command: AgentCommand, outcome: AgentOutcome): boolean {
+  return (
+    (command.type === "move" && outcome.type === "moved") ||
+    (command.type === "scroll" && (command.x !== 0 || command.y !== 0)) ||
+    (command.type === "pointer" && command.phase === "move")
+  );
+}
+
 /** The ring already marks the focus. A browser outline inside it only looks like a mistake. */
 const focusOutline = new CSSStyleSheet();
 focusOutline.replaceSync(":focus { outline: none !important; }");
@@ -193,21 +203,30 @@ export class Agent {
     }
     return {
       outcome,
-      focus: this.describeFocus(),
+      focus: this.describeFocus(isPassing(command, outcome)),
       player: this.playerState,
       at: this.focusPoint(),
     };
   }
 
-  private describeFocus(): FocusInfo | null {
+  private hasMore = false;
+
+  /**
+   * Whether there is anything to look inside for takes a search. In passing, the last answer will do:
+   * it is mostly the same from card to card, and `restHere` reports again once focus stops.
+   */
+  private describeFocus(inPassing = false): FocusInfo | null {
     if (!this.focus) {
       return null;
     }
-    const whole = this.inside ? null : this.card;
+    if (!inPassing) {
+      const whole = this.inside || this.isText ? null : this.card;
+      this.hasMore = whole !== null && this.controlsIn(whole).length > 0;
+    }
     return {
       ...describe(this.focus),
       ...(this.isText ? { kind: "text-block" as const } : {}),
-      more: whole !== null && !this.isText && this.controlsIn(whole).length > 0,
+      more: this.hasMore && this.card !== null && !this.inside && !this.isText,
       inside: this.inside !== null,
     };
   }
@@ -293,8 +312,8 @@ export class Agent {
   }
 
   /** Shows the ring if there is something on screen to put it on. */
-  private showFocus(): boolean {
-    const isUsable = this.focusIsUsable();
+  private showFocus(scope = this.scope()): boolean {
+    const isUsable = this.focusIsUsable(scope);
     if (isUsable) {
       this.ring.show(this.ringElement());
     }
@@ -343,6 +362,11 @@ export class Agent {
 
   /** Pages change on their own: replace a focus that has vanished, and follow the video. */
   private check(): void {
+    // Scrolling needs every frame, and none of this matters until it stops.
+    if (this.scroller.isMoving()) {
+      return;
+    }
+    refreshRoots();
     refreshHoverStyles();
     if (this.focus && !(this.focus.isConnected && isVisible(boxOf(this.focus)))) {
       this.recover();
@@ -400,13 +424,13 @@ export class Agent {
     );
   }
 
-  private focusIsUsable(): boolean {
+  private focusIsUsable(scope = this.scope()): boolean {
     return (
       this.focus !== null &&
       this.focus.isConnected &&
       isVisible(boxOf(this.focus)) &&
       isOnScreen(this.settled(this.focusRect(), false), this.scroller.bottomInset) &&
-      this.isInScope(this.focus)
+      this.isInScope(this.focus, scope)
     );
   }
 
@@ -415,8 +439,7 @@ export class Agent {
     return this.controls ?? openModal() ?? openPopup();
   }
 
-  private isInScope(element: Element): boolean {
-    const scope = this.scope();
+  private isInScope(element: Element, scope = this.scope()): boolean {
     return !scope || containsDeep(scope, element);
   }
 
@@ -431,8 +454,7 @@ export class Agent {
     };
   }
 
-  private targets(reach?: number): Target[] {
-    const root = this.scope();
+  private targets(reach?: number, root = this.scope()): Target[] {
     return collect({
       root,
       pinnedOnly: !root && isPageCovered(),
@@ -596,13 +618,14 @@ export class Agent {
     if (this.controls) {
       this.keepControlsShown();
     }
-    if (!this.showFocus()) {
+    const scope = this.scope();
+    if (!this.showFocus(scope)) {
       return this.landOnScreen(dir);
     }
     const { x, y } = delta(dir);
     const vertical = y !== 0;
     const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
-    const targets = this.targets();
+    const targets = this.targets(undefined, scope);
     if (this.controls) {
       return this.toControl(dir, targets, null) ?? this.bump(dir);
     }
@@ -808,7 +831,12 @@ export class Agent {
   /** A card's controls other than the one A already presses, in reading order. */
   private controlsIn(whole: Element): Target[] {
     const box = cardRect(whole);
-    return this.present()
+    return this.targets(0)
+      .filter((target) =>
+        [target, ...(target.twins ?? [])].some(({ item }) => cardHolds(whole, item)),
+      )
+      .map((target) => this.usable(target))
+      .filter((target) => target !== undefined)
       .filter(
         ({ item, rect, twins }) =>
           item !== whole &&

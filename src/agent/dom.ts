@@ -16,17 +16,21 @@ export function shadowOf(element: Element): ShadowRoot | null {
 const ROOTS_LIFETIME_MS = 400;
 let roots: (Document | ShadowRoot)[] = [];
 let rootsAt = -Infinity;
+/** The same shadow roots by their host. */
+let shadowRoots = new Map<Element, ShadowRoot>();
 
 /** The document and every shadow root in it. Remembered briefly, since finding them is a full walk. */
 export function allRoots(): readonly (Document | ShadowRoot)[] {
   const now = performance.now();
   if (now - rootsAt > ROOTS_LIFETIME_MS) {
     roots = [document];
+    shadowRoots = new Map();
     for (const root of roots) {
       for (const element of root.querySelectorAll("*")) {
         const shadow = element.localName === HOST_TAG ? null : shadowOf(element);
         if (shadow) {
           roots.push(shadow);
+          shadowRoots.set(element, shadow);
         }
       }
     }
@@ -39,8 +43,38 @@ export function forgetRoots(): void {
   rootsAt = -Infinity;
 }
 
+let isUnchanged = false;
+const additions = new MutationObserver(() => {
+  isUnchanged = false;
+  // One change is all there is to know until the next walk.
+  additions.disconnect();
+});
+
+/** For looking in regularly: walks the page again only if something was added to it since last time. */
+export function refreshRoots(): void {
+  if (isUnchanged) {
+    rootsAt = performance.now();
+    return;
+  }
+  forgetRoots();
+  for (const root of allRoots()) {
+    additions.observe(root, { childList: true, subtree: true });
+  }
+  isUnchanged = true;
+}
+
 export function queryAll(selector: string): Element[] {
   return allRoots().flatMap((root) => Array.from(root.querySelectorAll(selector)));
+}
+
+/** The children as rendered: a shadow root's in place of its host's, and what a slot was given. */
+export function childrenOf(element: Element): ArrayLike<Element> & Iterable<Element> {
+  if (element instanceof HTMLSlotElement) {
+    const given = element.assignedElements();
+    return given.length > 0 ? given : element.children;
+  }
+  const root = shadowRoots.get(element);
+  return root ? root.children : element.children;
 }
 
 /** The parent as rendered: through slots and out of shadow roots. */

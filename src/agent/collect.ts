@@ -9,7 +9,9 @@ import {
   type Rect,
 } from "../shared/geometry.ts";
 import {
+  allRoots,
   ancestors,
+  childrenOf,
   containsDeep,
   hit,
   HOST_TAG,
@@ -161,17 +163,124 @@ function isUsable(element: Element, faded: boolean): boolean {
   );
 }
 
+interface PointerArea {
+  /** The outermost element with the cursor, which is what would be pressed. */
+  control: Element;
+  rect: Rect;
+}
+
+/** What an element takes over from the one around it. */
+interface Above {
+  /** The nearest element with a box. */
+  box: Element;
+  /** The outermost element of an unbroken run with the pointer cursor. */
+  control: Element | null;
+  /** Whether that control is more than a screen away. */
+  isFar: boolean;
+  /** Whether a control found some other way already accounts for what is in here. */
+  covers: boolean;
+}
+
+/** Whether a rect touches the screen, or comes within so many screens of it. */
+function isWithin({ left, top, right, bottom }: Rect, screens: number): boolean {
+  return (
+    bottom > -innerHeight * screens &&
+    top < innerHeight * (1 + screens) &&
+    right > -innerWidth * screens &&
+    left < innerWidth * (1 + screens)
+  );
+}
+
+/**
+ * Where on the page a control could be found by its cursor. Reads the style of every element, which
+ * on pages with many layers is still far quicker than asking what is at hundreds of points.
+ */
+function pointerAreas(taken: ReadonlySet<Element>): PointerArea[] {
+  // Up to date with the page, for `childrenOf`.
+  allRoots();
+  const holders = new Set<Element>();
+  for (const element of taken) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (holders.has(parent)) {
+        break;
+      }
+      holders.add(parent);
+    }
+  }
+  const areas: PointerArea[] = [];
+  const visit = (element: Element, above: Above): void => {
+    const style = getComputedStyle(element);
+    const isPointer = style.cursor === "pointer";
+    const children = childrenOf(element);
+    if (!isPointer && children.length === 0) {
+      return;
+    }
+    const { display } = style;
+    if (display === "none") {
+      return;
+    }
+    const isTaken = taken.has(element);
+    const isCovered = above.covers || isTaken;
+    // Without a box of its own, its text is somewhere in its parent's.
+    const box = display === "contents" ? above.box : element;
+    let control: Element | null = null;
+    let { isFar } = above;
+    if (isPointer) {
+      control = above.control ?? element;
+      const isCandidate =
+        !isCovered &&
+        control !== document.body &&
+        control !== document.documentElement &&
+        !holders.has(control);
+      isFar &&= above.control !== null && style.position !== "fixed";
+      if (isCandidate && !isFar) {
+        const rect = toRect(box.getBoundingClientRect());
+        if (isWithin(rect, 0)) {
+          areas.push({ control, rect });
+        } else if (control === element) {
+          // What is in a control this far off is not on screen either, and need not be measured.
+          isFar = area(rect) > 0 && !isWithin(rect, 1);
+        }
+      }
+    }
+    const next = { box, control, isFar, covers: isTaken || (isPointer && isCovered) };
+    for (const child of children) {
+      visit(child, next);
+    }
+  };
+  const root = document.documentElement;
+  visit(root, { box: root, control: null, isFar: false, covers: false });
+  return areas;
+}
+
+/** Once a row of samples has taken this long, finding out which of them matter is quicker. */
+const SLOW_ROW_MS = 2;
+
 /** Script-only buttons give themselves away by their cursor. Sampled, so the cost has a ceiling. */
 function clickableBySight(taken: Set<Element>): Element[] {
   const found = new Set<Element>();
   const columns = 24;
   const rows = 16;
+  let areas: PointerArea[] | null = null;
   for (let row = 0; row < rows; row += 1) {
+    const started = performance.now();
     for (let column = 0; column < columns; column += 1) {
-      const element = hit(
-        ((column + 0.5) / columns) * innerWidth,
-        ((row + 0.5) / rows) * innerHeight,
-      );
+      if (!areas && performance.now() - started > SLOW_ROW_MS) {
+        areas = pointerAreas(taken);
+      }
+      const x = ((column + 0.5) / columns) * innerWidth;
+      const y = ((row + 0.5) / rows) * innerHeight;
+      const isWorthAsking =
+        !areas ||
+        areas.some(
+          ({ control, rect }) =>
+            x >= rect.left &&
+            x <= rect.right &&
+            y >= rect.top &&
+            y <= rect.bottom &&
+            !found.has(control),
+        );
+      const element = isWorthAsking ? hit(x, y) : null;
       if (!element || getComputedStyle(element).cursor !== "pointer") {
         continue;
       }
