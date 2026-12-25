@@ -1,22 +1,25 @@
 import { type Button } from "../pad/buttons.ts";
 
-/** Things a button can do on a page. The labels are what settings and the menu show. */
+/** Things a button can do. The labels are what settings, prompts and the menu show. */
 export const ACTIONS = {
   activate: "Select",
   back: "Back",
-  secondary: "Open in background tab",
-  launcher: "Search and go",
+  "look-inside": "Look inside an item",
   "site-search": "Search this site",
+  "next-region": "Next part of page",
+  top: "Top of page and back",
+  cursor: "Cursor",
+  menu: "Menu",
+  background: "Open in new tab",
+  launcher: "Address and tabs",
   "previous-tab": "Previous tab",
   "next-tab": "Next tab",
-  "next-region": "Next part of page",
-  menu: "Quick menu",
-  cursor: "Free cursor",
-  forward: "Forward",
-  reload: "Reload",
+  "new-tab": "New tab",
   "close-tab": "Close tab",
   "reopen-tab": "Reopen closed tab",
-  "new-tab": "New tab",
+  forward: "Forward",
+  reload: "Reload",
+  bookmark: "Bookmark",
   none: "Nothing",
 } as const;
 
@@ -26,21 +29,43 @@ export type ActionId = keyof typeof ACTIONS;
 export type BindableButton = Exclude<Button, "up" | "down" | "left" | "right" | "lt" | "rt">;
 export type Bindings = Record<BindableButton, ActionId>;
 
-export const DEFAULT_BINDINGS: Bindings = {
+/** A tap acts on the page. */
+export const DEFAULT_TAPS: Bindings = {
   a: "activate",
   b: "back",
-  x: "secondary",
-  y: "launcher",
+  x: "look-inside",
+  y: "site-search",
   lb: "previous-tab",
   rb: "next-tab",
   view: "next-region",
   menu: "menu",
-  l3: "site-search",
+  l3: "top",
   r3: "cursor",
+};
+
+/**
+ * Holding acts on the browser. A button with a hold can only act once it is released, so the ones
+ * used most, or in bursts, have none.
+ */
+export const DEFAULT_HOLDS: Bindings = {
+  a: "none",
+  b: "close-tab",
+  x: "background",
+  y: "launcher",
+  lb: "none",
+  rb: "none",
+  view: "new-tab",
+  menu: "reopen-tab",
+  l3: "none",
+  r3: "none",
 };
 
 export const ACTION_IDS = Object.keys(ACTIONS).filter((id): id is ActionId => id in ACTIONS);
 
-export const BINDABLE_BUTTONS = Object.keys(DEFAULT_BINDINGS).filter(
-  (button): button is BindableButton => button in DEFAULT_BINDINGS,
+export const BINDABLE_BUTTONS = Object.keys(DEFAULT_TAPS).filter(
+  (button): button is BindableButton => button in DEFAULT_TAPS,
 );
+
+export function isBindable(button: Button): button is BindableButton {
+  return button in DEFAULT_TAPS;
+}

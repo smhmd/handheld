@@ -38,6 +38,8 @@ export class Ui {
   private readonly prompts = h("prompts");
   private readonly toastBox = h("toast");
   private readonly cursor = h("cursor");
+  private readonly hold = h("hold");
+  private holding = "";
   private readonly dialogs: { element: HTMLDialogElement; input: DialogInput }[] = [];
   private family: PadFamily = "xbox";
   private swapped = false;
@@ -52,7 +54,7 @@ export class Ui {
     this.root.adoptedStyleSheets = [sheet];
     this.layer.popover = "manual";
     this.bar.append(this.prompts);
-    this.layer.append(this.bar, this.toastBox, this.cursor);
+    this.layer.append(this.bar, this.toastBox, this.hold, this.cursor);
     this.root.append(this.layer);
     this.isolateKeys();
     for (const type of ["toggle", "fullscreenchange"]) {
@@ -132,6 +134,36 @@ export class Ui {
     }
   }
 
+  /** A button is being held for something. The line fills up until it happens. */
+  showHold(button: GlyphName, label: string, ms: number): void {
+    if (this.holding === label) {
+      return;
+    }
+    this.holding = label;
+    this.mount();
+    const line = h("line");
+    this.hold.replaceChildren(this.glyph(button), h("", label), line);
+    this.hold.className = "hold on";
+    line.animate([{ scale: "0 1" }, { scale: "1 1" }], { duration: ms, fill: "forwards" });
+  }
+
+  endHold(isDone: boolean): void {
+    if (this.holding) {
+      this.holding = "";
+      this.hold.className = "hold";
+      if (isDone) {
+        this.hold.animate(
+          [
+            { scale: "1", opacity: 1 },
+            { scale: "1.1", opacity: 1 },
+            { scale: "1", opacity: 0 },
+          ],
+          { duration: 260, easing: "ease-out" },
+        );
+      }
+    }
+  }
+
   toast(...content: Child[]): void {
     this.mount();
     this.toastBox.replaceChildren(...content);
@@ -178,6 +210,7 @@ export class Ui {
     this.lastPrompts = "";
     this.lastNudge = -Infinity;
     this.showBar(false);
+    this.endHold(false);
     this.hideCursor();
   }
 

@@ -28,7 +28,7 @@ async function play(page: Page, pad: FakePad): Promise<void> {
   await expect.poll(async () => (await state(page)).paused).toBe(false);
 }
 
-test("the player is one target, with play, seek and volume on the pad", async ({
+test("the player is one target, with play and seek on the pad", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -38,13 +38,8 @@ test("the player is one target, with play, seek and volume on the pad", async ({
   expect(await pad.hud()).toContain("Pause");
   await pad.tap("right", 2);
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(19);
-  await pad.tap("rb");
-  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(49);
   await pad.tap("left");
-  await expect.poll(async () => (await state(page)).time).toBeLessThan(45);
-  await pad.sticks({ ry: 1 });
-  await expect.poll(async () => (await state(page)).volume).toBeLessThan(0.7);
-  await pad.sticks({});
+  await expect.poll(async () => (await state(page)).time).toBeLessThan(18);
   await pad.tap("a");
   await expect.poll(async () => (await state(page)).paused).toBe(true);
   await pad.tap("b");
@@ -81,12 +76,22 @@ test("fullscreen uses the site's own button, and B leaves it", async ({
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
-  await pad.tap("y");
+  await pad.tap("view");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
   await expect.poll(() => pad.hud()).toContain("Exit fullscreen");
+  // In fullscreen the whole pad belongs to the video.
+  await pad.tap("rb");
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(29);
+  await pad.sticks({ ry: 1 });
+  await expect.poll(async () => (await state(page)).volume).toBeLessThan(0.7);
+  await pad.sticks({});
   await pad.tap("b");
   await expect.poll(async () => (await state(page)).full).toBeNull();
-  await expect.poll(() => pad.hud()).not.toContain("Exit fullscreen");
+  // And in and out again, without having to find the video each time.
+  for (const full of ["shell", null, "shell", null]) {
+    await pad.tap("view");
+    await expect.poll(async () => (await state(page)).full).toBe(full);
+  }
 });
 
 test("down reaches the site's controls and B returns to the remote", async ({
@@ -96,7 +101,7 @@ test("down reaches the site's controls and B returns to the remote", async ({
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
-  await pad.tap("y");
+  await pad.tap("view");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
   await pad.tap("down");
   await expect.poll(() => pad.hud()).toContain("Done");

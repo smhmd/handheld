@@ -164,13 +164,39 @@ test("the cursor clicks what focus cannot reach, and drags", async ({
   const log = await page.evaluate<string[]>("log");
   expect(log[0]).toBe("pointerdown");
   expect(log.filter((entry) => entry === "drag").length).toBeGreaterThan(1);
-  expect(await pad.hud()).toContain("Exit cursor");
   await pad.tap("b");
-  await expect.poll(() => pad.hud()).not.toContain("Exit cursor");
+  await expect.poll(() => pad.hud()).not.toContain("Right click");
+});
+
+test("the D-pad takes the cursor along to what it focuses", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Both</title><style>a{position:absolute;width:120px;height:40px;background:#ddd}</style><main>
+    <a id="one" href="#1" style="left:100px;top:80px">One</a><a id="two" href="#2" style="left:500px;top:80px">Two</a>
+    <a id="three" href="#3" style="left:500px;top:400px">Three</a></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("r3");
+  // It starts where focus was, not in the middle of the screen.
+  expect(await pad.cursor()).toEqual({ x: 160, y: 100 });
+  await pad.tap("right");
+  await expect.poll(async () => Math.round((await pad.cursor()).x)).toBe(560);
+  // Moved away by stick, the D-pad carries on from wherever the cursor is.
+  await pad.sticks({ ly: 1 });
+  await expect.poll(async () => (await pad.cursor()).y).toBeGreaterThan(360);
+  await pad.sticks({});
+  expect(await pad.ring()).toBeNull();
+  await pad.tap("up");
+  expect(await active(page)).toBe("two");
+  await expect.poll(async () => Math.round((await pad.cursor()).y)).toBe(100);
+  await pad.tap("r3");
+  expect(await pad.ring()).not.toBeNull();
 });
 
 test.describe("tabs and going places", () => {
-  test("X opens a background tab, the bumpers switch to it, B closes it again", async ({
+  test("holding X opens a background tab, the bumpers switch to it, B closes it again", async ({
     context,
     frontTab,
     openTestPage,
@@ -183,7 +209,7 @@ test.describe("tabs and going places", () => {
     const pad = await connectPad(page);
     await pad.tap("down");
     const opened = context.waitForEvent("page");
-    await pad.tap("x");
+    await pad.hold("x");
     const second = await opened;
     await expect(second).toHaveTitle("Second");
     await pad.tap("rb");
@@ -193,6 +219,47 @@ test.describe("tabs and going places", () => {
     await secondPad.tap("b");
     await closed;
     await expect.poll(frontTab).toBe("First");
+  });
+
+  test("Y searches the site itself, and results get focus", async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page =
+      await openTestPage(`<!doctype html><title>Shop</title><header><form onsubmit="event.preventDefault();history.pushState(null,'','?q='+q.value);list.innerHTML='<h3><a id=hit href=/1>Result</a></h3>'">
+      <input id="q" type="search" aria-label="Search"></form></header><main id="list"><p>Welcome</p></main>`);
+    const pad = await connectPad(page);
+    await pad.tap("y");
+    await expect(page.locator("#q")).toBeFocused();
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
+    await pad.tap("a");
+    await pad.tap("menu");
+    await expect.poll(() => active(page)).toBe("hit");
+  });
+
+  test("holding shows what is coming, and letting go early is still a tap", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage({
+      "/": `<!doctype html><title>One</title><a href="/two">x</a>`,
+      "/two": `<!doctype html><title>Two</title>${links}`,
+    });
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("a");
+    await expect(page).toHaveTitle("Two");
+    await page.waitForTimeout(400);
+    await pad.down("b");
+    await expect.poll(() => pad.holdShown()).toContain("Close tab");
+    await pad.up("b");
+    await expect(page).toHaveTitle("One");
+    expect(context.pages()).toContain(page);
+    const closed = page.waitForEvent("close");
+    await page.waitForTimeout(400);
+    await pad.hold("b").catch(() => null);
+    await closed;
   });
 
   test("the launcher finds open tabs and goes to typed addresses", async ({
@@ -208,7 +275,7 @@ test.describe("tabs and going places", () => {
     await other.goto(`${page.url()}g`);
     await page.bringToFront();
     const pad = await connectPad(page);
-    await pad.tap("y");
+    await pad.hold("y");
     await expect.poll(() => pad.hud()).toContain("Open tabs");
     expect(await pad.hud()).toContain("Arrived");
     // A real keyboard works in the launcher too, and the page never sees the keys.

@@ -6,6 +6,9 @@ const EASE = 0.24;
 /** Focus is kept this far from the edges of the screen, so what comes next is already visible. */
 const MARGIN_Y = 0.22;
 const MARGIN_X = 0.08;
+const INERTIA_SECONDS = 0.05;
+/** Letting go means stop, softened only enough not to jolt. */
+const STOP_SECONDS = 0.02;
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -27,7 +30,22 @@ function scrolls(value: string): boolean {
  */
 const ROUNDING = 3;
 
+/** Containers that turned out not to move, whatever their styles say. Asked again after a while. */
+const immovable = new WeakMap<Element, number>();
+const IMMOVABLE_MS = 3000;
+
 export function canScroll(element: Element, x: number, y: number): boolean {
+  if (performance.now() - (immovable.get(element) ?? -Infinity) < IMMOVABLE_MS) {
+    return false;
+  }
+  if (
+    element === document.body &&
+    element !== rootScroller() &&
+    getComputedStyle(document.documentElement).overflowY === "visible"
+  ) {
+    // The browser gives the body's scrolling to the window, so moving the body does nothing.
+    return false;
+  }
   const room =
     (y < 0 && element.scrollTop > ROUNDING) ||
     (y > 0 && element.scrollTop < element.scrollHeight - element.clientHeight - ROUNDING) ||
@@ -116,6 +134,13 @@ interface Glide {
   y: number;
 }
 
+/** Part of the way there, but always at least a pixel: less is rounded away and never arrives. */
+function ease(distance: number, share: number): number {
+  return Math.abs(distance) < 2
+    ? distance
+    : Math.sign(distance) * Math.max(1, Math.abs(distance) * share);
+}
+
 /** Moves scroll containers smoothly, and can be given a new destination mid-way. */
 export class Scroller {
   /** Space the HUD or keyboard takes at the bottom of the screen. */
@@ -123,6 +148,8 @@ export class Scroller {
 
   private readonly glides = new Map<Element, Glide>();
   private velocity = { x: 0, y: 0 };
+  /** Follows `velocity` with a little inertia, so speed never changes abruptly. */
+  private speed = { x: 0, y: 0 };
   private rest = { x: 0, y: 0 };
   private driven: { x: Element | null; y: Element | null } = { x: null, y: null };
   private frame = 0;
@@ -142,10 +169,7 @@ export class Scroller {
 
   /** In pixels per second. Zero stops. */
   setVelocity(x: number, y: number): void {
-    if (x === 0 && y === 0) {
-      this.driven = { x: null, y: null };
-      this.rest = { x: 0, y: 0 };
-    } else {
+    if (x !== 0 || y !== 0) {
       this.glides.clear();
     }
     this.velocity = { x, y };
@@ -218,12 +242,22 @@ export class Scroller {
   stop(): void {
     this.glides.clear();
     this.velocity = { x: 0, y: 0 };
+    this.speed = { x: 0, y: 0 };
     cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
 
+  /** Whether the page is still moving after the pad has let go. */
+  isCoasting(): boolean {
+    return this.speed.x !== 0 || this.speed.y !== 0;
+  }
+
   private start(): void {
     if (!this.frame) {
+      if (this.velocity.x !== 0 || this.velocity.y !== 0) {
+        // The first frame must already count, or a light tap on a trigger would do nothing.
+        this.speed = { x: this.velocity.x / 4, y: this.velocity.y / 4 };
+      }
       this.last = performance.now();
       this.frame = requestAnimationFrame((now) => this.tick(now));
     }
@@ -243,23 +277,33 @@ export class Scroller {
       }
       const before = { x: element.scrollLeft, y: element.scrollTop };
       element.scrollBy({
-        left: Math.abs(x) < 2 ? x : x * share,
-        top: Math.abs(y) < 2 ? y : y * share,
+        left: ease(x, share),
+        top: ease(y, share),
         behavior: "instant",
       });
-      // The page would not go further, for example because it shrank or snaps.
+      // It would not go further, for example because the page shrank.
       if (element.scrollLeft === before.x && element.scrollTop === before.y) {
         this.glides.delete(element);
+        if (Math.abs(x) + Math.abs(y) > ROUNDING * 2) {
+          immovable.set(element, now);
+        }
       }
     }
-    const busy = this.glides.size > 0 || this.velocity.x !== 0 || this.velocity.y !== 0;
+    const busy = this.glides.size > 0 || this.speed.x !== 0 || this.speed.y !== 0;
     this.frame = busy ? requestAnimationFrame((next) => this.tick(next)) : 0;
   }
 
   private drive(seconds: number): void {
     for (const axis of ["x", "y"] as const) {
-      const speed = this.velocity[axis];
+      const wanted = this.velocity[axis];
+      const inertia = wanted === 0 ? STOP_SECONDS : INERTIA_SECONDS;
+      const eased =
+        this.speed[axis] + (wanted - this.speed[axis]) * (1 - Math.exp(-seconds / inertia));
+      const speed = wanted === 0 && Math.abs(eased) < 60 ? 0 : eased;
+      this.speed[axis] = speed;
       if (speed === 0) {
+        this.driven[axis] = null;
+        this.rest[axis] = 0;
         continue;
       }
       const dx = axis === "x" ? speed : 0;

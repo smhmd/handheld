@@ -1,5 +1,11 @@
 import { type PadFamily } from "../pad/glyphs.ts";
-import { ACTION_IDS, BINDABLE_BUTTONS, DEFAULT_BINDINGS, type Bindings } from "./actions.ts";
+import {
+  ACTION_IDS,
+  BINDABLE_BUTTONS,
+  DEFAULT_HOLDS,
+  DEFAULT_TAPS,
+  type Bindings,
+} from "./actions.ts";
 
 /**
  * auto: yield when the page uses the pad itself. on: always Pad Mode, masking the pad from the
@@ -11,8 +17,6 @@ export interface Settings {
   glyphs: "auto" | PadFamily;
   /** Whether the right-hand face button confirms. Auto follows the pad: on for Nintendo. */
   swapConfirm: "auto" | "on" | "off";
-  /** What jumps between whole items. The other one reaches every control. */
-  jump: "stick" | "dpad" | "off";
   deadzone: number;
   scrollSpeed: number;
   cursorSpeed: number;
@@ -21,14 +25,14 @@ export interface Settings {
   keyboard: boolean;
   haptics: boolean;
   sounds: boolean;
-  bindings: Bindings;
+  taps: Bindings;
+  holds: Bindings;
   sites: Record<string, SiteMode>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   glyphs: "auto",
   swapConfirm: "auto",
-  jump: "stick",
   deadzone: 0.18,
   scrollSpeed: 1,
   cursorSpeed: 1,
@@ -37,7 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboard: true,
   haptics: true,
   sounds: false,
-  bindings: DEFAULT_BINDINGS,
+  taps: DEFAULT_TAPS,
+  holds: DEFAULT_HOLDS,
   sites: {},
 };
 
@@ -61,21 +66,28 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? { ...value } : {};
 }
 
+function parseBindings(value: unknown, defaults: Bindings): Bindings {
+  const raw = record(value);
+  const bindings = { ...defaults };
+  for (const button of BINDABLE_BUTTONS) {
+    bindings[button] = pick(raw[button], ACTION_IDS, defaults[button]);
+  }
+  return bindings;
+}
+
 /** Stored settings may come from an older version, so every field is checked. */
 export function parseSettings(stored: unknown): Settings {
   const raw = record(stored);
   const base = DEFAULT_SETTINGS;
-  const rawBindings = record(raw["bindings"]);
-  const bindings = { ...DEFAULT_BINDINGS };
-  for (const button of BINDABLE_BUTTONS) {
-    bindings[button] = pick(rawBindings[button], ACTION_IDS, DEFAULT_BINDINGS[button]);
-  }
+  const taps = parseBindings(raw["taps"], DEFAULT_TAPS);
+  const holds = parseBindings(raw["holds"], DEFAULT_HOLDS);
+  const bound = [...Object.values(taps), ...Object.values(holds)];
   // Without these there would be no way back into the settings by pad.
-  if (!Object.values(bindings).includes("menu")) {
-    bindings.menu = "menu";
+  if (!bound.includes("menu")) {
+    taps.menu = "menu";
   }
-  if (!Object.values(bindings).includes("activate")) {
-    bindings.a = "activate";
+  if (!Object.values(taps).includes("activate")) {
+    taps.a = "activate";
   }
   const sites: Record<string, SiteMode> = {};
   for (const [host, mode] of Object.entries(record(raw["sites"]))) {
@@ -87,7 +99,6 @@ export function parseSettings(stored: unknown): Settings {
   return {
     glyphs: pick(raw["glyphs"], ["auto", "xbox", "playstation", "nintendo"], base.glyphs),
     swapConfirm: pick(raw["swapConfirm"], ["auto", "on", "off"], base.swapConfirm),
-    jump: pick(raw["jump"], ["stick", "dpad", "off"], base.jump),
     deadzone: number(raw["deadzone"], 0.05, 0.5, base.deadzone),
     scrollSpeed: number(raw["scrollSpeed"], 0.4, 2.5, base.scrollSpeed),
     cursorSpeed: number(raw["cursorSpeed"], 0.4, 2.5, base.cursorSpeed),
@@ -96,7 +107,8 @@ export function parseSettings(stored: unknown): Settings {
     keyboard: boolean(raw["keyboard"], base.keyboard),
     haptics: boolean(raw["haptics"], base.haptics),
     sounds: boolean(raw["sounds"], base.sounds),
-    bindings,
+    taps,
+    holds,
     sites,
   };
 }

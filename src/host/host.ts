@@ -20,13 +20,14 @@ import { frameIdOf } from "../agent/frames.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily, type GlyphName } from "../pad/glyphs.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
-import { ACTIONS, BINDABLE_BUTTONS, type ActionId } from "../shared/actions.ts";
+import { ACTIONS, BINDABLE_BUTTONS, isBindable, type ActionId } from "../shared/actions.ts";
 import {
   ask,
   type AgentCommand,
   type AgentEvent,
   type AgentReply,
   type FocusInfo,
+  type Notice,
   type PlayerState,
   type TabAction,
   type VoiceEvent,
@@ -40,14 +41,26 @@ import { LauncherLayer } from "./launcher.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { HelpLayer, MenuLayer, type MenuSection } from "./menu.ts";
 import { AdjustLayer, PlayerLayer } from "./player-layer.ts";
-import { Ui, type Prompt } from "./ui.ts";
+import { stickSpeed, triggerSpeed } from "./speed.ts";
+import { h, Ui, type Prompt } from "./ui.ts";
 
-const SCROLL_SPEED = 1500;
-const TRIGGER_SPEED = 4200;
 const FOCUS_CHECK_MS = 400;
 const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
 export const MASK_EVENT = "pad-mode:mask";
+
+/** Longer than any tap, and short enough not to feel like waiting. */
+const HOLD_MS = 450;
+const HOLD_SHOWS_MS = 150;
+
+interface Press {
+  layer: Layer | undefined;
+  since: number;
+  /** The layer took it, and gets the release too. */
+  used: boolean;
+  /** Acted on already, as a tap or a hold. */
+  done: boolean;
+}
 
 const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
@@ -72,6 +85,7 @@ export class Host implements HostApi {
   readonly ui = new Ui();
   settings: Settings;
   player: PlayerState | null = null;
+  focusPoint: { x: number; y: number } | null = null;
 
   private readonly agent: Agent;
   private readonly startPage: boolean;
@@ -79,7 +93,7 @@ export class Host implements HostApi {
   private readonly feedback = new Feedback();
   private readonly layers: Layer[] = [];
   /** What was on top when each button went down, and whether it used the press. */
-  private readonly presses = new Map<Button, { layer: Layer | undefined; used: boolean }>();
+  private readonly presses = new Map<Button, Press>();
   /** The page whose video already brought up the remote, so that closing it is final. */
   private remotePage = "";
   /** Frames focus has entered, outermost first. Commands go to the last one. */
@@ -94,6 +108,7 @@ export class Host implements HostApi {
   private lostFocus = false;
   private lastFrame = 0;
   private scrolling = false;
+  private fullFor = 0;
   private busy = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private windowFocused = false;
@@ -207,12 +222,14 @@ export class Host implements HostApi {
       return;
     }
     this.ui.nudge();
+    const now = performance.now();
     for (const button of frame.pressed) {
-      this.press(button);
+      this.press(button, now);
     }
     for (const button of frame.released) {
       this.release(button);
     }
+    this.checkHolds(now);
     if (frame.step) {
       this.step(frame.step);
     }
@@ -223,13 +240,57 @@ export class Host implements HostApi {
     return this.layers.at(-1);
   }
 
-  private press(button: Button): void {
+  private press(button: Button, now: number): void {
     const layer = this.top();
-    const used = layer?.press?.(button) === true;
-    this.presses.set(button, { layer, used });
-    // These two wait for release, so the takeover chord does not trigger them on the way.
-    if (!used && button !== "view" && button !== "menu") {
-      this.perform(button);
+    const press: Press = { layer, since: now, used: false, done: true };
+    this.presses.set(button, press);
+    // View and Menu wait even without a hold, so the takeover chord does not trigger them.
+    const waits = this.holdOf(button) !== null || button === "view" || button === "menu";
+    if (waits && (!layer || layer.holds)) {
+      press.done = false;
+    } else {
+      this.tap(button, press);
+    }
+  }
+
+  private tap(button: Button, press: Press): void {
+    press.done = true;
+    press.used = press.layer?.press?.(button) === true;
+    if (!press.used && isBindable(button)) {
+      this.runAction(this.settings.taps[button]);
+    }
+  }
+
+  private holdOf(button: Button): ActionId | null {
+    const action = isBindable(button) ? this.settings.holds[button] : "none";
+    return action === "none" ? null : action;
+  }
+
+  /** Fires holds without waiting for release, showing them coming first. */
+  private checkHolds(now: number): void {
+    const waiting = [...this.presses].filter(([, press]) => !press.done);
+    const isChord = ["view", "menu"].every((name) => waiting.some(([button]) => button === name));
+    for (const [button, press] of waiting) {
+      if (isChord || this.top() !== press.layer) {
+        press.done = true;
+        this.ui.endHold(false);
+        continue;
+      }
+      const action = this.holdOf(button);
+      if (!action) {
+        continue;
+      }
+      // Closing takes a little longer, being the one that costs something.
+      const limit = action === "close-tab" ? HOLD_MS + 200 : HOLD_MS;
+      const held = now - press.since;
+      if (held >= limit) {
+        press.done = true;
+        this.ui.endHold(true);
+        this.cue("select");
+        this.runAction(action);
+      } else if (held >= HOLD_SHOWS_MS) {
+        this.ui.showHold(button, ACTIONS[action], limit - HOLD_SHOWS_MS);
+      }
     }
   }
 
@@ -240,12 +301,14 @@ export class Host implements HostApi {
     if (!press) {
       return;
     }
-    if (press.used) {
-      if (press.layer && this.layers.includes(press.layer)) {
-        press.layer.release?.(button);
+    if (!press.done) {
+      this.ui.endHold(false);
+      if (this.top() === press.layer) {
+        this.tap(button, press);
       }
-    } else if ((button === "view" || button === "menu") && this.top() === press.layer) {
-      this.perform(button);
+    }
+    if (press.used && press.layer && this.layers.includes(press.layer)) {
+      press.layer.release?.(button);
     }
   }
 
@@ -255,11 +318,10 @@ export class Host implements HostApi {
       return;
     }
     const layer = this.top();
-    const by = this.settings.jump === (stick ? "stick" : "dpad") ? "card" : "control";
     if (layer?.step) {
-      layer.step(dir, stick, by);
+      layer.step(dir, stick);
     } else {
-      void this.act({ type: "move", dir, by });
+      void this.act({ type: "move", dir });
     }
   }
 
@@ -272,12 +334,20 @@ export class Host implements HostApi {
       return;
     }
     const { scrollSpeed } = this.settings;
-    const curve = (value: number): number => Math.sign(value) * Math.abs(value) ** 1.6;
-    const x = curve(frame.right.x) * SCROLL_SPEED * scrollSpeed;
-    const y =
-      (curve(frame.right.y) * SCROLL_SPEED + (curve(frame.rt) - curve(frame.lt)) * TRIGGER_SPEED) *
-      scrollSpeed;
+    this.fullFor = Math.max(frame.lt, frame.rt) > 0.95 ? this.fullFor + seconds : 0;
+    // Rounded, because every change is a message to the frame that scrolls.
+    const round = (speed: number): number => Math.round((speed * scrollSpeed) / 8) * 8;
+    const x = round(stickSpeed(frame.right.x));
+    const y = round(
+      stickSpeed(frame.right.y) +
+        triggerSpeed(frame.rt, this.fullFor) -
+        triggerSpeed(frame.lt, this.fullFor),
+    );
     const scrolling = x !== 0 || y !== 0;
+    if (scrolling && layer?.name === "player") {
+      // Scrolling away from a video on a page means being done with the remote.
+      this.close(layer);
+    }
     if (scrolling || this.scrolling) {
       this.scrolling = scrolling;
       this.sendScroll(Math.round(x), Math.round(y));
@@ -298,13 +368,6 @@ export class Host implements HostApi {
 
   // Actions
 
-  private perform(button: Button): void {
-    const bindable = BINDABLE_BUTTONS.find((candidate) => candidate === button);
-    if (bindable) {
-      this.runAction(this.settings.bindings[bindable]);
-    }
-  }
-
   private runAction(action: ActionId): void {
     switch (action) {
       case "activate":
@@ -315,15 +378,26 @@ export class Host implements HostApi {
         this.cue("back");
         void this.back();
         break;
-      case "secondary":
-        void this.act({ type: "secondary" });
+      case "look-inside":
+        void this.act({ type: "look-inside" });
+        break;
+      case "background":
+        void this.act({ type: "background" });
+        break;
+      case "top":
+        void this.act({ type: "top" });
+        break;
+      case "bookmark":
+        void this.tab({ type: "toggle-bookmark" });
+        this.ui.toast("Bookmark changed");
         break;
       case "launcher":
         this.cue("open");
         this.openLauncher();
         break;
       case "site-search":
-        void this.act({ type: "site-search" });
+        this.cue("open");
+        void this.searchSite();
         break;
       case "next-region":
         void this.act({ type: "next-region" });
@@ -384,6 +458,28 @@ export class Host implements HostApi {
     }
   }
 
+  /** Straight to the page's own search box, or the launcher where there is none. */
+  private async searchSite(): Promise<void> {
+    if (this.startPage) {
+      this.openLauncher();
+      return;
+    }
+    const remote = this.layers.find((layer) => layer instanceof PlayerLayer);
+    if (remote) {
+      this.close(remote);
+    }
+    const before = this.top();
+    const reply = await this.command({ type: "site-search" });
+    if (this.top() !== before) {
+      return;
+    }
+    if (reply?.outcome.type === "edit") {
+      this.follow(reply);
+    } else {
+      this.openLauncher();
+    }
+  }
+
   private openLauncher(): void {
     const launcher = new LauncherLayer(this, { permanent: this.startPage });
     this.open(launcher);
@@ -410,9 +506,7 @@ export class Host implements HostApi {
       {
         title: document.title || location.hostname,
         items: [
-          ...(player
-            ? [{ icon: Play, label: "Video remote", run: () => this.openPlayer(false) }]
-            : []),
+          ...(player ? [{ icon: Play, label: "Video remote", run: () => this.openPlayer() }] : []),
           { icon: Search, label: "Search this site", run: run("site-search") },
           { icon: ArrowRight, label: "Forward", run: run("forward") },
           { icon: RotateCw, label: "Reload", run: run("reload") },
@@ -459,21 +553,19 @@ export class Host implements HostApi {
   }
 
   private openHelp(): void {
-    const { bindings } = this.settings;
+    const { taps, holds } = this.settings;
     const rows: { glyphs: GlyphName[]; label: string }[] = [
-      {
-        glyphs: ["ls"],
-        label: this.settings.jump === "stick" ? "Jump between items" : "Move to anything",
-      },
-      {
-        glyphs: ["dpad"],
-        label: this.settings.jump === "dpad" ? "Jump between items" : "Move to anything",
-      },
-      { glyphs: ["rs"], label: "Scroll, or volume in a player" },
-      { glyphs: ["lt", "rt"], label: "Scroll fast, or scrub in a player" },
-      ...BINDABLE_BUTTONS.filter((button) => bindings[button] !== "none").map((button) => ({
+      { glyphs: ["dpad", "ls"], label: "Move" },
+      { glyphs: ["rs"], label: "Scroll" },
+      { glyphs: ["lt", "rt"], label: "Scroll, faster the further you pull" },
+      ...BINDABLE_BUTTONS.map((button) => ({
         glyphs: [button],
-        label: ACTIONS[bindings[button]],
+        label: [
+          taps[button] === "none" ? "" : ACTIONS[taps[button]],
+          holds[button] === "none" ? "" : `hold: ${ACTIONS[holds[button]]}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       })),
       {
         glyphs: ["view", "menu"],
@@ -483,14 +575,13 @@ export class Host implements HostApi {
     this.open(new HelpLayer(this, rows));
   }
 
-  private openPlayer(followsFullscreen: boolean, isPage = false): void {
-    const current = this.layers.find((layer) => layer instanceof PlayerLayer);
-    if (current) {
-      current.followsFullscreen ||= followsFullscreen;
+  /** Once open, the remote stays through going in and out of fullscreen, until the user leaves it. */
+  private openPlayer(isPage = false): void {
+    if (this.layers.some((layer) => layer instanceof PlayerLayer)) {
       return;
     }
     // Underneath anything the user has open: a video may only now have gone fullscreen.
-    this.layers.unshift(new PlayerLayer(this, { followsFullscreen, isPage }));
+    this.layers.unshift(new PlayerLayer(this, isPage));
     this.sendScroll(0, 0);
     this.refresh();
   }
@@ -535,6 +626,8 @@ export class Host implements HostApi {
       reply = outside ?? reply;
     }
     this.focus = reply?.focus ?? null;
+    // Inside a frame, positions are the frame's own.
+    this.focusPoint = this.frames.length === 1 ? (reply?.at ?? null) : null;
     this.setPlayer(reply?.player ?? null);
     return reply;
   }
@@ -552,7 +645,7 @@ export class Host implements HostApi {
       return reply;
     }
     // Nothing to focus in there, such as an ad: carry on past it.
-    const past = await this.sendTo(parent, { type: "move", dir, by: "control" });
+    const past = await this.sendTo(parent, { type: "move", dir });
     return past?.outcome.type === "enter" ? this.sendTo(parent, { type: "wake" }) : past;
   }
 
@@ -560,10 +653,7 @@ export class Host implements HostApi {
     const left = this.frames.pop() ?? 0;
     await this.sendTo(left, { type: "sleep" });
     const parent = this.frames.at(-1) ?? 0;
-    const reply = await this.sendTo(
-      parent,
-      dir ? { type: "move", dir, by: "control" } : { type: "wake" },
-    );
+    const reply = await this.sendTo(parent, dir ? { type: "move", dir } : { type: "wake" });
     if (dir && reply?.outcome.type === "edge") {
       // Nothing outside that way either, so stay where we were.
       await this.sendTo(parent, { type: "sleep" });
@@ -624,8 +714,10 @@ export class Host implements HostApi {
         break;
       case "player":
         if (!this.layers.some((layer) => layer.name === "player")) {
-          this.openPlayer(false);
-          void this.command({ type: "player", op: { type: "start" } });
+          this.openPlayer();
+          // A playing video is there to be paused. Feeds start theirs muted, which is not playing.
+          const isPlaying = reply?.player && !reply.player.paused && !reply.player.muted;
+          void this.command({ type: "player", op: { type: isPlaying ? "toggle" : "start" } });
         }
         break;
       case "open-tab":
@@ -685,10 +777,10 @@ export class Host implements HostApi {
   }
 
   private pagePrompts(): Prompt[] {
-    const { bindings } = this.settings;
+    const { taps } = this.settings;
     const prompts: Prompt[] = [];
     const add = (action: ActionId, label: string): void => {
-      const button = BINDABLE_BUTTONS.find((candidate) => bindings[candidate] === action);
+      const button = BINDABLE_BUTTONS.find((candidate) => taps[candidate] === action);
       if (button) {
         prompts.push({ glyphs: [button], label });
       }
@@ -696,11 +788,13 @@ export class Host implements HostApi {
     // Only what changes with the focus, and how to find the rest. The menu lists every button.
     if (this.focus) {
       add("activate", VERBS[this.focus.kind]);
+      if (this.focus.inside) {
+        add("back", "Step out");
+      } else if (this.focus.more) {
+        add("look-inside", "Look inside");
+      }
     }
-    if (this.focus?.kind === "link") {
-      add("secondary", "In new tab");
-    }
-    add("launcher", "Search");
+    add("site-search", "Search");
     add("menu", "Menu");
     return prompts;
   }
@@ -712,8 +806,8 @@ export class Host implements HostApi {
       return;
     }
     if (player?.fullscreen) {
-      this.openPlayer(true);
-    } else if (layer && (!player || layer.followsFullscreen)) {
+      this.openPlayer();
+    } else if (layer && !player) {
       // Only what belongs to the video. The user may have something else open above it.
       for (const own of this.layers.filter(({ name }) => name.startsWith("player"))) {
         this.layers.splice(this.layers.indexOf(own), 1);
@@ -723,7 +817,7 @@ export class Host implements HostApi {
       const isPage = player.remote === "main";
       if (!isPage || this.remotePage !== player.page) {
         this.remotePage = player.page;
-        this.openPlayer(false, isPage);
+        this.openPlayer(isPage);
         void this.command({ type: "player", op: { type: "focus" } });
       }
     }
@@ -914,6 +1008,17 @@ export class Host implements HostApi {
         this.focus = event.focus;
         this.refresh();
       }
+    }
+  }
+
+  /** News about tabs, told on whichever tab is now in front. */
+  onNotice(notice: Notice): void {
+    if (notice.type === "tab") {
+      this.ui.toast(h("clip", notice.title), h("dim", `${notice.position} / ${notice.count}`));
+    } else {
+      const button = BINDABLE_BUTTONS.find((name) => this.settings.holds[name] === "reopen-tab");
+      const hint = button ? ["· hold", this.ui.glyph(button), "to reopen"] : [];
+      this.ui.toast("Tab closed", ...hint);
     }
   }
 

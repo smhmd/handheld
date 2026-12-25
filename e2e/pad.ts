@@ -14,9 +14,8 @@ const RING = `() => {
   const ring = [...document.querySelectorAll("pad-mode-ui")]
     .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".ring.on")).find(Boolean);
   if (!ring) return null;
-  const boxes = [...ring.children].map((piece) => piece.getBoundingClientRect());
-  const x = Math.min(...boxes.map((box) => box.left)), y = Math.min(...boxes.map((box) => box.top));
-  return { x, y, width: Math.max(...boxes.map((box) => box.right)) - x, height: Math.max(...boxes.map((box) => box.bottom)) - y };
+  const { x, y, width, height } = ring.getBoundingClientRect();
+  return { x, y, width, height };
 }`;
 
 /**
@@ -103,6 +102,15 @@ export class FakePad {
     await this.sync();
   }
 
+  /** Holds a button long enough for its second action. */
+  async hold(button: Button): Promise<void> {
+    await this.down(button);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 800);
+    });
+    await this.up(button);
+  }
+
   /** Pushes the left stick one step and lets go. */
   async flick(dir: "up" | "down" | "left" | "right", times = 1): Promise<void> {
     for (let count = 0; count < times; count += 1) {
@@ -124,6 +132,11 @@ export class FakePad {
     return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
       .flatMap((host) => [...chrome.dom.openOrClosedShadowRoot(host).querySelectorAll(".bar.on, .toast.on, .keyboard, dialog[open]")])
       .map((element) => [element.innerText, ...[...element.querySelectorAll("svg.glyph")].map((glyph) => glyph.getAttribute("aria-label"))].join("\\n")).join("\\n")`);
+  }
+
+  holdShown(): Promise<string> {
+    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+      .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".hold.on")?.innerText ?? "").join("")`);
   }
 
   keyboardIsOpen(): Promise<boolean> {

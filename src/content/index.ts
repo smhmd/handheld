@@ -79,6 +79,8 @@ async function startTopFrame(): Promise<void> {
       host?.onAgentEvent(message.frameId, message.event);
     } else if (message.type === "voice") {
       host?.onVoice(message.event);
+    } else if (message.type === "notice") {
+      host?.onNotice(message.notice);
     }
     return false;
   });

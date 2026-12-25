@@ -4,30 +4,50 @@ import { type AgentCommand } from "../shared/messages.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Prompt } from "./ui.ts";
 
-const SPEED = 1050;
+const SPEED = 1100;
+/** Light tilts stay slow enough for small targets. */
+const CURVE = 1.7;
 /** Over something clickable the cursor slows down, which makes small targets easy to stop on. */
-const FRICTION = 0.45;
+const FRICTION = 0.5;
 const EDGE = 26;
 const EDGE_SCROLL = 900;
 const HOVER_EVERY_MS = 40;
+const GLIDE = 0.35;
 
-/** Free movement, for canvases, maps and widgets that focus cannot reach. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * A free cursor that shares the page with focus. The stick moves the cursor; the D-pad moves focus,
+ * and takes the cursor along to whatever it lands on.
+ */
 export class CursorLayer implements Layer {
   readonly name = "cursor";
   readonly scrolls = true;
+  readonly holds = true;
   private readonly host: HostApi;
-  private x = innerWidth / 2;
-  private y = innerHeight / 2;
+  private x: number;
+  private y: number;
+  /** Where the cursor is gliding to, after the D-pad moved focus. */
+  private goal: Point | null = null;
+  /** The cursor is on the focused element, put there by the D-pad. */
+  private onFocus: boolean;
   private over = false;
   private down = false;
   private moving = false;
-  private pull: { x: number; y: number } | null = null;
+  private pull: Point | null = null;
   private lastHover = 0;
   private scrolling = false;
   private covered = false;
 
   constructor(host: HostApi) {
     this.host = host;
+    const { focusPoint } = host;
+    this.onFocus = focusPoint !== null;
+    this.x = focusPoint?.x ?? innerWidth / 2;
+    this.y = focusPoint?.y ?? innerHeight / 2;
     this.draw();
   }
 
@@ -35,15 +55,19 @@ export class CursorLayer implements Layer {
     return [
       { glyphs: ["a"], label: "Click, hold to drag" },
       { glyphs: ["x"], label: "Right click" },
-      { glyphs: ["b"], label: "Exit cursor" },
+      { glyphs: ["r3"], label: "Done" },
     ];
   }
 
   press(button: Button): boolean {
     switch (button) {
       case "a":
-        this.down = true;
         this.host.cue("select");
+        if (this.onFocus) {
+          void this.host.act({ type: "activate" });
+          break;
+        }
+        this.down = true;
         this.point("down");
         break;
       case "x":
@@ -68,10 +92,9 @@ export class CursorLayer implements Layer {
     }
   }
 
-  /** The D-pad means focus, so using it goes back there. */
-  step(_dir: Direction, stick: boolean): void {
+  step(dir: Direction, stick: boolean): void {
     if (!stick) {
-      this.leave();
+      void this.moveFocus(dir);
     }
   }
 
@@ -80,12 +103,10 @@ export class CursorLayer implements Layer {
     const wasMoving = this.moving;
     this.moving = x !== 0 || y !== 0;
     if (this.moving) {
+      this.takeOver();
       const length = Math.hypot(x, y);
-      const speed =
-        SPEED *
-        length ** 0.8 *
-        this.host.settings.cursorSpeed *
-        (this.over && !this.down ? FRICTION : 1);
+      const friction = this.over && !this.down ? FRICTION : 1;
+      const speed = SPEED * length ** (CURVE - 1) * this.host.settings.cursorSpeed * friction;
       this.x = Math.min(innerWidth - 1, Math.max(0, this.x + x * speed * seconds));
       this.y = Math.min(innerHeight - 1, Math.max(0, this.y + y * speed * seconds));
       this.draw();
@@ -97,6 +118,12 @@ export class CursorLayer implements Layer {
       this.pull = null;
       this.draw();
       this.point("move");
+    } else if (this.goal) {
+      this.glide(this.goal, seconds);
+    }
+    if (frame.right.y !== 0 || frame.lt > 0 || frame.rt > 0) {
+      // What was under the cursor is scrolling away.
+      this.takeOver();
     }
     this.pushEdges(x, y);
   }
@@ -114,10 +141,43 @@ export class CursorLayer implements Layer {
     this.host.ui.hideCursor();
   }
 
+  /** The stick or a scroll has parted the cursor from focus. */
+  private takeOver(): void {
+    this.onFocus = false;
+    this.goal = null;
+  }
+
+  private async moveFocus(dir: Direction): Promise<void> {
+    if (!this.onFocus) {
+      // Focus carries on from where the cursor is pointing.
+      await this.host.command({ type: "focus-at", x: this.x, y: this.y });
+    }
+    await this.host.act({ type: "move", dir });
+    if (this.moving) {
+      return;
+    }
+    this.onFocus = true;
+    this.goal = this.host.focusPoint;
+  }
+
+  private glide(goal: Point, seconds: number): void {
+    const share = 1 - (1 - GLIDE) ** (seconds * 60);
+    this.x += (goal.x - this.x) * share;
+    this.y += (goal.y - this.y) * share;
+    if (Math.hypot(goal.x - this.x, goal.y - this.y) < 1) {
+      this.x = goal.x;
+      this.y = goal.y;
+      this.goal = null;
+    }
+    this.draw();
+  }
+
   private leave(): void {
     this.host.cue("back");
     this.host.close(this);
-    void this.host.command({ type: "focus-at", x: this.x, y: this.y });
+    if (!this.onFocus) {
+      void this.host.act({ type: "focus-at", x: this.x, y: this.y });
+    }
   }
 
   private pushEdges(x: number, y: number): void {
@@ -166,6 +226,6 @@ export class CursorLayer implements Layer {
       this.host.ui.hideCursor();
       return;
     }
-    this.host.ui.moveCursor(this.x, this.y, { over: this.over, down: this.down });
+    this.host.ui.moveCursor(this.x, this.y, { over: this.over || this.onFocus, down: this.down });
   }
 }

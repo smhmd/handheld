@@ -15,9 +15,9 @@ describe("stored settings", () => {
   });
 
   test("the menu and select can never be bound away", () => {
-    const { bindings } = parseSettings({ bindings: { menu: "none", a: "none" } });
-    expect(Object.values(bindings)).toContain("menu");
-    expect(Object.values(bindings)).toContain("activate");
+    const { taps } = parseSettings({ taps: { menu: "none", a: "none" } });
+    expect(Object.values(taps)).toContain("menu");
+    expect(Object.values(taps)).toContain("activate");
   });
 });
 

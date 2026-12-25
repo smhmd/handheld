@@ -26,6 +26,14 @@ dialog.layer::backdrop { background: #05070cb3; }
   background: #0b0d12d9; font-size: calc(14.5 * var(--u)); opacity: 0; transition: opacity 180ms;
 }
 .toast.on { opacity: 1; }
+.hold {
+  position: absolute; left: 50%; bottom: calc(56 * var(--u)); translate: -50% 0; overflow: hidden; display: flex; gap: calc(9 * var(--u));
+  align-items: center; padding: calc(9 * var(--u)) calc(17 * var(--u)); border-radius: calc(13 * var(--u)); background: #0b0d12e6;
+  font-size: calc(16 * var(--u)); opacity: 0; transition: opacity 80ms;
+}
+.hold.on { opacity: 1; }
+.hold .glyph { height: calc(28 * var(--u)); }
+.line { position: absolute; inset: auto 0 0; height: calc(4 * var(--u)); background: var(--accent); transform-origin: 0 50%; }
 .cursor {
   position: absolute; left: 0; top: 0; width: calc(26 * var(--u)); height: calc(26 * var(--u));
   margin: calc(-13 * var(--u)) 0 0 calc(-13 * var(--u)); border: 3px solid #fff; border-radius: 50%;

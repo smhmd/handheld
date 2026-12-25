@@ -1,6 +1,6 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { type MoveBy, type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Prompt } from "./ui.ts";
 
@@ -10,27 +10,25 @@ const JUMP_SECONDS = 30;
 const SCRUB_SECONDS_PER_SECOND = 90;
 const FLUSH_SECONDS = 0.15;
 
-export interface PlayerLayerOptions {
-  followsFullscreen: boolean;
-  /** The page is about this video and the remote opened by itself, so B leaves the page too. */
-  isPage: boolean;
-}
-
 /** The pad as a media remote. */
 export class PlayerLayer implements Layer {
   readonly name = "player";
-  /** Whether it opened because of fullscreen, and so should close with it. */
-  followsFullscreen: boolean;
+  readonly holds = true;
   private readonly host: HostApi;
   private readonly isPage: boolean;
   private scrub = 0;
   private volume = 0;
   private sinceFlush = 0;
 
-  constructor(host: HostApi, { followsFullscreen, isPage }: PlayerLayerOptions) {
+  /** `isPage`: the page is about this video, so B leaves the page and not only the remote. */
+  constructor(host: HostApi, isPage: boolean) {
     this.host = host;
-    this.followsFullscreen = followsFullscreen;
     this.isPage = isPage;
+  }
+
+  /** On a page, the triggers and right stick still scroll it. */
+  get scrolls(): boolean {
+    return !this.host.player?.fullscreen;
   }
 
   prompts(): Prompt[] {
@@ -39,7 +37,7 @@ export class PlayerLayer implements Layer {
       { glyphs: ["a"], label: player?.paused ? "Play" : "Pause" },
       { glyphs: ["left", "right"], label: "Seek" },
       { glyphs: ["x"], label: player?.skip ?? "Captions" },
-      { glyphs: ["y"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
+      { glyphs: ["view"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
       { glyphs: ["b"], label: "Back" },
     ];
   }
@@ -53,11 +51,14 @@ export class PlayerLayer implements Layer {
       case "x":
         this.operate({ type: player?.skip ? "skip" : "captions" });
         return true;
-      case "y":
+      case "view":
         this.operate({ type: "fullscreen" });
         return true;
       case "lb":
       case "rb":
+        if (!player?.fullscreen) {
+          return false;
+        }
         this.operate({ type: "seek", by: button === "lb" ? -JUMP_SECONDS : JUMP_SECONDS });
         return true;
       case "b":
@@ -69,17 +70,18 @@ export class PlayerLayer implements Layer {
         this.host.close(this);
         void (this.isPage ? this.host.back() : this.host.act({ type: "wake" }));
         return true;
-      case "view":
-      case "l3":
       case "r3":
-        // The page behind a video is not what these would act on.
+        this.operate(player?.muted ? { type: "start" } : { type: "volume", by: -1 });
         return true;
+      case "l3":
+        // The page behind a video is not what this would act on.
+        return player?.fullscreen === true;
       default:
         return false;
     }
   }
 
-  step(dir: Direction, _stick: boolean, by: MoveBy): void {
+  step(dir: Direction): void {
     if (dir === "left" || dir === "right") {
       this.operate({ type: "seek", by: dir === "left" ? -STEP_SECONDS : STEP_SECONDS });
       return;
@@ -88,7 +90,7 @@ export class PlayerLayer implements Layer {
     // player, so both ways lead to the site's own buttons.
     if (dir === "down" && !this.host.player?.fullscreen) {
       this.host.close(this);
-      void this.host.act({ type: "move", dir, by });
+      void this.host.act({ type: "move", dir });
       return;
     }
     void this.host.command({ type: "player", op: { type: "controls" } }).then((reply) => {
@@ -105,6 +107,9 @@ export class PlayerLayer implements Layer {
   }
 
   tick(frame: PadFrame, seconds: number): void {
+    if (this.scrolls) {
+      return;
+    }
     const trigger = frame.rt - frame.lt;
     this.scrub += Math.sign(trigger) * trigger ** 2 * SCRUB_SECONDS_PER_SECOND * seconds;
     this.volume -= frame.right.y * seconds * 0.7;
@@ -168,7 +173,7 @@ export class PlayerControlsLayer implements Layer {
   }
 
   step(dir: Direction): void {
-    void this.host.act({ type: "move", dir, by: "control" });
+    void this.host.act({ type: "move", dir });
   }
 }
 

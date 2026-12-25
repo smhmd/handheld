@@ -41,12 +41,11 @@ test("staying in the row beats something nearer outside it", () => {
   expect(best(source, "right", [nearer, inRow])).toBe("in row");
 });
 
-test("sideways does not jump to a far corner", () => {
-  const source = box("source", 0, 400, 100, 40).rect;
-  expect(best(source, "right", [box("corner", 150, 0, 40, 40)])).toBeUndefined();
-  expect(best(source, "right", [box("a little higher", 150, 330, 100, 40)])).toBe(
-    "a little higher",
-  );
+test("sideways leaves the row only when there is nothing in it", () => {
+  const source = box("source", 300, 400, 100, 40).rect;
+  const sidebar = box("sidebar", 0, 0, 150, 40);
+  expect(best(source, "left", [sidebar])).toBe("sidebar");
+  expect(best(source, "left", [sidebar, box("in row", 10, 410, 40, 20)])).toBe("in row");
 });
 
 test("a wide item does not lose the column", () => {

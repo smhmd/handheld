@@ -11,6 +11,18 @@ const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"];
 const SYMBOLS = ["1234567890", "@#$%&*-+()", "!\"':;/\\_=~", "[]{}<>|^€£"];
 const NUMBERS = ["123", "456", "789", "-0.", "/:+"];
 const SHIFT_AT = 0.5;
+/** The key each button stands for. The rest press the highlighted one, or none. */
+const BUTTON_KEYS: Partial<Record<Button, string>> = {
+  x: "delete",
+  y: "space",
+  view: "voice",
+  menu: "enter",
+  l3: "shift",
+  b: "",
+  lb: "",
+  rb: "",
+  r3: "",
+};
 
 const VOICE_FAILURES: Record<Extract<VoiceEvent, { type: "failed" }>["reason"], string> = {
   permission: "Voice needs the microphone. Allow it once in Pad Mode settings.",
@@ -60,8 +72,12 @@ export class KeyboardLayer implements Layer {
   }
 
   press(button: Button): boolean {
+    if (button !== "a") {
+      this.flash(BUTTON_KEYS[button]);
+    }
     switch (button) {
       case "a":
+        // Its own click shows it.
         this.keys.current?.click();
         break;
       case "b":
@@ -152,6 +168,20 @@ export class KeyboardLayer implements Layer {
     }
   }
 
+  /** Shows the key going down, whichever way it was pressed. */
+  private flash(id: string | undefined): void {
+    const key =
+      id === undefined ? this.keys.current : this.board.querySelector(`[data-key="${id}"]`);
+    key?.animate(
+      [
+        { scale: "0.93", background: "var(--accent)", color: "#fff", offset: 0 },
+        { scale: "0.93", background: "var(--accent)", color: "#fff", offset: 0.4 },
+        { scale: "1" },
+      ],
+      { duration: 210, easing: "ease-out" },
+    );
+  }
+
   private edit(op: TextOp): void {
     this.host.cue("move");
     void this.sink.apply(op).then((text) => {
@@ -194,7 +224,10 @@ export class KeyboardLayer implements Layer {
     ) => {
       const element = h(`item key ${className}`, ...content);
       element.dataset["key"] = id;
-      element.addEventListener("click", action);
+      element.addEventListener("click", () => {
+        action();
+        this.flash(id);
+      });
       items.push(element);
       return element;
     };

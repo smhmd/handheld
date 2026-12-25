@@ -4,6 +4,10 @@ import { type Direction } from "../pad/buttons.ts";
 export interface FocusInfo {
   kind: "link" | "button" | "text" | "toggle" | "select" | "slider" | "player" | "frame";
   label: string;
+  /** Focus is on a whole card that has smaller controls to look at. */
+  more: boolean;
+  /** Focus is among those smaller controls. */
+  inside: boolean;
 }
 
 export interface TextState {
@@ -49,18 +53,18 @@ export type PlayerOp =
   | { type: "skip" }
   | { type: "controls" };
 
-export type MoveBy = "card" | "control";
-
 export type AgentCommand =
   | { type: "wake" }
   | { type: "sleep" }
-  /** By card skips the small controls inside each item of a feed or grid. */
-  | { type: "move"; dir: Direction; by: MoveBy }
+  | { type: "move"; dir: Direction }
   /** Focus arrives from the parent frame, or by cursor when `at` is set. */
   | { type: "enter"; dir: Direction }
   | { type: "leave" }
   | { type: "activate" }
-  | { type: "secondary" }
+  /** Into a card's small controls, or back out. */
+  | { type: "look-inside" }
+  | { type: "background" }
+  | { type: "top" }
   | { type: "back" }
   | { type: "next-region" }
   | { type: "site-search" }
@@ -95,6 +99,8 @@ export interface AgentReply {
   outcome: AgentOutcome;
   focus: FocusInfo | null;
   player: PlayerState | null;
+  /** The middle of the focused control on screen, for the cursor. */
+  at: { x: number; y: number } | null;
 }
 
 export type AgentEvent =
@@ -164,11 +170,16 @@ export type VoiceEvent =
   | { type: "ended" }
   | { type: "failed"; reason: "permission" | "network" | "silence" | "unavailable" };
 
+export type Notice =
+  | { type: "tab"; title: string; position: number; count: number }
+  | { type: "closed" };
+
 /** What the service worker sends to a frame. */
 export type Push =
   | { to: "frame"; type: "command"; command: AgentCommand }
   | { to: "frame"; type: "event"; frameId: number; event: AgentEvent }
-  | { to: "frame"; type: "voice"; event: VoiceEvent };
+  | { to: "frame"; type: "voice"; event: VoiceEvent }
+  | { to: "frame"; type: "notice"; notice: Notice };
 
 export type OffscreenPush =
   | { to: "offscreen"; type: "voice-start"; lang: string }

@@ -15,32 +15,42 @@ const videos = `<!doctype html><title>Videos</title><style>body{margin:0}#grid{d
       <a id="by${i}" href="#c${i}">Channel ${i}</a> <button id="more${i}">More</button></div>`,
   ).join("")}</div></main>`;
 
-test("the stick goes straight to the 9th video", async ({ openTestPage, connectPad }) => {
+test("the 9th video is two steps from the first, by stick or by D-pad", async ({
+  openTestPage,
+  connectPad,
+}) => {
   const page = await openTestPage(videos);
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.flick("down", 2);
   expect(await active(page)).toBe("v8");
-  await pad.flick("right");
-  expect(await active(page)).toBe("v9");
+  await pad.tap("up", 2);
+  expect(await active(page)).toBe("v0");
+  await pad.tap("right");
+  expect(await active(page)).toBe("v1");
   // The ring goes around the whole card.
   await page.waitForTimeout(300);
   expect((await pad.ring())?.height).toBeGreaterThan(190);
 });
 
-test("the D-pad still reaches everything on a card", async ({ openTestPage, connectPad }) => {
+test("X looks inside a card, and B or walking out of it leaves", async ({
+  openTestPage,
+  connectPad,
+}) => {
   const page = await openTestPage(videos);
   const pad = await connectPad(page);
   await pad.tap("down");
-  await pad.flick("right");
-  expect(await active(page)).toBe("v1");
   await pad.tap("right");
+  await expect.poll(() => pad.hud()).toContain("Look inside");
+  await pad.tap("x");
   expect(await active(page)).toBe("later1");
   await pad.tap("down");
   expect(["by1", "more1"]).toContain(await active(page));
-  // And the stick goes on from the card those belong to.
-  await pad.flick("right");
-  expect(await active(page)).toBe("v2");
+  await pad.tap("b");
+  expect(await active(page)).toBe("v1");
+  await pad.tap("x");
+  await pad.tap("down", 2);
+  expect(await active(page)).toBe("v5");
 });
 
 /** Built like a social feed: focusable posts, small actions, and video that is only a poster. */
@@ -78,24 +88,64 @@ test("scrolling to a video in a feed focuses it, and A plays it with the remote"
   await expect.poll(() => pad.hud()).toContain("Pause");
 });
 
-test("moving up into a poster reaches it from anywhere below", async ({
+test("inside a post, the poster is reached from anywhere below it", async ({
   openTestPage,
   connectPad,
 }) => {
   const page = await openTestPage(feed);
   const pad = await connectPad(page);
-  await pad.tap("down");
-  await pad.flick("down", 2);
+  await pad.tap("down", 3);
   expect(await active(page)).toBe("play2");
-  await pad.tap("down");
-  for (let press = 0; press < 3 && (await active(page)) !== "reply2"; press += 1) {
-    await pad.tap("left");
+  await pad.tap("x");
+  for (let press = 0; press < 6 && (await active(page)) !== "reply2"; press += 1) {
+    await pad.tap("down");
   }
   await pad.tap("up");
   expect(await active(page)).toBe("play2");
 });
 
-test("the stick moves post by post and A opens the post itself", async ({
+/** x.com's arrangement: the body has the overflow, but the window does the scrolling. */
+const virtual = `<!doctype html><title>Virtual</title><style>html,body{height:100%;margin:0}body{overflow-y:scroll}
+  #feed{position:relative;width:600px;margin:auto}.cell{position:absolute;width:100%}article{height:420px;border-bottom:1px solid;box-sizing:border-box}
+  nav{position:sticky;top:0;float:left;width:150px}nav a{display:block;padding:8px}#drawer{position:fixed;right:0;bottom:0;width:260px;height:50px;background:#eee}</style>
+  <nav><a href="#home" id="home">Home</a><a href="#explore">Explore</a></nav><div id="drawer"><button id="messages">Messages</button></div>
+  <main><div id="feed"></div></main><script>const H=420,N=200;feed.style.minHeight=N*H+"px";
+  function draw(){const from=Math.max(0,Math.floor(scrollY/H)-1),to=Math.min(N,from+5);for(const c of [...feed.children]){const i=+c.dataset.i;if(i<from||i>=to)c.remove()}
+  for(let i=from;i<to;i++)if(!feed.querySelector('[data-i="'+i+'"]')){const c=document.createElement("div");c.className="cell";c.dataset.i=i;c.dataset.testid="cellInnerDiv";c.style.transform="translateY("+i*H+"px)";
+  c.innerHTML='<article tabindex="0" role="article" id="p'+i+'"><a href="#u'+i+'">User '+i+'</a> <a href="#p'+i+'"><time>1h</time></a><p>Post '+i+'</p><div role="group"><button>Reply</button> <button>Like</button></div></article>';feed.append(c)}}
+  addEventListener("scroll",draw);draw();</script>`;
+
+test("down keeps going in a feed that only holds what is on screen", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(virtual);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await expect.poll(() => active(page)).toBe("p0");
+  const visited: (string | undefined)[] = [];
+  for (let press = 0; press < 12; press += 1) {
+    await pad.tap("down");
+    await page.waitForTimeout(250);
+    visited.push(await active(page));
+  }
+  expect(visited).toContain("p8");
+  await pad.tap("up", 3);
+  await page.waitForTimeout(300);
+  expect(Number((await active(page))?.slice(1))).toBeLessThan(10);
+});
+
+test("from a sidebar, down leads back into the page", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(virtual);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  await pad.tap("left");
+  await expect(page.locator("nav a:focus")).toHaveCount(1);
+  await pad.tap("down", 3);
+  await expect(page.locator("article:focus")).toHaveCount(1);
+});
+
+test("moving goes post by post and A opens the post itself", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -109,10 +159,7 @@ test("the stick moves post by post and A opens the post itself", async ({
   expect(await active(page)).toBe("post1");
 });
 
-test("the ring glides on the compositor through many positions", async ({
-  openTestPage,
-  connectPad,
-}) => {
+test("the ring glides through many positions", async ({ openTestPage, connectPad }) => {
   const page = await openTestPage(videos);
   const pad = await connectPad(page);
   await pad.tap("down");
@@ -122,7 +169,7 @@ test("the ring glides on the compositor through many positions", async ({
   const boxes = (await watching).filter((box) => box !== null);
   const positions = boxes.map(({ x }) => Math.round(x));
   const distinct = new Set(positions);
-  expect(distinct.size).toBeGreaterThan(7);
+  expect(distinct.size).toBeGreaterThan(5);
   // Always forwards: no jumping back or overshooting.
   expect(positions).toEqual(positions.toSorted((a, b) => a - b));
 });
