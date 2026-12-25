@@ -55,6 +55,8 @@ const CARD_GAP = 90;
 export interface Target extends Candidate<Element> {
   pinned: boolean;
   player?: Player;
+  /** Smaller links to the same thing, for when this one is covered. */
+  twins?: Target[];
 }
 
 /** Custom checkboxes hide the real input, so its label stands in for it. */
@@ -164,7 +166,9 @@ function isPicture(link: Element): boolean {
 }
 
 /** One target per card: a thumbnail and a headline with the same address do the same thing. */
-export function mergeSameLinks<T extends Candidate<Element>>(targets: readonly T[]): T[] {
+export function mergeSameLinks<T extends Candidate<Element> & { twins?: T[] }>(
+  targets: readonly T[],
+): T[] {
   const byAddress = new Map<string, T[]>();
   const dropped = new Set<T>();
   for (const target of targets) {
@@ -184,9 +188,11 @@ export function mergeSameLinks<T extends Candidate<Element>>(targets: readonly T
       byAddress.set(link.href, [...kept, target]);
     } else if (area(target.rect) > area(twin.rect)) {
       dropped.add(twin);
+      target.twins = [twin, ...(twin.twins ?? [])];
       byAddress.set(link.href, [...kept.filter((other) => other !== twin), target]);
     } else {
       dropped.add(target);
+      twin.twins = [...(twin.twins ?? []), target];
     }
   }
   return targets.filter((target) => !dropped.has(target));

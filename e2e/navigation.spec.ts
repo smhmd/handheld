@@ -211,3 +211,52 @@ test("a labelled field is one row, so none is skipped however far apart they sit
   await pad.tap("down");
   expect(await active(page)).toBe("volume");
 });
+
+test("a card whose thumbnail is covered is still reachable by its title", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Preview</title><style>a{display:block;width:300px}</style><main>
+    <a id="before" href="#b">Before</a><div style="position:relative"><a id="thumb" href="/v" style="height:160px"><img alt=""></a>
+    <div style="position:absolute;inset:0;width:300px;height:160px"><div style="height:160px;background:#000"></div></div></div>
+    <a id="title" href="/v">A video</a><a id="after" href="#a">After</a></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  expect(["thumb", "title"]).toContain(await active(page));
+  await pad.tap("down");
+  expect(await active(page)).toBe("after");
+});
+
+test("the first press sets the column that later presses keep", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = Array.from(
+    { length: 4 },
+    (_, i) =>
+      `<p style="display:flex;gap:6px"><a href="#v${i}" title="Vote" style="width:14px;height:20px"></a><a id="s${i}" href="#${i}">A story with a long title ${i}</a></p>`,
+  ).join("");
+  const page = await openTestPage(
+    `<!doctype html><title>Column</title><a id="home" href="#h" style="display:inline-block;width:200px;height:30px">Front page</a>${rows}`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down", 3);
+  expect(await active(page)).toBe("s1");
+});
+
+test("a hover preview that vanishes under the focus leaves it on what was beneath", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Ghost</title><style>#card{position:relative;width:300px;height:160px}
+    #card a{position:absolute;inset:0;background:#ccc}#ghost{display:none}</style><main>
+    <div id="card"><a id="real" href="#r">Video</a><a id="ghost" href="#g">Preview</a></div><p><a id="title" href="#t">Title</a></p></main>
+    <script>title.onmouseenter = () => { ghost.style.display = "block"; }; title.onmouseleave = () => { ghost.style.display = "none"; };</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  await expect(page.locator("#title")).toBeFocused();
+  await pad.tap("up");
+  await expect(page.locator("#real")).toBeFocused();
+});

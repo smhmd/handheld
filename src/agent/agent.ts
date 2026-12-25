@@ -45,6 +45,8 @@ import {
 /** Further than this past the edge of the screen, a vertical move reads on instead of jumping. */
 const JUMP_LIMIT = 0.55;
 const PAGE_STEP = 0.5;
+const MANY_LINKS = 4;
+const SETTLE_MS = 150;
 const SEARCH =
   "input[type=search], [role=searchbox], [role=search] input:not([type=hidden]), input[name=q], input[name=query], input[name=search], input[name=search_query], input[aria-label*=search i], input[placeholder*=search i], textarea[name=q]";
 const REGIONS =
@@ -70,6 +72,12 @@ function prominent(targets: readonly Target[]): Target | undefined {
     ({ item, rect }) =>
       area(rect) >= typical * 0.6 && (nameOf(item) !== "" || rect.bottom - rect.top > 48),
   );
+}
+
+/** On a page of links, the content is a link. Buttons there are filters and menus. */
+function mainTarget(targets: readonly Target[]): Target | undefined {
+  const links = targets.filter(({ item }) => item.matches("a[href]"));
+  return prominent(links.length >= MANY_LINKS ? links : targets);
 }
 
 function isSlider(element: Element | null): element is HTMLElement {
@@ -120,6 +128,7 @@ export class Agent {
   private dragging: Element | null = null;
   private awake = false;
   private watch = 0;
+  private settling = 0;
 
   constructor(emit: (event: AgentEvent) => void) {
     this.emit = emit;
@@ -221,6 +230,7 @@ export class Agent {
   private sleep(forget: boolean): void {
     this.awake = false;
     clearInterval(this.watch);
+    clearTimeout(this.settling);
     this.ring.hide();
     this.scroller.stop();
     this.scroller.bottomInset = 0;
@@ -315,14 +325,21 @@ export class Agent {
     const element = target.item;
     this.focus = element;
     this.player = target.player ?? null;
+    this.focusRect();
     const box = this.ringElement();
     if (reveal) {
       this.scroller.reveal(box);
+    } else {
+      // Focus appeared here rather than travelling, so travel starts from here.
+      this.anchor = center(target.rect);
     }
     this.ring.show(box);
     this.focusInPage(element);
     const point = center(rectOf(element));
     this.hover.move(this.player ? null : element, point);
+    // Hover previews can vanish as the pointer leaves what opened them, taking the focus along.
+    clearTimeout(this.settling);
+    this.settling = window.setTimeout(() => this.check(), SETTLE_MS);
   }
 
   /** Moves the DOM focus too, except where that would do something the user did not ask for. */
@@ -365,8 +382,8 @@ export class Agent {
     const inMain = main ? flowing.filter(({ item }) => containsDeep(main, item)) : [];
     return (
       byPosition.find((target) => target.player) ??
-      prominent(inMain) ??
-      prominent(flowing) ??
+      mainTarget(inMain) ??
+      mainTarget(flowing) ??
       byPosition[0] ??
       null
     );
@@ -411,7 +428,9 @@ export class Agent {
     }
     const { x, y } = delta(dir);
     const source = this.settled(this.focusRect(), this.focusIsPinned());
-    const targets = this.targets().filter(({ item }) => item !== this.focus);
+    const targets = this.targets().filter(
+      ({ item, twins }) => item !== this.focus && !twins?.some((twin) => twin.item === this.focus),
+    );
     for (const target of targets) {
       target.rect = this.settled(target.rect, target.pinned);
     }
@@ -432,14 +451,17 @@ export class Agent {
       if (vertical && scroller && (tooFar || (target.pinned && !this.focusIsPinned()))) {
         break;
       }
-      const raw = { ...target, rect: zoneOf(target.item) };
       // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
-      if (isOnScreen(raw.rect) ? !isReachable(raw) : target.pinned || isClipped(raw)) {
+      const open = [target, ...(target.twins ?? [])].find((option) => {
+        const raw = { ...option, rect: zoneOf(option.item) };
+        return isOnScreen(raw.rect) ? isReachable(raw) : !option.pinned && !isClipped(raw);
+      });
+      if (!open) {
         continue;
       }
       const middle = center(target.rect);
       this.anchor = vertical ? { x: this.anchor.x, y: middle.y } : middle;
-      return this.arrive(target);
+      return this.arrive(open);
     }
     if (vertical && scroller) {
       return this.page(scroller, y);
@@ -744,12 +766,17 @@ export class Agent {
     if (op.type === "controls") {
       this.focusPlayer(player);
       this.controls = document.fullscreenElement ?? player.container;
-      this.keepControlsShown();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 120);
-      });
+      // One event can look like the mouse arriving; players react once it moves.
+      for (let step = 0; step < 3; step += 1) {
+        this.keepControlsShown();
+        await new Promise((resolve) => {
+          setTimeout(resolve, 80);
+        });
+      }
+      const surface = area(toRect(player.container.getBoundingClientRect()));
       const bottom = this.targets(0)
-        .filter((target) => isReachable(target))
+        // The picture itself is often clickable, but it is not one of the controls.
+        .filter((target) => area(target.rect) < surface / 4 && isReachable(target))
         .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left)[0];
       if (!bottom) {
         this.controls = null;

@@ -15,8 +15,9 @@ test("a card's thumbnail and headline are one target, the larger one", () => {
   const video = link("<img alt=''> 8:11:13", "https://example.com/3", 300, 120);
   const title = link("A long video", "https://example.com/3", 430, 40);
   const other = link("Dog does thing", "https://example.com/2", 180, 40);
-  expect(mergeSameLinks([headline, thumbnail, other])).toEqual([thumbnail, other]);
-  expect(mergeSameLinks([video, title])).toEqual([video]);
+  const items = (links: ReturnType<typeof link>[]) => mergeSameLinks(links).map(({ item }) => item);
+  expect(items([headline, thumbnail, other])).toEqual([thumbnail.item, other.item]);
+  expect(items([video, title])).toEqual([video.item]);
 });
 
 test("differently named links to one address stay separate", () => {

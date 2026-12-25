@@ -46,6 +46,7 @@ const STICK_RELEASE = 0.35;
 /** The other axis has to win clearly before a held stick changes direction. */
 const AXIS_STICKINESS = 1.35;
 const PRESS_THRESHOLD = 0.5;
+const TRIGGER_REST = 0.08;
 
 const SWAPPED: Partial<Record<Button, Button>> = { a: "b", b: "a", x: "y", y: "x" };
 
@@ -145,8 +146,8 @@ export class PadReader {
       step,
       left: usableLeft,
       right,
-      lt: lt > 0.08 ? lt : 0,
-      rt: rt > 0.08 ? rt : 0,
+      lt: lt > TRIGGER_REST ? lt : 0,
+      rt: rt > TRIGGER_REST ? rt : 0,
       chord,
       active:
         held.size > 0 ||
@@ -154,7 +155,9 @@ export class PadReader {
         usableLeft.x !== 0 ||
         usableLeft.y !== 0 ||
         right.x !== 0 ||
-        right.y !== 0,
+        right.y !== 0 ||
+        lt > TRIGGER_REST ||
+        rt > TRIGGER_REST,
     };
   }
 
