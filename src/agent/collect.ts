@@ -111,11 +111,11 @@ export function zoneOf(element: Element): Rect {
       };
 }
 
-function isUsable(element: Element): boolean {
+function isUsable(element: Element, faded: boolean): boolean {
   return (
     !element.matches(`:disabled, [aria-disabled=true], [aria-hidden=true], ${ADVERT}`) &&
     element.closest(`[inert], ${HOST_TAG}`) === null &&
-    isVisible(boxOf(element))
+    (faded ? element.checkVisibility({ visibilityProperty: true }) : isVisible(boxOf(element)))
   );
 }
 
@@ -203,11 +203,18 @@ export interface Scope {
   root?: Element | null;
   /** The page is behind an overlay, so only things on the overlay count. */
   pinnedOnly?: boolean;
+  /** Count controls that have faded out, as players' do. Focusing one brings them back. */
+  faded?: boolean;
   /** Include targets this many screens beyond the edges. */
   reach?: number;
 }
 
-export function collect({ root, pinnedOnly = false, reach = 1.2 }: Scope = {}): Target[] {
+export function collect({
+  root,
+  pinnedOnly = false,
+  faded = false,
+  reach = 1.2,
+}: Scope = {}): Target[] {
   const limits: Rect = {
     left: -innerWidth * reach,
     right: innerWidth * (1 + reach),
@@ -229,13 +236,13 @@ export function collect({ root, pinnedOnly = false, reach = 1.2 }: Scope = {}): 
       rect.right > limits.left &&
       rect.left < limits.right &&
       (!root || containsDeep(root, element)) &&
-      isUsable(element)
+      isUsable(element, faded)
     ) {
       nearby.set(element, rect);
     }
   }
   for (const element of clickableBySight(new Set(nearby.keys()))) {
-    if ((!root || containsDeep(root, element)) && isUsable(element)) {
+    if ((!root || containsDeep(root, element)) && isUsable(element, faded)) {
       nearby.set(element, rectOf(element));
     }
   }
@@ -308,6 +315,11 @@ export function isReachable({ item, rect, player }: Target): boolean {
       similarity(toRect(top.getBoundingClientRect()), own) > 0.7
     );
   });
+}
+
+/** The target, or a twin of it, that a click would reach now. */
+export function reachable(target: Target): Target | undefined {
+  return [target, ...(target.twins ?? [])].find((option) => isReachable(option));
 }
 
 /** Whether a scroll container that cannot be scrolled hides the target, as in a paged carousel. */

@@ -7,7 +7,7 @@ import {
   type AgentReply,
   type FocusInfo,
 } from "../shared/messages.ts";
-import { boxOf, collect, isClipped, isReachable, rectOf, type Target, zoneOf } from "./collect.ts";
+import { boxOf, collect, isClipped, reachable, rectOf, type Target, zoneOf } from "./collect.ts";
 import {
   activeElement,
   closest,
@@ -270,6 +270,7 @@ export class Agent {
   // Focus
 
   private lastRect: Rect | null = null;
+  private focusedAt = "";
 
   private focusRect(): Rect {
     const rect = this.player
@@ -317,6 +318,7 @@ export class Agent {
     return collect({
       root,
       pinnedOnly: !root && isPageCovered(),
+      faded: this.controls !== null,
       ...(reach === undefined ? {} : { reach }),
     });
   }
@@ -325,6 +327,7 @@ export class Agent {
     const element = target.item;
     this.focus = element;
     this.player = target.player ?? null;
+    this.focusedAt = location.href;
     this.focusRect();
     const box = this.ringElement();
     if (reveal) {
@@ -364,7 +367,7 @@ export class Agent {
   }
 
   private firstTarget(): Target | null {
-    const targets = this.targets(0).filter((target) => isReachable(target));
+    const targets = this.present();
     const banner = consentBanner();
     const inBanner = banner && targets.find((target) => containsDeep(banner, target.item));
     if (inBanner) {
@@ -389,19 +392,36 @@ export class Agent {
     );
   }
 
-  /** Re-rendering replaced the focused element: take whatever now sits in its place. */
+  /** The focused element is gone: take what now sits in its place, or start over on a new page. */
   private recover(): void {
     const from = this.lastRect;
-    const targets = this.targets(0).filter((target) => isReachable(target));
     const distance = ({ rect }: Target): number =>
       from ? Math.hypot(rect.left - from.left, rect.top - from.top) : 0;
-    const nearest = targets.toSorted((a, b) => distance(a) - distance(b))[0];
-    if (from && nearest && distance(nearest) < 120) {
+    const nearest =
+      location.href === this.focusedAt
+        ? this.targets(0)
+            .toSorted((x, y) => distance(x) - distance(y))
+            .map((target) => this.usable(target))
+            .find((target) => target !== undefined)
+        : this.firstTarget();
+    if (nearest) {
       this.setFocus(nearest, false);
       this.emit({ type: "focus", focus: describe(nearest.item) });
     } else {
       this.drop();
     }
+  }
+
+  /** What to focus for a target, if anything: a player's faded controls need no hit test. */
+  private usable(target: Target): Target | undefined {
+    return this.controls ? target : reachable(target);
+  }
+
+  /** Everything on screen that focus could land on now. */
+  private present(): Target[] {
+    return this.targets(0)
+      .map((target) => this.usable(target))
+      .filter((target) => target !== undefined);
   }
 
   private drop(): void {
@@ -454,7 +474,9 @@ export class Agent {
       // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
       const open = [target, ...(target.twins ?? [])].find((option) => {
         const raw = { ...option, rect: zoneOf(option.item) };
-        return isOnScreen(raw.rect) ? isReachable(raw) : !option.pinned && !isClipped(raw);
+        return isOnScreen(raw.rect)
+          ? this.usable(raw) !== undefined
+          : !option.pinned && !isClipped(raw);
       });
       if (!open) {
         continue;
@@ -495,8 +517,8 @@ export class Agent {
       }
     }
     const { y } = delta(dir);
-    const onScreen = this.targets(0).filter(
-      (target) => isOnScreen(target.rect, this.scroller.bottomInset) && isReachable(target),
+    const onScreen = this.present().filter((target) =>
+      isOnScreen(target.rect, this.scroller.bottomInset),
     );
     const flowing = onScreen.filter(({ pinned }) => !pinned);
     const scroller = y === 0 ? null : scrollerFor(this.focus, 0, y);
@@ -520,7 +542,7 @@ export class Agent {
   private enter(dir: Direction): AgentOutcome {
     this.focus = null;
     this.anchor = { x: innerWidth / 2, y: innerHeight / 2 };
-    const targets = this.targets(0).filter((target) => isReachable(target));
+    const targets = this.present();
     const { x, y } = delta(dir);
     const edge = ({ rect }: Target): number =>
       y === 0 ? (x > 0 ? rect.left : -rect.right) + rect.top / 10 : y > 0 ? rect.top : -rect.bottom;
@@ -774,9 +796,9 @@ export class Agent {
         });
       }
       const surface = area(toRect(player.container.getBoundingClientRect()));
-      const bottom = this.targets(0)
+      const bottom = this.present()
         // The picture itself is often clickable, but it is not one of the controls.
-        .filter((target) => area(target.rect) < surface / 4 && isReachable(target))
+        .filter((target) => area(target.rect) < surface / 4)
         .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left)[0];
       if (!bottom) {
         this.controls = null;
@@ -916,9 +938,7 @@ export class Agent {
         Math.max(0, rect.left - x, x - rect.right),
         Math.max(0, rect.top - y, y - rect.bottom),
       );
-    const nearest = this.targets(0)
-      .filter((target) => isReachable(target))
-      .toSorted((a, b) => distance(a) - distance(b))[0];
+    const nearest = this.present().toSorted((a, b) => distance(a) - distance(b))[0];
     if (!nearest) {
       return NONE;
     }

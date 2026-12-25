@@ -16,7 +16,7 @@ const media = `<script>
 </script>`;
 
 const site = `<!doctype html><title>Video</title><style>body{margin:0}#player{position:relative;width:800px;height:450px;background:#000}
-  video{width:100%;height:100%}#bar{position:absolute;bottom:0;left:0}</style>
+  video{width:100%;height:100%}#bar{position:absolute;bottom:0;left:0;opacity:0}#bar:focus-within{opacity:1}</style>
   <main><div id="player"><video></video><div id="bar"><button id="quality" onclick="document.title='Quality'">Quality</button>
   <button id="full" aria-label="Full screen" onclick="document.fullscreenElement?document.exitFullscreen():player.requestFullscreen()">[]</button></div></div>
   <p><a id="next" href="#n">Next video</a></p></main>${media}`;
@@ -87,6 +87,7 @@ test("down reaches the site's controls and B returns to the remote", async ({
   await play(page, pad);
   await pad.tap("down");
   await expect.poll(() => pad.hud()).toContain("Done");
+  // The controls have faded out by now, and focusing one brings them back.
   await expect(page.locator("#quality")).toBeFocused();
   await pad.tap("a");
   await expect(page).toHaveTitle("Quality");
