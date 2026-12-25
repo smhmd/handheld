@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  // Every test has its own browser and profile, so they can overlap.
+  globalSetup: "./e2e/browser.ts",
   fullyParallel: true,
   workers: "60%",
   timeout: 15_000,

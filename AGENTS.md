@@ -13,7 +13,7 @@ Vite+ (`vp`) runs everything. `vp <name>` is a built-in, `vp run <name>` a `pack
 - A test earns its place by failing when its behaviour breaks. Cut duplicated, hollow or structure-only tests.
 - Throwaway files (logs, probes, browser profiles) go in `.temp/`, which git ignores; delete them when done. `.scratch/` is for tickets only.
 - Commit straight to `main`, before and after anything you might revert.
-- E2E extension tests (`vp run test:e2e`) run headless Chromium with `dist/` loaded via `e2e/extension.ts` (`context`, `extensionId`, `openTestPage(html)`).
+- E2E extension tests (`vp run test:e2e`) run headless Chromium with `dist/` loaded via `e2e/extension.ts` (`context`, `extensionId`, `openTestPage(html)`). Browsers must never show on screen, the macOS Dock included: launch them only through that fixture, which uses the background-only copy from `e2e/browser.ts`.
 
 ## Delegating
 

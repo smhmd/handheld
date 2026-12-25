@@ -4,8 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { test as base, chromium, type BrowserContext, type Page } from "@playwright/test";
+import {
+  test as base,
+  chromium,
+  type BrowserContext,
+  type Page,
+  type Worker,
+} from "@playwright/test";
 
+import { browserPath } from "./browser.ts";
 import { FakePad } from "./pad.ts";
 
 const distDir = path.resolve(fileURLToPath(new URL("../dist", import.meta.url)));
@@ -27,28 +34,57 @@ interface ExtensionFixtures {
 /** Pages by path. "/" is opened first. */
 export type Site = Record<string, string>;
 
-export const test = base.extend<ExtensionFixtures>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture signature requires destructuring.
-  context: async ({}, provide) => {
-    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pad-mode-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium",
-      args: [`--disable-extensions-except=${distDir}`, `--load-extension=${distDir}`],
-    });
-    try {
-      await provide(context);
-    } finally {
-      await context.close();
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    }
+interface WorkerFixtures {
+  /** One browser per worker. Starting one for every test is slow, and visible on some systems. */
+  sharedContext: BrowserContext;
+}
+
+async function serviceWorker(context: BrowserContext): Promise<Worker> {
+  return context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+}
+
+/** Leaves the next test what a new profile would: one blank tab and nothing stored. */
+async function reset(context: BrowserContext): Promise<void> {
+  const blank = await context.newPage();
+  await Promise.all(
+    context
+      .pages()
+      .filter((page) => page !== blank)
+      .map((page) => page.close()),
+  );
+  const worker = await serviceWorker(context);
+  await worker.evaluate(async () => {
+    await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
+  });
+}
+
+export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
+  sharedContext: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright fixture signature requires destructuring.
+    async ({}, provide) => {
+      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pad-mode-e2e-"));
+      const context = await chromium.launchPersistentContext(userDataDir, {
+        executablePath: browserPath,
+        headless: true,
+        args: [`--disable-extensions-except=${distDir}`, `--load-extension=${distDir}`],
+      });
+      try {
+        await provide(context);
+      } finally {
+        await context.close();
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      }
+    },
+    { scope: "worker" },
+  ],
+
+  context: async ({ sharedContext }, provide) => {
+    await provide(sharedContext);
+    await reset(sharedContext);
   },
 
   extensionId: async ({ context }, provide) => {
-    let [serviceWorker] = context.serviceWorkers();
-    if (!serviceWorker) {
-      serviceWorker = await context.waitForEvent("serviceworker");
-    }
-    const id = new URL(serviceWorker.url()).host;
+    const id = new URL((await serviceWorker(context)).url()).host;
     await provide(id);
   },
 
