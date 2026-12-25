@@ -48,6 +48,12 @@ abstract class OverlayLayer implements Layer {
   constructor(host: HostApi) {
     this.host = host;
     this.frame = host.ui.openFrame();
+    // The empty space around it. The on-screen keyboard is in here too, and must not count.
+    this.frame.element.addEventListener("pointerdown", ({ target }) => {
+      if (target === this.frame.element) {
+        this.clickedOutside();
+      }
+    });
   }
 
   protected abstract readonly overlay: Overlay;
@@ -71,6 +77,10 @@ abstract class OverlayLayer implements Layer {
   closed(): void {
     this.overlay.close();
     this.frame.close();
+  }
+
+  protected clickedOutside(): void {
+    this.dismiss();
   }
 
   protected dismiss(): void {
@@ -213,6 +223,12 @@ export class LauncherLayer extends OverlayLayer {
         closed: () => this.overlay.setTyping(false),
       }),
     );
+  }
+
+  protected override clickedOutside(): void {
+    if (!this.isPermanent) {
+      this.dismiss();
+    }
   }
 
   private go(item: LibraryItem): void {

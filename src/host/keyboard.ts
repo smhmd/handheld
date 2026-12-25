@@ -61,7 +61,7 @@ export class KeyboardLayer implements Layer {
     this.board.addEventListener("pointerdown", (event) => event.preventDefault());
     this.board.addEventListener("mousedown", (event) => event.preventDefault());
     this.host.ui.mount();
-    this.host.ui.layer.append(this.board);
+    this.host.ui.keyboardParent().append(this.board);
     this.render();
     void this.host.command({ type: "make-room", bottom: this.board.offsetHeight + 24 });
   }

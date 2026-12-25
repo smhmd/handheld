@@ -150,6 +150,12 @@ export class FakePad {
       && ![...document.querySelectorAll("pad-mode-ui")].some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard, dialog, .cursor.on"))`);
   }
 
+  /** What is typed in the launcher, or null while it is closed. */
+  launcherText(): Promise<string | null> {
+    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+      .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".launcher input")?.value).find((text) => text !== undefined) ?? null`);
+  }
+
   /** The middle of the free cursor as drawn. */
   cursor(): Promise<{ x: number; y: number }> {
     return this.evaluate(`(() => {

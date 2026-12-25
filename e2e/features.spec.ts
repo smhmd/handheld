@@ -309,6 +309,26 @@ test.describe("tabs and going places", () => {
     await expect(page).toHaveTitle("Arrived");
   });
 
+  test("an address can be typed with the pad alone", async ({ openTestPage, connectPad }) => {
+    const page = await openTestPage(`<!doctype html><title>Pad</title>${links}`);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.hold("y");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
+    await pad.tap("a");
+    await pad.tap("right");
+    await pad.tap("a");
+    await expect.poll(() => pad.launcherText()).toBe("gh");
+    await pad.tap("x");
+    await expect.poll(() => pad.launcherText()).toBe("g");
+    // Closing the keyboard leaves the lists, and closing those leaves the page.
+    await pad.tap("b");
+    expect(await pad.keyboardIsOpen()).toBe(false);
+    expect(await pad.launcherText()).toBe("g");
+    await pad.tap("b");
+    await expect.poll(() => pad.launcherText()).toBe(null);
+  });
+
   test("a new tab opens on the start page and can be left by pad", async ({
     context,
     frontTab,

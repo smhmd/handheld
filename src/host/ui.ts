@@ -215,6 +215,11 @@ export class Ui {
     };
   }
 
+  /** Where the on-screen keyboard goes: with the overlay it types into, since the rest is inert. */
+  keyboardParent(): HTMLElement {
+    return this.dialogs.at(-1) ?? this.layer;
+  }
+
   hide(): void {
     this.lastPrompts = "";
     this.lastNudge = -Infinity;

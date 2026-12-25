@@ -142,6 +142,11 @@ function describe(element: Element): Pick<FocusInfo, "kind" | "label"> {
   return { kind: element.matches("a[href]") ? "link" : "button", label };
 }
 
+/** The ring already marks the focus. A browser outline inside it only looks like a mistake. */
+const focusOutline = new CSSStyleSheet();
+focusOutline.replaceSync(":focus { outline: none !important; }");
+focusOutline.disabled = true;
+
 /** Works one frame's document on the host's behalf. */
 export class Agent {
   private readonly emit: (event: AgentEvent) => void;
@@ -168,6 +173,7 @@ export class Agent {
 
   constructor(emit: (event: AgentEvent) => void) {
     this.emit = emit;
+    document.adoptedStyleSheets.push(focusOutline);
     addEventListener("pagehide", () => this.save());
     // Whatever enters the top layer covers the ring, so raise it again.
     for (const type of ["toggle", "fullscreenchange"]) {
@@ -281,6 +287,7 @@ export class Agent {
     }
     this.awake = true;
     refreshHoverStyles();
+    focusOutline.disabled = false;
     this.watch = window.setInterval(() => this.check(), 500);
     this.showFocus();
   }
@@ -316,6 +323,7 @@ export class Agent {
 
   private sleep(forget: boolean): void {
     this.awake = false;
+    focusOutline.disabled = true;
     clearInterval(this.watch);
     clearTimeout(this.settling);
     this.ring.hide();

@@ -8,7 +8,7 @@ interface HelpProps extends HelpSpec {
 
 export function Help({ container, rows, onClose }: HelpProps) {
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open disablePointerDismissal onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal container={container}>
         <Dialog.Popup className="panel">
           <Dialog.Title className="title">Controls</Dialog.Title>

@@ -62,6 +62,7 @@ export function Launcher({
   return (
     <Dialog.Root
       open
+      disablePointerDismissal
       onOpenChange={(open) => {
         if (!open && !isPermanent) {
           onClose();
