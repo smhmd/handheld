@@ -14,6 +14,13 @@ test("random input never doubles, invents or loses a press", () => {
     const options = { deadzone: 0.15, swapConfirm: false };
     let now = 1000;
     let chorded = false;
+    // Collected, and asserted once: an assertion for every frame would take most of the time.
+    const problems: string[] = [];
+    const check = (holds: boolean, problem: string): void => {
+      if (!holds) {
+        problems.push(problem);
+      }
+    };
     for (let frame = 0; frame < 400; frame += 1) {
       now += 4 + next() * 60;
       if (next() < 0.3) {
@@ -46,12 +53,12 @@ test("random input never doubles, invents or loses a press", () => {
       }
       chorded ||= read.chord;
       for (const button of read.pressed) {
-        expect(held.has(button), `seed ${seed}: invented ${button}`).toBe(true);
-        expect(reported.has(button), `seed ${seed}: doubled ${button}`).toBe(false);
+        check(held.has(button), `invented ${button}`);
+        check(!reported.has(button), `doubled ${button}`);
         reported.add(button);
       }
       for (const button of read.released) {
-        expect(reported.delete(button), `seed ${seed}: released ${button} unpressed`).toBe(true);
+        check(reported.delete(button), `released ${button} unpressed`);
       }
       // The chord swallows the releases of its two buttons.
       if (chorded && !held.has("view") && !held.has("menu")) {
@@ -62,10 +69,11 @@ test("random input never doubles, invents or loses a press", () => {
       for (const button of held) {
         const isChord = chorded && (button === "view" || button === "menu");
         if (!isDirection(button) && !isChord) {
-          expect(reported.has(button), `seed ${seed}: lost ${button}`).toBe(true);
+          check(reported.has(button), `lost ${button}`);
         }
       }
-      expect(Math.hypot(read.left.x, read.left.y)).toBeLessThanOrEqual(1.0001);
+      check(Math.hypot(read.left.x, read.left.y) <= 1.0001, "stick beyond its edge");
     }
+    expect(problems, `seed ${seed}`).toEqual([]);
   }
 });
