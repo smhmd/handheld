@@ -101,6 +101,7 @@ export class Host implements HostApi {
   private scrolling = false;
   private fullFor = 0;
   private busy = 0;
+  private restUntil = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private windowFocused = false;
   private checkedFocusAt = -Infinity;
@@ -304,14 +305,19 @@ export class Host implements HostApi {
 
   private step({ dir, repeat, stick }: NonNullable<PadFrame["step"]>): void {
     // While a move is still being worked out, repeats would only pile up.
-    if (repeat && this.busy > 0) {
+    if (repeat && (this.busy > 0 || performance.now() < this.restUntil)) {
       return;
     }
     const layer = this.top();
     if (layer?.step) {
       layer.step(dir, stick);
     } else {
-      void this.act({ type: "move", dir });
+      const started = performance.now();
+      void this.act({ type: "move", dir }).then(() => {
+        // The page gets as long to draw as the move took, or on a slow one it would never draw.
+        const now = performance.now();
+        this.restUntil = now + (now - started);
+      });
     }
   }
 
