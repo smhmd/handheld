@@ -25,18 +25,7 @@ Prior art:
 
 ## Controls
 
-| Input | Page | Player | Keyboard | Cursor |
-| --- | --- | --- | --- | --- |
-| D-pad / left stick | move focus | seek, down for site controls | move | stick moves, D-pad returns to focus |
-| Right stick | scroll | volume | - | scroll |
-| A | activate | play / pause | type | click, hold to drag |
-| B | dismiss, then back | leave | close | leave |
-| X | open in background tab / context menu | captions, or Skip when offered | backspace | context menu |
-| Y | launcher | fullscreen | space | launcher |
-| LB / RB | previous / next tab | seek 30 s | move caret | tabs |
-| LT / RT | fast scroll | scrub | shift / symbols | fast scroll |
-| L3 / R3 | site search / cursor | - | caps / - | - / leave |
-| View / Menu | next page region / quick menu | - / quick menu | voice / enter | as page |
+See the table in the README.
 
 ## Movement rules
 
@@ -46,6 +35,11 @@ Prior art:
 4. Vertical targets more than most of a screen away scroll the page instead, so text can be read.
 5. Fixed bars are chosen only when the page itself has nothing further that way.
 6. If focus has scrolled off, the next press re-anchors on screen. It never activates something unseen.
+
+7. The stick moves by card and passes over the small controls inside; the D-pad finishes a card's controls before leaving it.
+8. After free scrolling, focus goes to what is in the middle of the screen, preferring videos.
+9. A play button covers its whole poster, since before playing there may be no video element.
+10. An answer that arrives after something else has opened must not open anything itself.
 
 ## Order of work
 
@@ -67,7 +61,7 @@ Tried on Wikipedia, Hacker News, YouTube, BBC, GitHub, MDN, Twitch and DuckDuckG
 
 ## Not yet tried
 
-Needs a person with the hardware or an account: a physical controller (rumble, Steam Input, each brand's ids), real speech, xCloud and GeForce Now, Netflix seeking, Plex and Jellyfin. Reddit blocked the test browser.
+Needs a person with the hardware or an account: a physical controller (rumble, Steam Input, each brand's ids), real speech, xCloud and GeForce Now, Netflix seeking, Plex and Jellyfin. Reddit, x.com and chess.com refuse the test browser, so their fixes rest on fixtures built from reports.
 
 ## Not possible
 

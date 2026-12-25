@@ -11,6 +11,8 @@ export interface Settings {
   glyphs: "auto" | PadFamily;
   /** Whether the right-hand face button confirms. Auto follows the pad: on for Nintendo. */
   swapConfirm: "auto" | "on" | "off";
+  /** What jumps between whole items. The other one reaches every control. */
+  jump: "stick" | "dpad" | "off";
   deadzone: number;
   scrollSpeed: number;
   cursorSpeed: number;
@@ -26,6 +28,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   glyphs: "auto",
   swapConfirm: "auto",
+  jump: "stick",
   deadzone: 0.18,
   scrollSpeed: 1,
   cursorSpeed: 1,
@@ -84,6 +87,7 @@ export function parseSettings(stored: unknown): Settings {
   return {
     glyphs: pick(raw["glyphs"], ["auto", "xbox", "playstation", "nintendo"], base.glyphs),
     swapConfirm: pick(raw["swapConfirm"], ["auto", "on", "off"], base.swapConfirm),
+    jump: pick(raw["jump"], ["stick", "dpad", "off"], base.jump),
     deadzone: number(raw["deadzone"], 0.05, 0.5, base.deadzone),
     scrollSpeed: number(raw["scrollSpeed"], 0.4, 2.5, base.scrollSpeed),
     cursorSpeed: number(raw["cursorSpeed"], 0.4, 2.5, base.cursorSpeed),

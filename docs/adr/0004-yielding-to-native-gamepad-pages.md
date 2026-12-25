@@ -1,5 +1,7 @@
-# Yield to pages that keep polling the pad
+# Yield to pages that use the pad like a game
 
-A main-world script counts the page's own `getGamepads()` calls. One or two calls is fingerprinting; sustained polling is a game, so Pad Mode goes to passthrough. Cloud gaming hosts start there. Holding View + Menu switches either way and is remembered per site. When the user takes over a page that polls, the pad is masked from it so one press never does two things.
+A main-world script watches the page's own use of the pad. Polling alone proves nothing: many ordinary sites do it, and an earlier version wrongly gave them the pad (chess.com was reported). A page counts as a game when it polls steadily, reads the buttons or axes, and has a surface games draw on: a canvas over half the screen, a fullscreen canvas, or pointer lock. Cloud gaming hosts are listed, because their menus use the pad without one.
+
+Getting it wrong costs little either way: holding View + Menu switches, and is remembered per site. When the user takes over a page that polls, the pad is masked from it so one press never does two things.
 
 Chromium gates pad data on visibility, not focus, so Pad Mode also checks that the window is focused.

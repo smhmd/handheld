@@ -2,6 +2,7 @@ import { glyphLabel } from "../pad/glyphs.ts";
 import { ACTIONS, BINDABLE_BUTTONS, DEFAULT_BINDINGS } from "../shared/actions.ts";
 import { type Settings } from "../shared/settings.ts";
 import { Amount, Choice, Row, Section, Toggle } from "./controls.tsx";
+import { Glyph } from "./Glyph.tsx";
 import { Microphone } from "./Microphone.tsx";
 import { useSettings } from "./use-settings.ts";
 
@@ -39,6 +40,13 @@ export function OptionsApp({ initial, microphone }: OptionsAppProps) {
             value={settings.swapConfirm}
             options={{ auto: "Match the controller", off: "Bottom", on: "Right" }}
             onChange={(swapConfirm) => update({ swapConfirm })}
+          />
+          <Choice
+            label="Jump between whole items"
+            hint="Videos, posts, results. The other one reaches every link and button"
+            value={settings.jump}
+            options={{ stick: "Left stick", dpad: "D-pad", off: "Neither" }}
+            onChange={(jump) => update({ jump })}
           />
           <Amount
             label="Stick deadzone"
@@ -105,6 +113,7 @@ export function OptionsApp({ initial, microphone }: OptionsAppProps) {
             <Choice
               key={name}
               label={glyphLabel(name, family, false)}
+              icon={<Glyph name={name} family={family} />}
               value={settings.bindings[name]}
               options={ACTIONS}
               onChange={(action) => update({ bindings: { ...settings.bindings, [name]: action } })}

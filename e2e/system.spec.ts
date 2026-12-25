@@ -9,7 +9,7 @@ test("voice without permission says how to allow it", async ({ openTestPage, con
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("a");
-  await expect.poll(() => pad.hud()).toContain("Voice");
+  await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
   // View, then: service worker, offscreen document, recogniser, and all the way back.
   await pad.tap("view");
   await expect.poll(() => pad.hud()).toContain("Voice needs the microphone");
@@ -18,7 +18,7 @@ test("voice without permission says how to allow it", async ({ openTestPage, con
 test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) => {
   const page = await openTestPage({
     "/": `<!doctype html><title>Arcade</title>${links}<iframe src="/game" width="640" height="400"></iframe>`,
-    "/game": `<!doctype html><script>(function loop() { navigator.getGamepads(); requestAnimationFrame(loop); })();</script>`,
+    "/game": `<!doctype html><script>(function loop() { navigator.getGamepads(); try { Gamepad.prototype.buttons; } catch {} requestAnimationFrame(loop); })();</script><canvas style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>`,
   });
   const pad = await connectPad(page);
   await expect
@@ -26,7 +26,7 @@ test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) =>
       await pad.tap("a");
       return pad.hud();
     })
-    .toContain("This page has the controller");
+    .toContain("Controller goes to this page");
   expect(await pad.ring()).toBeNull();
 });
 

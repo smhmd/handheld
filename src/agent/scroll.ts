@@ -21,12 +21,18 @@ function scrolls(value: string): boolean {
   return value === "auto" || value === "scroll" || value === "overlay";
 }
 
+/**
+ * Sizes are reported rounded while positions are not, so on scaled displays a container at its very
+ * end can seem to have a couple of pixels to go.
+ */
+const ROUNDING = 3;
+
 export function canScroll(element: Element, x: number, y: number): boolean {
   const room =
-    (y < 0 && element.scrollTop > 1) ||
-    (y > 0 && element.scrollTop < element.scrollHeight - element.clientHeight - 1) ||
-    (x < 0 && element.scrollLeft > 1) ||
-    (x > 0 && element.scrollLeft < element.scrollWidth - element.clientWidth - 1);
+    (y < 0 && element.scrollTop > ROUNDING) ||
+    (y > 0 && element.scrollTop < element.scrollHeight - element.clientHeight - ROUNDING) ||
+    (x < 0 && element.scrollLeft > ROUNDING) ||
+    (x > 0 && element.scrollLeft < element.scrollWidth - element.clientWidth - ROUNDING);
   if (!room) {
     return false;
   }

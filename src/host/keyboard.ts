@@ -1,3 +1,5 @@
+import { ArrowBigUp, CornerDownLeft, createElement, Delete, Mic, Space } from "lucide";
+
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
 import { ask, type TextOp, type TextState, type VoiceEvent } from "../shared/messages.ts";
@@ -33,7 +35,6 @@ export class KeyboardLayer implements Layer {
   private readonly sink: TextSink;
   private text: TextState;
   private readonly keys = new FocusList();
-  private readonly preview = h("preview");
   private readonly board = h("keyboard");
   private shifted = false;
   private capsLock = false;
@@ -156,7 +157,6 @@ export class KeyboardLayer implements Layer {
     void this.sink.apply(op).then((text) => {
       if (text) {
         this.text = text;
-        this.renderPreview();
       }
     });
   }
@@ -178,17 +178,8 @@ export class KeyboardLayer implements Layer {
     }
   }
 
-  private renderPreview(): void {
-    const { value, caret, secret, label } = this.text;
-    const shown = secret ? "•".repeat(value.length) : value;
-    // Only the part around the caret, so long text never pushes it out of view.
-    const before = shown.slice(Math.max(0, caret - 48), caret);
-    const line = h("clip", before, h("caret"), shown.slice(caret, caret + 24));
-    if (this.interim) {
-      line.append(h("dim", ` ${this.interim}`));
-    }
-    const status = this.listening ? "Listening…" : label;
-    this.preview.replaceChildren(line, h("dim clip", status));
+  private listeningLine(): HTMLElement {
+    return h("preview", createElement(Mic), h("clip", this.interim || "Listening…"));
   }
 
   private render(): void {
@@ -222,7 +213,7 @@ export class KeyboardLayer implements Layer {
     grid.push(
       h(
         "keys",
-        key("shift", () => this.press("l3"), lit(upper), ui.glyph("lt"), "Shift"),
+        key("shift", () => this.press("l3"), lit(upper), ui.glyph("lt"), createElement(ArrowBigUp)),
         key(
           "symbols",
           () => {
@@ -233,14 +224,20 @@ export class KeyboardLayer implements Layer {
           ui.glyph("rt"),
           "?#+",
         ),
-        key("space", () => this.press("y"), "space", ui.glyph("y"), "Space"),
-        key("delete", () => this.press("x"), "wide", ui.glyph("x"), "⌫"),
-        key("voice", () => this.toggleVoice(), lit(this.listening), ui.glyph("view"), "Voice"),
-        key("enter", () => this.submit(), "wide", ui.glyph("menu"), "Enter"),
+        key("space", () => this.press("y"), "space", ui.glyph("y"), createElement(Space)),
+        key("delete", () => this.press("x"), "wide", ui.glyph("x"), createElement(Delete)),
+        key(
+          "voice",
+          () => this.toggleVoice(),
+          lit(this.listening),
+          ui.glyph("view"),
+          createElement(Mic),
+        ),
+        key("enter", () => this.submit(), "wide", ui.glyph("menu"), createElement(CornerDownLeft)),
       ),
     );
-    this.renderPreview();
-    this.board.replaceChildren(this.preview, ...grid);
+    // The text itself shows in the field, which is kept in view above the keyboard.
+    this.board.replaceChildren(...(this.listening ? [this.listeningLine()] : []), ...grid);
     this.keys.set(
       items,
       items.find((item) => item.dataset["key"] === (position ?? "2-4")) ?? items[0],

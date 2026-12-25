@@ -67,6 +67,13 @@ function visibleArea(rect: Rect): number {
   return contains(viewport(), shown) ? area(shown) : 0;
 }
 
+/** Whether watching is what this page is for: one large video is playing. */
+export function isMainEvent(player: Player, count: number): boolean {
+  const share = visibleArea(player.rect) / (innerWidth * innerHeight);
+  // Feeds start videos muted as they pass. A lone, larger one was only muted by autoplay rules.
+  return !player.video.paused && (player.video.muted ? count === 1 && share > 0.35 : share > 0.25);
+}
+
 /** The player the user most likely means: fullscreen, else playing, else the largest on screen. */
 export function mainPlayer(players = findPlayers()): Player | null {
   const full = document.fullscreenElement;
@@ -110,17 +117,18 @@ function findSkip(player: Player): Element | undefined {
   );
 }
 
-export function readPlayer(player: Player): PlayerState {
+export function readPlayer(player: Player, remote: PlayerState["remote"]): PlayerState {
   const { video } = player;
-  const skip = findSkip(player);
+  const skip = video.paused ? undefined : findSkip(player);
   return {
     paused: video.paused,
-    time: video.currentTime,
-    duration: Number.isFinite(video.duration) ? video.duration : null,
     volume: video.volume,
     muted: video.muted,
     fullscreen: isFullscreen(player),
     skip: skip ? nameOf(skip) : null,
+    remote,
+    // Links within a page change only the part after the #.
+    page: location.origin + location.pathname + location.search,
   };
 }
 
@@ -184,6 +192,15 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
         video.pause();
       }
       break;
+    case "start":
+      video.muted = false;
+      if (video.volume === 0) {
+        video.volume = 0.5;
+      }
+      if (video.paused) {
+        await video.play();
+      }
+      break;
     case "seek":
       seek(video, op.by);
       break;
@@ -208,6 +225,7 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
       break;
     }
     case "controls":
+    case "focus":
       break;
   }
 }

@@ -1,6 +1,6 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { type MoveBy, type PlayerOp, type PlayerState } from "../shared/messages.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Prompt } from "./ui.ts";
 
@@ -10,19 +10,27 @@ const JUMP_SECONDS = 30;
 const SCRUB_SECONDS_PER_SECOND = 90;
 const FLUSH_SECONDS = 0.15;
 
+export interface PlayerLayerOptions {
+  followsFullscreen: boolean;
+  /** The page is about this video and the remote opened by itself, so B leaves the page too. */
+  isPage: boolean;
+}
+
 /** The pad as a media remote. */
 export class PlayerLayer implements Layer {
   readonly name = "player";
   /** Whether it opened because of fullscreen, and so should close with it. */
   followsFullscreen: boolean;
   private readonly host: HostApi;
+  private readonly isPage: boolean;
   private scrub = 0;
   private volume = 0;
   private sinceFlush = 0;
 
-  constructor(host: HostApi, followsFullscreen: boolean) {
+  constructor(host: HostApi, { followsFullscreen, isPage }: PlayerLayerOptions) {
     this.host = host;
     this.followsFullscreen = followsFullscreen;
+    this.isPage = isPage;
   }
 
   prompts(): Prompt[] {
@@ -32,7 +40,6 @@ export class PlayerLayer implements Layer {
       { glyphs: ["left", "right"], label: "Seek" },
       { glyphs: ["x"], label: player?.skip ?? "Captions" },
       { glyphs: ["y"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
-      { glyphs: ["down"], label: "Controls" },
       { glyphs: ["b"], label: "Back" },
     ];
   }
@@ -55,10 +62,12 @@ export class PlayerLayer implements Layer {
         return true;
       case "b":
         this.host.cue("back");
-        this.host.close(this);
         if (player?.fullscreen) {
           void this.host.command({ type: "back" });
+          return true;
         }
+        this.host.close(this);
+        void (this.isPage ? this.host.back() : this.host.act({ type: "wake" }));
         return true;
       case "view":
       case "l3":
@@ -70,15 +79,27 @@ export class PlayerLayer implements Layer {
     }
   }
 
-  step(dir: Direction): void {
+  step(dir: Direction, _stick: boolean, by: MoveBy): void {
     if (dir === "left" || dir === "right") {
       this.operate({ type: "seek", by: dir === "left" ? -STEP_SECONDS : STEP_SECONDS });
       return;
     }
-    // Among the site's own buttons, movement works as on a page. Back returns here.
+    // Below a video on a page are its comments and suggestions. In fullscreen there is only the
+    // player, so both ways lead to the site's own buttons.
+    if (dir === "down" && !this.host.player?.fullscreen) {
+      this.host.close(this);
+      void this.host.act({ type: "move", dir, by });
+      return;
+    }
     void this.host.command({ type: "player", op: { type: "controls" } }).then((reply) => {
-      if (reply?.outcome.type === "moved") {
+      if (reply?.outcome.type !== "moved") {
+        return;
+      }
+      if (this.host.isTop(this)) {
         this.host.open(new PlayerControlsLayer(this.host));
+      } else {
+        // Something else was opened while the controls were appearing.
+        void this.host.command({ type: "back" });
       }
     });
   }
@@ -147,7 +168,7 @@ export class PlayerControlsLayer implements Layer {
   }
 
   step(dir: Direction): void {
-    void this.host.act({ type: "move", dir });
+    void this.host.act({ type: "move", dir, by: "control" });
   }
 }
 

@@ -21,9 +21,9 @@ const SHARED: Partial<Record<GlyphName, string>> = {
   down: "↓",
   left: "←",
   right: "→",
-  dpad: "✛",
-  ls: "L",
-  rs: "R",
+  dpad: "D-pad",
+  ls: "Left stick",
+  rs: "Right stick",
 };
 
 const LABELS: Record<PadFamily, Partial<Record<GlyphName, string>>> = {
@@ -36,10 +36,10 @@ const LABELS: Record<PadFamily, Partial<Record<GlyphName, string>>> = {
     rb: "RB",
     lt: "LT",
     rt: "RT",
-    view: "⧉",
-    menu: "☰",
-    l3: "L3",
-    r3: "R3",
+    view: "View",
+    menu: "Menu",
+    l3: "LS",
+    r3: "RS",
   },
   playstation: {
     a: "✕",

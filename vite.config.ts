@@ -142,6 +142,8 @@ export default defineConfig({
       },
     },
     background: {
+      // Without this, packages are left out of the bundle, as they would be on a server.
+      consumer: "client",
       build: {
         outDir: "dist",
         emptyOutDir: false,
@@ -158,6 +160,7 @@ export default defineConfig({
       },
     },
     content: {
+      consumer: "client",
       build: {
         outDir: "dist",
         emptyOutDir: false,
@@ -175,6 +178,7 @@ export default defineConfig({
       },
     },
     page: {
+      consumer: "client",
       build: {
         outDir: "dist",
         emptyOutDir: false,

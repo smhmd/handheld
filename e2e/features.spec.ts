@@ -14,7 +14,7 @@ test.describe("typing", () => {
     const pad = await connectPad(page);
     await pad.tap("down");
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("Enter");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
     // The keyboard starts on G. Then H, a space, H again, and one H deleted.
     await pad.tap("a");
     await pad.tap("right");
@@ -25,7 +25,10 @@ test.describe("typing", () => {
     await expect(page.locator("#q")).toHaveValue("gh h");
     await pad.tap("menu");
     await expect(page).toHaveTitle("Sent gh h");
-    await expect.poll(() => pad.hud()).not.toContain("Enter");
+    // The same press must not go on to open the quick menu.
+    await page.waitForTimeout(200);
+    expect(await pad.menuFocus()).toBe("");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(false);
   });
 
   test("shift and the caret work, and B keeps the text", async ({ openTestPage, connectPad }) => {
@@ -40,7 +43,7 @@ test.describe("typing", () => {
     await pad.trigger("lt", 0);
     await expect(page.locator("#q")).toHaveValue("Gg");
     await pad.tap("b");
-    await expect.poll(() => pad.hud()).not.toContain("Enter");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(false);
     await expect(page.locator("#q")).toHaveValue("Gg");
   });
 
@@ -49,7 +52,7 @@ test.describe("typing", () => {
     const pad = await connectPad(page);
     await pad.tap("down");
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("Enter");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
     await page.keyboard.type("hello");
     await expect(page.locator("#q")).toHaveValue("hello");
     await expect.poll(() => pad.hud()).toBe("");
@@ -80,14 +83,14 @@ test.describe("sharing the page", () => {
     connectPad,
   }) => {
     const page = await openTestPage(`<!doctype html><title>Game</title>${links}<script>
-      window.reads = 0;
-      (function loop() { window.pads = navigator.getGamepads(); window.reads++; requestAnimationFrame(loop); })();</script>`);
+      window.reads = 0; document.body.prepend(Object.assign(document.createElement("canvas"), { style: "position:fixed;inset:0;width:100vw;height:100vh;z-index:-1" }));
+      (function loop() { window.pads = navigator.getGamepads(); window.reads++; try { Gamepad.prototype.buttons; } catch {} requestAnimationFrame(loop); })();</script>`);
     const pad = await connectPad(page);
     await expect.poll(() => page.evaluate("reads")).toBeGreaterThan(60);
     await pad.tap("down", 2);
     expect(await pad.ring()).toBeNull();
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("This page has the controller");
+    await expect.poll(() => pad.hud()).toContain("Controller goes to this page");
     await pad.down("view", "menu");
     await page.waitForTimeout(900);
     await pad.up("view", "menu");
@@ -97,6 +100,20 @@ test.describe("sharing the page", () => {
       true,
     );
     await pad.tap("down");
+    expect(await active(page)).toBe("two");
+  });
+
+  test("a page that polls the pad for nothing is not a game", async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(`<!doctype html><title>Board</title>${links}
+      <canvas style="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none"></canvas><script>
+      window.reads = 0;
+      (function loop() { navigator.getGamepads(); window.reads++; try { Gamepad.prototype.buttons; } catch {} requestAnimationFrame(loop); })();</script>`);
+    const pad = await connectPad(page);
+    await expect.poll(() => page.evaluate("reads")).toBeGreaterThan(120);
+    await pad.tap("down", 2);
     expect(await active(page)).toBe("two");
   });
 
@@ -130,10 +147,15 @@ test("the cursor clicks what focus cannot reach, and drags", async ({
     <canvas width="1200" height="700"></canvas><script>
     const c = document.querySelector("canvas"); window.log = [];
     for (const t of ["pointerdown","pointerup","click"]) c.addEventListener(t, (e) => log.push(t));
+    c.addEventListener("pointerdown", (e) => { window.at = { x: e.clientX, y: e.clientY }; });
     c.addEventListener("pointermove", (e) => e.buttons && log.push("drag"));</script>`);
   const pad = await connectPad(page);
   await pad.tap("r3");
   await pad.down("a");
+  // It stays drawn where the page is told it is.
+  const drawn = await pad.cursor();
+  const told = await page.evaluate<{ x: number; y: number }>("at");
+  expect(Math.hypot(drawn.x - told.x, drawn.y - told.y)).toBeLessThan(1);
   await pad.sticks({ lx: 1 });
   await page.waitForTimeout(250);
   await pad.sticks({});
@@ -194,7 +216,8 @@ test.describe("tabs and going places", () => {
       "window.keys = 0; addEventListener('keydown', () => { window.keys++; }, true)",
     );
     await page.keyboard.type(`${new URL(page.url()).host}/g`);
-    await expect.poll(() => pad.hud()).toContain("→");
+    await expect.poll(() => pad.hud()).not.toContain("Most visited");
+    await expect.poll(() => pad.hud()).not.toContain("Open tabs");
     expect(await page.evaluate("keys")).toBe(0);
     await page.keyboard.press("Enter");
     await expect(page).toHaveTitle("Arrived");

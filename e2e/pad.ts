@@ -10,6 +10,15 @@ export interface Box {
   height: number;
 }
 
+const RING = `() => {
+  const ring = [...document.querySelectorAll("pad-mode-ui")]
+    .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".ring.on")).find(Boolean);
+  if (!ring) return null;
+  const boxes = [...ring.children].map((piece) => piece.getBoundingClientRect());
+  const x = Math.min(...boxes.map((box) => box.left)), y = Math.min(...boxes.map((box) => box.top));
+  return { x, y, width: Math.max(...boxes.map((box) => box.right)) - x, height: Math.max(...boxes.map((box) => box.bottom)) - y };
+}`;
+
 /**
  * A fake controller. It replaces `getGamepads` only in the extension's own world, where the page
  * cannot see it, so the extension under test is exactly what ships.
@@ -94,16 +103,48 @@ export class FakePad {
     await this.sync();
   }
 
+  /** Pushes the left stick one step and lets go. */
+  async flick(dir: "up" | "down" | "left" | "right", times = 1): Promise<void> {
+    for (let count = 0; count < times; count += 1) {
+      await this.sticks({
+        lx: dir === "left" ? -1 : dir === "right" ? 1 : 0,
+        ly: dir === "up" ? -1 : dir === "down" ? 1 : 0,
+      });
+      await this.sticks({});
+    }
+  }
+
   async trigger(name: "lt" | "rt", value: number): Promise<void> {
     this.triggers[name] = value;
     await this.sync();
   }
 
-  /** Text of everything Pad Mode currently draws. */
+  /** Text of everything Pad Mode currently draws, with buttons by the name printed on them. */
   hud(): Promise<string> {
     return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
       .flatMap((host) => [...chrome.dom.openOrClosedShadowRoot(host).querySelectorAll(".bar.on, .toast.on, .keyboard, dialog[open]")])
-      .map((element) => element.innerText).join("\\n")`);
+      .map((element) => [element.innerText, ...[...element.querySelectorAll("svg.glyph")].map((glyph) => glyph.getAttribute("aria-label"))].join("\\n")).join("\\n")`);
+  }
+
+  keyboardIsOpen(): Promise<boolean> {
+    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+      .some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard"))`);
+  }
+
+  /** Nothing of ours or the page's is open on top of the page. */
+  isPlain(): Promise<boolean> {
+    return this.evaluate(`!document.fullscreenElement && !document.querySelector("dialog[open], [popover]:popover-open, [aria-modal=true]")?.checkVisibility()
+      && ![...document.querySelectorAll("pad-mode-ui")].some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard, dialog, .cursor.on"))`);
+  }
+
+  /** The middle of the free cursor as drawn. */
+  cursor(): Promise<{ x: number; y: number }> {
+    return this.evaluate(`(() => {
+      const cursor = [...document.querySelectorAll("pad-mode-ui")]
+        .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".cursor.on")).find(Boolean);
+      const { x, y, width, height } = cursor.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
   }
 
   /** Text of the focused item in one of our own menus. */
@@ -112,15 +153,18 @@ export class FakePad {
       .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector("dialog .item.focus")?.innerText ?? "").join("")`);
   }
 
-  /** The focus ring's box, or null while it is hidden. */
+  /** The focus ring's box as drawn at this instant, or null while it is hidden. */
   ring(): Promise<Box | null> {
-    return this.evaluate(`(() => {
-      const ring = [...document.querySelectorAll("pad-mode-ui")]
-        .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".ring.on")).find(Boolean);
-      if (!ring) return null;
-      const { x, y, width, height } = ring.getBoundingClientRect();
-      return { x, y, width, height };
-    })()`);
+    return this.evaluate(`(${RING})()`);
+  }
+
+  /** The ring's box on every animation frame for a while. */
+  watchRing(ms: number): Promise<(Box | null)[]> {
+    return this.evaluate(`new Promise((done) => {
+      const boxes = [], end = performance.now() + ${ms};
+      const sample = () => { boxes.push((${RING})()); performance.now() < end ? requestAnimationFrame(sample) : done(boxes); };
+      requestAnimationFrame(sample);
+    })`);
   }
 
   private async sync(connect = false): Promise<void> {

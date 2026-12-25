@@ -3,6 +3,7 @@ import { type PadFrame } from "../pad/reader.ts";
 import {
   type AgentCommand,
   type AgentReply,
+  type MoveBy,
   type PlayerState,
   type TabAction,
   type VoiceEvent,
@@ -20,10 +21,12 @@ export interface Layer {
   /** Return true if the button was used; otherwise the host tries the page-wide bindings. */
   press?(button: Button): boolean;
   release?(button: Button): void;
-  step?(dir: Direction, stick: boolean): void;
+  step?(dir: Direction, stick: boolean, by: MoveBy): void;
   /** Every frame, for sticks and triggers. */
   tick?(frame: PadFrame, seconds: number): void;
   voice?(event: VoiceEvent): void;
+  /** Whether this is the topmost layer now. Called when that may have changed. */
+  onTop?(isOnTop: boolean): void;
   /** Called once when the layer goes away, however that happens. */
   closed?(): void;
 }
@@ -37,8 +40,12 @@ export interface HostApi {
   /** Runs a command and follows up on its outcome, for example by opening the keyboard. */
   act(command: AgentCommand): Promise<void>;
   tab(action: TabAction): Promise<string | boolean | null>;
+  /** What B does when nothing is open: leave the page. */
+  back(): Promise<void>;
   open(layer: Layer): void;
   close(layer: Layer): void;
+  /** Worth asking after waiting for anything: the user may have moved on. */
+  isTop(layer: Layer): boolean;
   cue(cue: Cue): void;
   refresh(): void;
 }

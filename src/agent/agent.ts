@@ -1,13 +1,33 @@
 import { type Direction } from "../pad/buttons.ts";
-import { area, center, gap, rankCandidates, toRect, type Rect } from "../shared/geometry.ts";
+import {
+  area,
+  center,
+  gap,
+  rankCandidates,
+  toRect,
+  type Candidate,
+  type Rect,
+} from "../shared/geometry.ts";
 import {
   type AgentCommand,
   type AgentEvent,
   type AgentOutcome,
   type AgentReply,
   type FocusInfo,
+  type MoveBy,
 } from "../shared/messages.ts";
-import { boxOf, collect, isClipped, reachable, rectOf, type Target, zoneOf } from "./collect.ts";
+import { cardAround, centralCard, findCards, type Card } from "./cards.ts";
+import {
+  boxOf,
+  collect,
+  isClipped,
+  pictureOf,
+  reachable,
+  rectOf,
+  type Target,
+  WIDGET,
+  zoneOf,
+} from "./collect.ts";
 import {
   activeElement,
   closest,
@@ -24,6 +44,7 @@ import { consentBanner, dismiss, isPageCovered, openModal } from "./overlays.ts"
 import {
   findPlayers,
   isFullscreen,
+  isMainEvent,
   mainPlayer,
   operatePlayer,
   readPlayer,
@@ -47,6 +68,8 @@ const JUMP_LIMIT = 0.55;
 const PAGE_STEP = 0.5;
 const MANY_LINKS = 4;
 const SETTLE_MS = 150;
+/** How long after pressing play a starting video still counts as the one asked for. */
+const EXPECT_PLAY_MS = 5000;
 const SEARCH =
   "input[type=search], [role=searchbox], [role=search] input:not([type=hidden]), input[name=q], input[name=query], input[name=search], input[name=search_query], input[aria-label*=search i], input[placeholder*=search i], textarea[name=q]";
 const REGIONS =
@@ -120,6 +143,8 @@ export class Agent {
   private readonly scroller = new Scroller(() => this.focus);
   private focus: Element | null = null;
   private player: Player | null = null;
+  /** Set while focus is on a whole card. `focus` is then what A does on it. */
+  private card: Element | null = null;
   /** Where the user is travelling, so a column survives passing through wider items. */
   private anchor = { x: 0, y: 0 };
   /** Set while the user is among a player's own controls. */
@@ -146,7 +171,11 @@ export class Agent {
       this.wake();
     }
     const outcome = await this.perform(command);
-    return { outcome, focus: this.focus && describe(this.focus), player: this.readPlayer() };
+    // Finding players is a walk through the page, too much for every step or scroll.
+    if (command.type !== "move" && command.type !== "scroll" && command.type !== "pointer") {
+      this.playerState = this.readPlayer();
+    }
+    return { outcome, focus: this.focus && describe(this.focus), player: this.playerState };
   }
 
   private async perform(command: AgentCommand): Promise<AgentOutcome> {
@@ -158,7 +187,7 @@ export class Agent {
         this.sleep(command.type === "leave");
         return DONE;
       case "move":
-        return this.move(command.dir);
+        return this.move(command.dir, command.by);
       case "enter":
         return this.enter(command.dir);
       case "activate":
@@ -173,7 +202,7 @@ export class Agent {
         return this.siteSearch();
       case "scroll":
         this.scroller.setVelocity(command.x, command.y);
-        return DONE;
+        return command.land && command.x === 0 && command.y === 0 ? this.landInMiddle() : DONE;
       case "adjust":
         return this.adjust(command.dir);
       case "choose":
@@ -212,11 +241,20 @@ export class Agent {
     this.awake = true;
     refreshHoverStyles();
     this.watch = window.setInterval(() => this.check(), 500);
+    this.showFocus();
+  }
+
+  /** Shows the ring if there is something on screen to put it on. */
+  private showFocus(): boolean {
+    const isUsable = this.focusIsUsable();
+    if (isUsable) {
+      this.ring.show(this.ringElement());
+    }
+    return isUsable;
   }
 
   private start(): AgentOutcome {
-    if (this.focusIsUsable()) {
-      this.ring.show(this.ringElement());
+    if (this.showFocus()) {
       return MOVED;
     }
     const first = this.firstTarget();
@@ -237,12 +275,14 @@ export class Agent {
     this.hover.move(null, { x: 0, y: 0 });
     this.controls = null;
     if (forget) {
+      this.card = null;
       this.focus = null;
       this.player = null;
     }
   }
 
-  private lastPlayer = "";
+  private playerState: AgentReply["player"] = null;
+  private expectPlayUntil = 0;
 
   /** Pages change on their own: replace a focus that has vanished, and follow the video. */
   private check(): void {
@@ -254,15 +294,22 @@ export class Agent {
   }
 
   private readPlayer(): AgentReply["player"] {
-    const player = this.currentPlayer();
-    return player && readPlayer(player);
+    const players = findPlayers();
+    const player = this.currentPlayer(players);
+    if (!player) {
+      return null;
+    }
+    if (!player.video.paused && performance.now() < this.expectPlayUntil) {
+      this.expectPlayUntil = 0;
+      return readPlayer(player, "asked");
+    }
+    return readPlayer(player, isMainEvent(player, players.length) ? "main" : null);
   }
 
   private reportPlayer(): void {
     const state = this.readPlayer();
-    const summary = JSON.stringify(state);
-    if (summary !== this.lastPlayer) {
-      this.lastPlayer = summary;
+    if (JSON.stringify(state) !== JSON.stringify(this.playerState)) {
+      this.playerState = state;
       this.emit({ type: "player", player: state });
     }
   }
@@ -272,10 +319,17 @@ export class Agent {
   private lastRect: Rect | null = null;
   private focusedAt = "";
 
-  private focusRect(): Rect {
-    const rect = this.player
+  /** The box of the control itself, whatever card it is in. */
+  private controlRect(): Rect | null {
+    return this.player
       ? toRect(this.player.container.getBoundingClientRect())
       : this.focus && zoneOf(this.focus);
+  }
+
+  private focusRect(): Rect {
+    const rect = this.card?.isConnected
+      ? toRect(this.card.getBoundingClientRect())
+      : this.controlRect();
     // Removed and hidden elements have no box. The last one is where to look for a replacement.
     if (rect && area(rect) > 0) {
       this.lastRect = rect;
@@ -284,7 +338,11 @@ export class Agent {
   }
 
   private ringElement(): Element {
-    return this.player?.container ?? (this.focus ? boxOf(this.focus) : document.documentElement);
+    return (
+      this.card ??
+      this.player?.container ??
+      (this.focus ? boxOf(this.focus) : document.documentElement)
+    );
   }
 
   private focusIsUsable(): boolean {
@@ -323,8 +381,9 @@ export class Agent {
     });
   }
 
-  private setFocus(target: Target, reveal = true): void {
+  private setFocus(target: Target, reveal = true, card: Card | null = null): void {
     const element = target.item;
+    this.card = card?.element ?? null;
     this.focus = element;
     this.player = target.player ?? null;
     this.focusedAt = location.href;
@@ -338,11 +397,23 @@ export class Agent {
     }
     this.ring.show(box);
     this.focusInPage(element);
-    const point = center(rectOf(element));
-    this.hover.move(this.player ? null : element, point);
-    // Hover previews can vanish as the pointer leaves what opened them, taking the focus along.
+    this.restHere();
+  }
+
+  /**
+   * Hovers once focus has stopped moving. Pages do a lot of work on hover, such as loading previews,
+   * and doing it for everything passed on the way makes movement stutter.
+   */
+  private restHere(): void {
     clearTimeout(this.settling);
-    this.settling = window.setTimeout(() => this.check(), SETTLE_MS);
+    this.settling = window.setTimeout(() => {
+      const { focus } = this;
+      if (focus?.isConnected && this.awake) {
+        this.hover.move(this.player ? null : focus, center(rectOf(focus)));
+        // Previews can vanish as the pointer leaves what opened them, taking the focus along.
+        this.settling = window.setTimeout(() => this.check(), SETTLE_MS);
+      }
+    }, SETTLE_MS);
   }
 
   /** Moves the DOM focus too, except where that would do something the user did not ask for. */
@@ -425,6 +496,7 @@ export class Agent {
 
   private drop(): void {
     this.focus = null;
+    this.card = null;
     this.player = null;
     this.controls = null;
     this.ring.hide();
@@ -438,65 +510,159 @@ export class Agent {
 
   // Moving
 
-  private move(dir: Direction): AgentOutcome {
+  private move(dir: Direction, by: MoveBy): AgentOutcome {
     if (this.controls) {
       this.keepControlsShown();
     }
-    if (!this.focusIsUsable()) {
+    if (!this.showFocus()) {
       return this.landOnScreen(dir);
     }
     const { x, y } = delta(dir);
-    const source = this.settled(this.focusRect(), this.focusIsPinned());
-    const targets = this.targets().filter(
-      ({ item, twins }) => item !== this.focus && !twins?.some((twin) => twin.item === this.focus),
-    );
-    for (const target of targets) {
-      target.rect = this.settled(target.rect, target.pinned);
-    }
-    const vertical = y !== 0;
-    const ranked = rankCandidates(source, dir, targets, {
-      anchor: vertical ? this.anchor.x : this.anchor.y,
-      sourcePinned: this.focusIsPinned(),
-    });
     const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
-
-    for (const ranking of ranked.slice(0, 40)) {
-      const target = targets.find((other) => other.item === ranking.item);
-      if (!target) {
-        continue;
-      }
-      const beyond = y > 0 ? target.rect.top - innerHeight : -target.rect.bottom;
-      const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
-      if (vertical && scroller && (tooFar || (target.pinned && !this.focusIsPinned()))) {
-        break;
-      }
-      // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
-      const open = [target, ...(target.twins ?? [])].find((option) => {
-        const raw = { ...option, rect: zoneOf(option.item) };
-        return isOnScreen(raw.rect)
-          ? this.usable(raw) !== undefined
-          : !option.pinned && !isClipped(raw);
-      });
-      if (!open) {
-        continue;
-      }
-      const middle = center(target.rect);
-      this.anchor = vertical ? { x: this.anchor.x, y: middle.y } : middle;
-      return this.arrive(open);
+    // Something taller than the screen is read through before moving on.
+    const { top, bottom } = this.settled(this.focusRect(), this.focusIsPinned());
+    const rest = y > 0 ? bottom - innerHeight + this.scroller.bottomInset : -top;
+    if (y !== 0 && scroller && rest > innerHeight * 0.1 && bottom - top > innerHeight * 0.6) {
+      return this.page(scroller, y);
     }
-    if (vertical && scroller) {
+    const targets = this.targets();
+    const moved =
+      by === "card" && !this.controls
+        ? this.moveByCard(dir, targets, scroller)
+        : this.moveByControl(dir, targets, scroller);
+    if (moved) {
+      return moved;
+    }
+    if (y !== 0 && scroller) {
       return this.page(scroller, y);
     }
     this.ring.play("bump", x, y);
     return { type: "edge" };
   }
 
+  private moveByControl(
+    dir: Direction,
+    targets: readonly Target[],
+    scroller: Element | null,
+  ): AgentOutcome | null {
+    const { focus } = this;
+    const others = targets.filter(
+      ({ item, twins }) => item !== focus && !twins?.some((twin) => twin.item === focus),
+    );
+    const go = (options: readonly Target[]): AgentOutcome | null =>
+      this.travel(
+        dir,
+        this.controlRect(),
+        options.map((target) => ({
+          item: { target, card: null },
+          rect: target.rect,
+          pinned: target.pinned,
+        })),
+        scroller,
+      );
+    // What is on the same card comes first, or its smaller controls would be passed over for
+    // something straight ahead on the next one.
+    const card = focus && cardAround(focus);
+    const near = card ? others.filter(({ item }) => item !== card && containsDeep(card, item)) : [];
+    return (near.length > 0 ? go(near) : null) ?? go(others);
+  }
+
+  private moveByCard(
+    dir: Direction,
+    targets: readonly Target[],
+    scroller: Element | null,
+  ): AgentOutcome | null {
+    const { focus } = this;
+    const cards = findCards(targets);
+    const current = cards.find(
+      ({ element }) => element === this.card || (focus && containsDeep(element, focus)),
+    );
+    const moved = this.travel(
+      dir,
+      current?.rect ?? this.controlRect(),
+      cards
+        .filter((card) => card !== current)
+        .map((card) => ({
+          item: { target: card.main, card },
+          rect: card.rect,
+          pinned: card.main.pinned,
+        })),
+      scroller,
+    );
+    // Where the page has no cards that way, small things are better than nothing. In running text,
+    // reading on is better still.
+    const stuck = !moved && !scroller && (!current || dir === "up" || dir === "down");
+    return stuck ? this.moveByControl(dir, targets, scroller) : moved;
+  }
+
+  /** Goes to the best reachable option in a direction, or answers null if scrolling should come first. */
+  private travel(
+    dir: Direction,
+    from: Rect | null,
+    options: Candidate<{ target: Target; card: Card | null }>[],
+    scroller: Element | null,
+  ): AgentOutcome | null {
+    const pinned = this.focusIsPinned();
+    const { y } = delta(dir);
+    const vertical = y !== 0;
+    for (const option of options) {
+      option.rect = this.settled(option.rect, option.pinned === true);
+    }
+    const ranked = rankCandidates(this.settled(from ?? this.focusRect(), pinned), dir, options, {
+      anchor: vertical ? this.anchor.x : this.anchor.y,
+      sourcePinned: pinned,
+    });
+    for (const { item, rect } of ranked.slice(0, 40)) {
+      const { target, card } = item;
+      const beyond = y > 0 ? rect.top - innerHeight : -rect.bottom;
+      const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
+      if (vertical && scroller && (tooFar || (target.pinned && !pinned))) {
+        return null;
+      }
+      const open = this.openOption(target);
+      if (!open) {
+        continue;
+      }
+      const middle = center(rect);
+      this.anchor = vertical ? { x: this.anchor.x, y: middle.y } : middle;
+      return this.arrive(open, card);
+    }
+    return null;
+  }
+
+  /** The target or a stand-in for it, if it is in reach now or after scrolling. */
+  private openOption(target: Target): Target | undefined {
+    return [target, ...(target.twins ?? [])].find((option) => {
+      const raw = { ...option, rect: option.player ? option.rect : zoneOf(option.item) };
+      // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
+      return isOnScreen(raw.rect)
+        ? this.usable(raw) !== undefined
+        : !option.pinned && !isClipped(raw);
+    });
+  }
+
+  /** Scrolling has stopped. If that left the focus behind, take what is in the middle now. */
+  private landInMiddle(): AgentOutcome {
+    if (this.showFocus()) {
+      return DONE;
+    }
+    const cards = findCards(this.present().filter(({ pinned }) => !pinned));
+    const card = centralCard(cards, this.anchor.x || innerWidth / 2);
+    if (!card) {
+      return DONE;
+    }
+    const x = this.anchor.x || center(card.rect).x;
+    this.setFocus(card.main, false, card);
+    this.anchor.x = x;
+    return MOVED;
+  }
+
   private focusIsPinned(): boolean {
     return this.focus !== null && pinnedAncestor(this.focus) !== null;
   }
 
-  private arrive(target: Target): AgentOutcome {
-    this.setFocus(target);
+  private arrive(target: Target, card: Card | null = null): AgentOutcome {
+    this.setFocus(target, true, card);
     const frameId = frameIdOf(target.item);
     return frameId === null ? MOVED : { type: "enter", frameId };
   }
@@ -539,6 +705,7 @@ export class Agent {
   }
 
   private enter(dir: Direction): AgentOutcome {
+    this.card = null;
     this.focus = null;
     this.anchor = { x: innerWidth / 2, y: innerHeight / 2 };
     const targets = this.present();
@@ -577,7 +744,8 @@ export class Agent {
     const { focus } = this;
     // Never act on something the user cannot see.
     if (!focus || !this.focusIsUsable()) {
-      return this.landOnScreen("down");
+      const landed = this.landInMiddle();
+      return landed === MOVED ? landed : { type: "edge" };
     }
     this.ring.play("press");
     if (this.player) {
@@ -607,12 +775,12 @@ export class Agent {
     }
     const inner = hit(point.x, point.y);
     // Clicking the innermost element matters to pages that look at the event's target.
-    const target = inner && containsDeep(focus, inner) ? inner : focus;
-    if (target === focus || focus.matches("a, button, [role]")) {
-      click(target, point);
-    } else {
-      click(focus, point);
+    // In a focusable container such as a post, the middle could be a photo or someone's name.
+    const target = inner && focus.matches(WIDGET) && containsDeep(focus, inner) ? inner : focus;
+    if (pictureOf(focus)) {
+      this.expectPlayUntil = performance.now() + EXPECT_PLAY_MS;
     }
+    click(target, point);
     forgetRoots();
     const active = activeElement();
     // A button that reveals a field, such as a search icon.
@@ -646,6 +814,7 @@ export class Agent {
   }
 
   private adopt(element: Element): void {
+    this.card = null;
     this.focus = element;
     this.player = null;
     this.ring.show(element);
@@ -662,7 +831,13 @@ export class Agent {
     if (!focus || !this.focusIsUsable()) {
       return NONE;
     }
-    const link = closest(focus, "a[href]") ?? focus.querySelector("a[href]");
+    const scope = this.card ?? focus;
+    const link =
+      closest(focus, "a[href]") ??
+      // In a post, the time is what links to the post itself.
+      scope.querySelector("a[href]:has(time)") ??
+      scope.querySelector("h1 a[href], h2 a[href], h3 a[href], h4 a[href]") ??
+      scope.querySelector("a[href]");
     if (link instanceof HTMLAnchorElement && /^https?:/.test(link.href)) {
       this.ring.play("press");
       return { type: "open-tab", url: link.href };
@@ -760,8 +935,7 @@ export class Agent {
 
   // Players
 
-  private currentPlayer(): Player | null {
-    const players = findPlayers();
+  private currentPlayer(players = findPlayers()): Player | null {
     const { player } = this;
     const same = player && players.find(({ video }) => video === player.video);
     const main = mainPlayer(players);
@@ -769,12 +943,12 @@ export class Agent {
   }
 
   private focusPlayer(player: Player): void {
+    this.card = null;
     this.focus = player.video;
     this.player = player;
-    if (isFullscreen(player)) {
-      this.ring.hide();
-    } else {
-      this.ring.show(player.container);
+    // While the pad is a remote there is nothing to point at, and a frame around a film distracts.
+    this.ring.hide();
+    if (!isFullscreen(player)) {
       this.scroller.reveal(player.container);
     }
   }
@@ -809,6 +983,10 @@ export class Agent {
     this.focusPlayer(player);
     try {
       await operatePlayer(player, op);
+      if (op.type === "seek") {
+        // The site's own timeline shows where that landed.
+        this.keepControlsShown();
+      }
     } catch {
       return NONE;
     }

@@ -41,7 +41,7 @@ const WIDGET_ROLES = [
 ];
 
 const NATIVE = "a[href], button, input:not([type=hidden]), select, textarea, summary";
-const WIDGET = [NATIVE, ...WIDGET_ROLES.map((role) => `[role=${role}]`)].join(", ");
+export const WIDGET = [NATIVE, ...WIDGET_ROLES.map((role) => `[role=${role}]`)].join(", ");
 const INTERACTIVE = `${WIDGET}, [tabindex]:not([tabindex^="-"]), [contenteditable=""], [contenteditable=true], [onclick], iframe`;
 
 /** Stopping on every advert would make a feed tedious. The cursor can still click them. */
@@ -56,6 +56,8 @@ const CARD_GAP = 90;
 export interface Target extends Candidate<Element> {
   pinned: boolean;
   player?: Player;
+  /** A button that starts a video. It covers the whole picture, as clicking there would. */
+  plays?: boolean;
   /** Smaller links to the same thing, for when this one is covered. */
   twins?: Target[];
 }
@@ -86,12 +88,40 @@ export function rectOf(element: Element): Rect {
   return child ? toRect(child.getBoundingClientRect()) : rect;
 }
 
+const PLAY = /^(play|watch)\b(?! (later|list))|abspielen|^lire\b|^reproducir\b|تشغيل/i;
+const MIN_PICTURE = { width: 200, height: 110 };
+
+/** The picture a play button sits in the middle of. Before playing, there may be no video at all. */
+export function pictureOf(button: Element): Rect | null {
+  const own = rectOf(button);
+  if (
+    area(own) > 140 * 140 ||
+    !button.matches("button, [role=button]") ||
+    !PLAY.test(nameOf(button))
+  ) {
+    return null;
+  }
+  const middle = center(own);
+  for (const parent of ancestors(button)) {
+    const rect = toRect(parent.getBoundingClientRect());
+    const width = rect.right - rect.left;
+    const height = rect.bottom - rect.top;
+    if (width >= MIN_PICTURE.width && height >= MIN_PICTURE.height) {
+      const { x, y } = center(rect);
+      const isCentred =
+        Math.abs(x - middle.x) < width * 0.15 && Math.abs(y - middle.y) < height * 0.2;
+      return isCentred && height < innerHeight * 1.2 ? rect : null;
+    }
+  }
+  return null;
+}
+
 /**
  * The area focus covers: a field together with its label when they share a row. A small checkbox at
  * the end of a wide row would otherwise be out of line with its neighbours, and skipped.
  */
 export function zoneOf(element: Element): Rect {
-  const own = rectOf(element);
+  const own = pictureOf(element) ?? rectOf(element);
   const label =
     element instanceof HTMLInputElement || element instanceof HTMLSelectElement
       ? element.labels?.[0]
@@ -245,7 +275,14 @@ export function collect({
 
   const redundant = new Set<Element>();
   for (const [element, rect] of nearby) {
-    if (players.some(({ container }) => containsDeep(container, element))) {
+    if (
+      players.some(
+        (player) =>
+          containsDeep(player.container, element) ||
+          // A focusable wrapper just around it, which would be the same stop twice.
+          (containsDeep(element, player.container) && similarity(rect, player.rect) > 0.8),
+      )
+    ) {
       redundant.add(element);
       continue;
     }
@@ -268,7 +305,13 @@ export function collect({
   const targets: Target[] = [];
   for (const item of nearby.keys()) {
     if (!redundant.has(item)) {
-      targets.push({ item, rect: zoneOf(item), pinned: pinnedAncestor(item, known) !== null });
+      const picture = pictureOf(item);
+      targets.push({
+        item,
+        rect: picture ?? zoneOf(item),
+        pinned: pinnedAncestor(item, known) !== null,
+        ...(picture ? { plays: true } : {}),
+      });
     }
   }
   for (const player of players) {

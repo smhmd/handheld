@@ -1,6 +1,6 @@
 import { HOST_TAG } from "../agent/dom.ts";
-import { type GlyphName, glyphLabel, type PadFamily, physicalButton } from "../pad/glyphs.ts";
-import { type PlayerState } from "../shared/messages.ts";
+import { glyphArt } from "../pad/glyph-art.ts";
+import { type GlyphName, type PadFamily } from "../pad/glyphs.ts";
 import { HOST_STYLES } from "./styles.ts";
 
 type Child = Node | string;
@@ -17,21 +17,18 @@ export interface Prompt {
   label: string;
 }
 
-const IDLE_MS = 4000;
-const PLAYER_IDLE_MS = 2500;
-const TOAST_MS = 2600;
-const WIDE = new Set(["lb", "rb", "lt", "rt", "view", "menu", "l3", "r3"]);
-
-export function formatTime(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor(whole / 60) % 60;
-  return hours > 0
-    ? `${hours}:${pad(minutes)}:${pad(whole % 60)}`
-    : `${minutes}:${pad(whole % 60)}`;
+/** How a dialog takes a real keyboard. */
+export interface DialogInput {
+  /** Return true if the key was used. */
+  onKey?: (key: string) => boolean;
+  onInput?: () => void;
 }
 
+/** Prompts are a reminder, not a fixture. */
+const IDLE_MS = 2500;
+/** After a pause this long, the reminder is worth repeating. */
+const FORGOTTEN_MS = 20_000;
+const TOAST_MS = 2600;
 /** Everything Pad Mode draws in the top frame except the focus ring. */
 export class Ui {
   readonly layer = h("layer");
@@ -39,29 +36,22 @@ export class Ui {
   private readonly root = this.host.attachShadow({ mode: "closed" });
   private readonly bar = h("bar");
   private readonly prompts = h("prompts");
-  private readonly played = h("");
-  private readonly fill = h("fill");
-  private readonly total = h("");
   private readonly toastBox = h("toast");
   private readonly cursor = h("cursor");
-  private dialog: HTMLDialogElement | null = null;
+  private readonly dialogs: { element: HTMLDialogElement; input: DialogInput }[] = [];
   private family: PadFamily = "xbox";
   private swapped = false;
   private idle = 0;
   private toastTimer = 0;
-  private showsPlayer = false;
+  private lastPrompts = "";
+  private lastNudge = -Infinity;
   private barEnabled = true;
-  /** Keys pressed while one of our own fields has focus. Return true if used. */
-  onKey: ((key: string) => boolean) | null = null;
-  onInput: (() => void) | null = null;
-
   constructor() {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(HOST_STYLES);
     this.root.adoptedStyleSheets = [sheet];
     this.layer.popover = "manual";
-    const timeline = h("timeline", this.played, h("track", this.fill), this.total);
-    this.bar.append(timeline, this.prompts);
+    this.bar.append(this.prompts);
     this.layer.append(this.bar, this.toastBox, this.cursor);
     this.root.append(this.layer);
     this.isolateKeys();
@@ -83,11 +73,10 @@ export class Ui {
     this.swapped = swapped;
     this.barEnabled = barEnabled;
     this.host.style.setProperty("--scale", String(scale));
-    for (const element of [this.layer, this.dialog]) {
-      element?.style.setProperty("--u", `${scale}px`);
+    for (const element of [this.layer, ...this.dialogs.map((dialog) => dialog.element)]) {
+      element.style.setProperty("--u", `${scale}px`);
     }
-    this.layer.classList.remove("xbox", "playstation", "nintendo");
-    this.layer.classList.add(family);
+    this.lastPrompts = "";
   }
 
   mount(): void {
@@ -106,44 +95,41 @@ export class Ui {
     }
   }
 
-  glyph(name: GlyphName): HTMLElement {
-    const label = glyphLabel(name, this.family, this.swapped);
-    const wide = WIDE.has(name) || label.length > 2 ? " wide" : "";
-    return h(`glyph g-${physicalButton(name, this.swapped)}${wide}`, label);
+  glyph(name: GlyphName): SVGElement {
+    return glyphArt(name, this.family, this.swapped);
   }
 
+  /** Shows the prompts if they say something new. Otherwise they stay as they are, faded or not. */
   setPrompts(prompts: Prompt[]): void {
+    const summary = JSON.stringify(prompts);
+    if (summary === this.lastPrompts) {
+      return;
+    }
+    this.lastPrompts = summary;
     this.prompts.replaceChildren(
       ...prompts.map(({ glyphs, label }) =>
         h("prompt", ...glyphs.map((glyph) => this.glyph(glyph)), label),
       ),
     );
+    this.showBar(prompts.length > 0);
   }
 
-  setPlayer(player: PlayerState | null): void {
-    this.showsPlayer = player !== null;
-    this.bar.classList.toggle("player", player !== null);
-    if (player) {
-      const { time, duration } = player;
-      this.played.textContent = `${player.paused ? "❚❚" : "▶"} ${formatTime(time)}`;
-      this.total.textContent = duration === null ? "LIVE" : formatTime(duration);
-      this.fill.style.width = duration ? `${Math.min(100, (time / duration) * 100)}%` : "100%";
-    }
-  }
-
-  /** Shows the prompt bar, which fades by itself. */
+  /** The pad was used. */
   nudge(): void {
-    if (!this.barEnabled && !this.showsPlayer) {
-      this.bar.classList.remove("on");
-      return;
+    const now = performance.now();
+    if (now - this.lastNudge > FORGOTTEN_MS) {
+      this.showBar(this.prompts.childElementCount > 0);
     }
-    this.mount();
-    this.bar.classList.add("on");
+    this.lastNudge = now;
+  }
+
+  private showBar(on: boolean): void {
     clearTimeout(this.idle);
-    this.idle = window.setTimeout(
-      () => this.bar.classList.remove("on"),
-      this.showsPlayer ? PLAYER_IDLE_MS : IDLE_MS,
-    );
+    this.bar.classList.toggle("on", on && this.barEnabled);
+    if (on) {
+      this.mount();
+      this.idle = window.setTimeout(() => this.bar.classList.remove("on"), IDLE_MS);
+    }
   }
 
   toast(...content: Child[]): void {
@@ -157,36 +143,41 @@ export class Ui {
   moveCursor(x: number, y: number, state: { over: boolean; down: boolean }): void {
     this.mount();
     this.cursor.className = `cursor on${state.over ? " over" : ""}${state.down ? " down" : ""}`;
-    this.cursor.style.transform = `translate(${x}px, ${y}px)`;
+    // The `translate` property applies outside `scale`, so pressing does not move the cursor.
+    this.cursor.style.translate = `${x}px ${y}px`;
   }
 
   hideCursor(): void {
     this.cursor.className = "cursor";
   }
 
-  /** A modal dialog, so its fields can take focus even over a fullscreen or modal page. */
-  openDialog(content: HTMLElement): void {
-    this.closeDialog();
+  /**
+   * Opens a modal dialog, so its fields can take focus even over a fullscreen or modal page. Returns
+   * a function that closes this dialog and no other, since a second one may have opened on top.
+   */
+  openDialog(content: HTMLElement, input: DialogInput = {}): () => void {
     this.mount();
-    const dialog = document.createElement("dialog");
-    dialog.className = "layer";
-    dialog.style.setProperty("--u", this.layer.style.getPropertyValue("--u"));
-    dialog.append(content);
-    dialog.addEventListener("cancel", (event) => event.preventDefault());
-    this.root.append(dialog);
-    this.dialog = dialog;
-    dialog.showModal();
+    const element = document.createElement("dialog");
+    element.className = "layer";
+    element.style.setProperty("--u", this.layer.style.getPropertyValue("--u"));
+    element.append(content);
+    element.addEventListener("cancel", (event) => event.preventDefault());
+    this.root.append(element);
+    const dialog = { element, input };
+    this.dialogs.push(dialog);
+    element.showModal();
     this.raise();
-  }
-
-  closeDialog(): void {
-    this.dialog?.close();
-    this.dialog?.remove();
-    this.dialog = null;
+    return () => {
+      this.dialogs.splice(this.dialogs.indexOf(dialog), 1);
+      element.close();
+      element.remove();
+    };
   }
 
   hide(): void {
-    this.bar.classList.remove("on");
+    this.lastPrompts = "";
+    this.lastNudge = -Infinity;
+    this.showBar(false);
     this.hideCursor();
   }
 
@@ -205,11 +196,12 @@ export class Ui {
             return;
           }
           event.stopImmediatePropagation();
-          if (event instanceof KeyboardEvent && type === "keydown" && this.onKey?.(event.key)) {
+          const input = this.dialogs.at(-1)?.input;
+          if (event instanceof KeyboardEvent && type === "keydown" && input?.onKey?.(event.key)) {
             event.preventDefault();
           }
           if (type === "input") {
-            this.onInput?.();
+            input?.onInput?.();
           }
         },
         true,

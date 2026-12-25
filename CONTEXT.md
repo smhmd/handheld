@@ -14,6 +14,8 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Target**: something on a page that focus can land on. One card or player is one target, even when built from several links.
 
+**Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike. Its main target is what A does on it. The stick moves by card, the D-pad by target.
+
 **Focus**: the target the pad points at, marked by the **ring**. Usually, but not always, also the DOM's focused element. _Avoid_: selection.
 
 **Dormant**: Pad Mode shows nothing because mouse, touch or keyboard was used last. Any pad input wakes it.
@@ -21,6 +23,8 @@ Browsing any web page with a controller, the way a console or TV interface works
 **Passthrough**: the page itself uses the pad, so Pad Mode only listens for the takeover chord. _Avoid_: paused, disabled.
 
 **Masking**: hiding the pad from a page that would otherwise react to it while Pad Mode is in charge.
+
+**Remote**: the layer that turns the pad into a media remote.
 
 **Player**: a video plus the site's controls around it, treated as one target.
 

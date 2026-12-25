@@ -1,3 +1,20 @@
+import {
+  ArrowRight,
+  Bookmark,
+  CircleHelp,
+  Gamepad2,
+  Maximize,
+  MousePointer2,
+  Play,
+  Plus,
+  RotateCw,
+  Search,
+  Settings2,
+  Undo2,
+  X,
+  ZoomIn,
+} from "lucide";
+
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
@@ -61,6 +78,10 @@ export class Host implements HostApi {
   private readonly reader = new PadReader(performance.now());
   private readonly feedback = new Feedback();
   private readonly layers: Layer[] = [];
+  /** What was on top when each button went down, and whether it used the press. */
+  private readonly presses = new Map<Button, { layer: Layer | undefined; used: boolean }>();
+  /** The page whose video already brought up the remote, so that closing it is final. */
+  private remotePage = "";
   /** Frames focus has entered, outermost first. Commands go to the last one. */
   private frames = [0];
   private focus: FocusInfo | null = null;
@@ -203,21 +224,28 @@ export class Host implements HostApi {
   }
 
   private press(button: Button): void {
-    if (this.top()?.press?.(button)) {
-      return;
-    }
+    const layer = this.top();
+    const used = layer?.press?.(button) === true;
+    this.presses.set(button, { layer, used });
     // These two wait for release, so the takeover chord does not trigger them on the way.
-    if (button !== "view" && button !== "menu") {
+    if (!used && button !== "view" && button !== "menu") {
       this.perform(button);
     }
   }
 
+  /** A release belongs to what was on top for the press, and to nothing that opened since. */
   private release(button: Button): void {
-    this.top()?.release?.(button);
-    if (this.layers.length === 0 || this.top()?.scrolls || this.top()?.name.startsWith("player")) {
-      if (button === "view" || button === "menu") {
-        this.perform(button);
+    const press = this.presses.get(button);
+    this.presses.delete(button);
+    if (!press) {
+      return;
+    }
+    if (press.used) {
+      if (press.layer && this.layers.includes(press.layer)) {
+        press.layer.release?.(button);
       }
+    } else if ((button === "view" || button === "menu") && this.top() === press.layer) {
+      this.perform(button);
     }
   }
 
@@ -227,10 +255,11 @@ export class Host implements HostApi {
       return;
     }
     const layer = this.top();
+    const by = this.settings.jump === (stick ? "stick" : "dpad") ? "card" : "control";
     if (layer?.step) {
-      layer.step(dir, stick);
+      layer.step(dir, stick, by);
     } else {
-      void this.act({ type: "move", dir });
+      void this.act({ type: "move", dir, by });
     }
   }
 
@@ -255,14 +284,15 @@ export class Host implements HostApi {
     }
   }
 
-  private lastScroll = "";
+  private lastScroll = "0 0";
 
   /** Only changes are sent: the agent keeps going at the last speed. */
   private sendScroll(x: number, y: number): void {
     const next = `${x} ${y}`;
     if (next !== this.lastScroll) {
       this.lastScroll = next;
-      void this.command({ type: "scroll", x, y });
+      const land = this.layers.length === 0;
+      void this.command({ type: "scroll", x, y, land }).then(() => this.refresh());
     }
   }
 
@@ -333,7 +363,7 @@ export class Host implements HostApi {
   }
 
   /** Closes the nearest thing that can close: overlay, frame, page, tab. */
-  private async back(): Promise<void> {
+  async back(): Promise<void> {
     const reply = await this.command({ type: "back" });
     if (reply?.outcome.type !== "none") {
       this.follow(reply);
@@ -364,7 +394,11 @@ export class Host implements HostApi {
 
   private async openMenu(): Promise<void> {
     const player = this.player;
+    const before = this.top();
     const zoom = await this.tab({ type: "zoom", by: 0 });
+    if (this.top() !== before || !this.awake) {
+      return;
+    }
     const run = (action: ActionId) => () => this.runAction(action);
     const tab = (action: TabAction) => () => void this.tab(action);
     const passthrough: Record<ReturnType<typeof siteMode>, string> = {
@@ -376,40 +410,48 @@ export class Host implements HostApi {
       {
         title: document.title || location.hostname,
         items: [
-          ...(player ? [{ label: "Player controls", run: () => this.openPlayer(false) }] : []),
-          { label: "Search this site", run: run("site-search") },
-          { label: "Forward", run: run("forward") },
-          { label: "Reload", run: run("reload") },
+          ...(player
+            ? [{ icon: Play, label: "Video remote", run: () => this.openPlayer(false) }]
+            : []),
+          { icon: Search, label: "Search this site", run: run("site-search") },
+          { icon: ArrowRight, label: "Forward", run: run("forward") },
+          { icon: RotateCw, label: "Reload", run: run("reload") },
           {
+            icon: ZoomIn,
             label: "Zoom",
-            detail: `◂ ${String(zoom ?? "")} ▸`,
+            detail: `‹ ${String(zoom ?? "")} ›`,
             stays: true,
             run: () => {},
-            adjust: async (by) => `◂ ${String(await this.tab({ type: "zoom", by }))} ▸`,
+            adjust: async (by) => `‹ ${String(await this.tab({ type: "zoom", by }))} ›`,
           },
-          { label: "Free cursor", run: run("cursor") },
-          { label: "Bookmark this page", run: tab({ type: "toggle-bookmark" }) },
+          { icon: MousePointer2, label: "Free cursor", run: run("cursor") },
+          { icon: Bookmark, label: "Bookmark this page", run: tab({ type: "toggle-bookmark" }) },
         ],
       },
       {
         title: "Tabs",
         items: [
-          { label: "New tab", run: run("new-tab") },
-          { label: "Close tab", run: run("close-tab") },
-          { label: "Reopen closed tab", run: run("reopen-tab") },
-          { label: "Fullscreen window", run: tab({ type: "toggle-window-fullscreen" }) },
+          { icon: Plus, label: "New tab", run: run("new-tab") },
+          { icon: X, label: "Close tab", run: run("close-tab") },
+          { icon: Undo2, label: "Reopen closed tab", run: run("reopen-tab") },
+          {
+            icon: Maximize,
+            label: "Fullscreen window",
+            run: tab({ type: "toggle-window-fullscreen" }),
+          },
         ],
       },
       {
         title: "Pad Mode",
         items: [
           {
+            icon: Gamepad2,
             label: "On this site",
             detail: passthrough[siteMode(location.hostname, this.settings.sites)],
             run: () => this.togglePassthrough(),
           },
-          { label: "Controls", run: () => this.openHelp() },
-          { label: "Settings", run: tab({ type: "settings" }) },
+          { icon: CircleHelp, label: "Controls", run: () => this.openHelp() },
+          { icon: Settings2, label: "Settings", run: tab({ type: "settings" }) },
         ],
       },
     ];
@@ -419,8 +461,14 @@ export class Host implements HostApi {
   private openHelp(): void {
     const { bindings } = this.settings;
     const rows: { glyphs: GlyphName[]; label: string }[] = [
-      { glyphs: ["dpad"], label: "Move focus" },
-      { glyphs: ["ls"], label: "Move focus, or the free cursor" },
+      {
+        glyphs: ["ls"],
+        label: this.settings.jump === "stick" ? "Jump between items" : "Move to anything",
+      },
+      {
+        glyphs: ["dpad"],
+        label: this.settings.jump === "dpad" ? "Jump between items" : "Move to anything",
+      },
       { glyphs: ["rs"], label: "Scroll, or volume in a player" },
       { glyphs: ["lt", "rt"], label: "Scroll fast, or scrub in a player" },
       ...BINDABLE_BUTTONS.filter((button) => bindings[button] !== "none").map((button) => ({
@@ -435,13 +483,16 @@ export class Host implements HostApi {
     this.open(new HelpLayer(this, rows));
   }
 
-  private openPlayer(followsFullscreen: boolean): void {
+  private openPlayer(followsFullscreen: boolean, isPage = false): void {
     const current = this.layers.find((layer) => layer instanceof PlayerLayer);
     if (current) {
       current.followsFullscreen ||= followsFullscreen;
       return;
     }
-    this.open(new PlayerLayer(this, followsFullscreen));
+    // Underneath anything the user has open: a video may only now have gone fullscreen.
+    this.layers.unshift(new PlayerLayer(this, { followsFullscreen, isPage }));
+    this.sendScroll(0, 0);
+    this.refresh();
   }
 
   // Commands
@@ -501,7 +552,7 @@ export class Host implements HostApi {
       return reply;
     }
     // Nothing to focus in there, such as an ad: carry on past it.
-    const past = await this.sendTo(parent, { type: "move", dir });
+    const past = await this.sendTo(parent, { type: "move", dir, by: "control" });
     return past?.outcome.type === "enter" ? this.sendTo(parent, { type: "wake" }) : past;
   }
 
@@ -509,7 +560,10 @@ export class Host implements HostApi {
     const left = this.frames.pop() ?? 0;
     await this.sendTo(left, { type: "sleep" });
     const parent = this.frames.at(-1) ?? 0;
-    const reply = await this.sendTo(parent, dir ? { type: "move", dir } : { type: "wake" });
+    const reply = await this.sendTo(
+      parent,
+      dir ? { type: "move", dir, by: "control" } : { type: "wake" },
+    );
     if (dir && reply?.outcome.type === "edge") {
       // Nothing outside that way either, so stay where we were.
       await this.sendTo(parent, { type: "sleep" });
@@ -523,7 +577,14 @@ export class Host implements HostApi {
   }
 
   async act(command: AgentCommand): Promise<void> {
-    this.follow(await this.command(command));
+    const before = this.top();
+    const reply = await this.command(command);
+    // Something else opened in the meantime, so this answer comes too late to open anything.
+    if (this.top() === before) {
+      this.follow(reply);
+    } else {
+      this.refresh();
+    }
   }
 
   private follow(reply: AgentReply | null): void {
@@ -564,9 +625,7 @@ export class Host implements HostApi {
       case "player":
         if (!this.layers.some((layer) => layer.name === "player")) {
           this.openPlayer(false);
-          if (reply?.player?.paused) {
-            void this.command({ type: "player", op: { type: "toggle" } });
-          }
+          void this.command({ type: "player", op: { type: "start" } });
         }
         break;
       case "open-tab":
@@ -604,19 +663,24 @@ export class Host implements HostApi {
     this.refresh();
   }
 
+  isTop(layer: Layer): boolean {
+    return this.top() === layer;
+  }
+
   cue(cue: Cue): void {
     this.feedback.play(cue, this.settings, this.padIndex);
   }
 
   refresh(): void {
     const layer = this.top();
+    for (const candidate of this.layers) {
+      candidate.onTop?.(candidate === layer);
+    }
     const prompts = layer ? layer.prompts() : this.pagePrompts();
-    this.ui.setPlayer(layer?.name === "player" ? this.player : null);
-    this.ui.setPrompts(prompts);
-    if (prompts.length === 0) {
+    if (this.awake) {
+      this.ui.setPrompts(prompts);
+    } else {
       this.ui.hide();
-    } else if (this.awake) {
-      this.ui.nudge();
     }
   }
 
@@ -629,17 +693,14 @@ export class Host implements HostApi {
         prompts.push({ glyphs: [button], label });
       }
     };
+    // Only what changes with the focus, and how to find the rest. The menu lists every button.
     if (this.focus) {
       add("activate", VERBS[this.focus.kind]);
     }
-    add("back", "Back");
     if (this.focus?.kind === "link") {
-      add("secondary", "New tab");
+      add("secondary", "In new tab");
     }
     add("launcher", "Search");
-    if (bindings.lb === "previous-tab" && bindings.rb === "next-tab") {
-      prompts.push({ glyphs: ["lb", "rb"], label: "Tabs" });
-    }
     add("menu", "Menu");
     return prompts;
   }
@@ -647,14 +708,27 @@ export class Host implements HostApi {
   private setPlayer(player: PlayerState | null): void {
     this.player = player;
     const layer = this.layers.find((candidate) => candidate instanceof PlayerLayer);
+    if (!this.awake) {
+      return;
+    }
     if (player?.fullscreen) {
       this.openPlayer(true);
     } else if (layer && (!player || layer.followsFullscreen)) {
-      this.close(layer);
+      // Only what belongs to the video. The user may have something else open above it.
+      for (const own of this.layers.filter(({ name }) => name.startsWith("player"))) {
+        this.layers.splice(this.layers.indexOf(own), 1);
+      }
+      this.refresh();
+    } else if (this.layers.length === 0 && player?.remote) {
+      const isPage = player.remote === "main";
+      if (!isPage || this.remotePage !== player.page) {
+        this.remotePage = player.page;
+        this.openPlayer(false, isPage);
+        void this.command({ type: "player", op: { type: "focus" } });
+      }
     }
     if (this.top()?.name === "player") {
-      this.ui.setPlayer(player);
-      this.ui.setPrompts(this.top()?.prompts() ?? []);
+      this.refresh();
     }
   }
 
@@ -739,8 +813,9 @@ export class Host implements HostApi {
     for (const layer of this.layers.splice(0).reverse()) {
       layer.closed?.();
     }
-    this.lastScroll = "";
+    this.lastScroll = "0 0";
     this.scrolling = false;
+    this.presses.clear();
     this.ui.hide();
     void this.command({ type: "sleep" });
     void ask("awake", { awake: false, padId: this.padId });
@@ -770,7 +845,7 @@ export class Host implements HostApi {
     }
     this.toldAboutPassthrough = true;
     this.ui.toast(
-      "This page has the controller. Hold",
+      "Controller goes to this page. Hold",
       this.ui.glyph("view"),
       this.ui.glyph("menu"),
       "for Pad Mode",
@@ -800,7 +875,7 @@ export class Host implements HostApi {
     } else {
       this.sleep();
       this.ui.toast(
-        "Controller handed to the page. Hold",
+        "Controller goes to this page. Hold",
         this.ui.glyph("view"),
         this.ui.glyph("menu"),
         "to take it back",

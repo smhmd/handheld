@@ -118,7 +118,7 @@ export class PadReader {
       this.stickIgnored = false;
     }
 
-    const pressed = [...held].filter((button) => !this.down.has(button));
+    let pressed = [...held].filter((button) => !this.down.has(button));
     let released = [...this.down].filter((button) => !held.has(button));
     this.down.clear();
     for (const button of held) {
@@ -127,7 +127,10 @@ export class PadReader {
 
     const chord = this.readChord(held, now);
     if (this.chordDone) {
-      released = released.filter((button) => button !== "view" && button !== "menu");
+      // Until both are up again, they belong to the chord and are not buttons of their own.
+      const isOther = (button: Button): boolean => button !== "view" && button !== "menu";
+      pressed = pressed.filter(isOther);
+      released = released.filter(isOther);
       if (!held.has("view") && !held.has("menu")) {
         this.chordDone = false;
       }

@@ -11,17 +11,21 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 interface RowProps {
   label: string;
+  icon?: ReactNode;
   hint?: string | undefined;
   htmlFor?: string;
   children: ReactNode;
 }
 
-export function Row({ label, hint, htmlFor, children }: RowProps) {
+export function Row({ label, icon, hint, htmlFor, children }: RowProps) {
   return (
     <div className="flex min-h-16 items-center justify-between gap-6 py-3">
-      <label htmlFor={htmlFor}>
-        <span className="block">{label}</span>
-        {hint && <span className="block text-sm text-zinc-400">{hint}</span>}
+      <label htmlFor={htmlFor} className="flex items-center gap-3">
+        {icon}
+        <span>
+          <span className="block">{label}</span>
+          {hint && <span className="block text-sm text-zinc-400">{hint}</span>}
+        </span>
       </label>
       {children}
     </div>
@@ -30,6 +34,7 @@ export function Row({ label, hint, htmlFor, children }: RowProps) {
 
 interface FieldProps<T> {
   label: string;
+  icon?: ReactNode;
   hint?: string;
   value: T;
   onChange: (value: T) => void;
@@ -57,6 +62,7 @@ interface ChoiceProps<T extends string> extends FieldProps<T> {
 
 export function Choice<T extends string>({
   label,
+  icon,
   hint,
   value,
   options,
@@ -66,7 +72,7 @@ export function Choice<T extends string>({
   const isOption = (key: string): key is T => key in options;
   const keys = Object.keys(options).filter(isOption);
   return (
-    <Row label={label} hint={hint} htmlFor={id}>
+    <Row label={label} icon={icon} hint={hint} htmlFor={id}>
       <select
         id={id}
         className="h-11 min-w-52 rounded-lg bg-zinc-800 px-3"

@@ -24,6 +24,7 @@ export class CursorLayer implements Layer {
   private pull: { x: number; y: number } | null = null;
   private lastHover = 0;
   private scrolling = false;
+  private covered = false;
 
   constructor(host: HostApi) {
     this.host = host;
@@ -100,7 +101,13 @@ export class CursorLayer implements Layer {
     this.pushEdges(x, y);
   }
 
+  onTop(isOnTop: boolean): void {
+    this.covered = !isOnTop;
+    this.draw();
+  }
+
   closed(): void {
+    this.covered = true;
     if (this.down) {
       this.point("up");
     }
@@ -120,7 +127,12 @@ export class CursorLayer implements Layer {
     };
     const scrolling = push.x !== 0 || push.y !== 0;
     if (scrolling || this.scrolling) {
-      void this.host.command({ type: "scroll", x: push.x * EDGE_SCROLL, y: push.y * EDGE_SCROLL });
+      void this.host.command({
+        type: "scroll",
+        x: push.x * EDGE_SCROLL,
+        y: push.y * EDGE_SCROLL,
+        land: false,
+      });
     }
     this.scrolling = scrolling;
   }
@@ -149,6 +161,11 @@ export class CursorLayer implements Layer {
   }
 
   private draw(): void {
+    // Answers from the page can arrive after a menu has opened on top.
+    if (this.covered) {
+      this.host.ui.hideCursor();
+      return;
+    }
     this.host.ui.moveCursor(this.x, this.y, { over: this.over, down: this.down });
   }
 }

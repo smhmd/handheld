@@ -1,19 +1,8 @@
 import { type Page } from "@playwright/test";
 
 import { expect, test } from "./extension.ts";
+import { media } from "./media.ts";
 import { type FakePad } from "./pad.ts";
-
-/** Two minutes of silence. It plays in a <video>, with a real duration and seeking. */
-const media = `<script>
-  const rate = 8000, seconds = 120, size = rate * seconds;
-  const view = new DataView(new ArrayBuffer(44 + size));
-  const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-  text(0, "RIFF"); view.setUint32(4, 36 + size, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
-  view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
-  text(36, "data"); view.setUint32(40, size, true); new Uint8Array(view.buffer, 44).fill(128);
-  document.querySelector("video").src = URL.createObjectURL(new Blob([view], { type: "audio/wav" }));
-</script>`;
 
 const site = `<!doctype html><title>Video</title><style>body{margin:0}#player{position:relative;width:800px;height:450px;background:#000}
   video{width:100%;height:100%}#bar{position:absolute;bottom:0;left:0;opacity:0}#bar:focus-within{opacity:1}</style>
@@ -46,7 +35,7 @@ test("the player is one target, with play, seek and volume on the pad", async ({
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
-  expect(await pad.hud()).toContain("2:00");
+  expect(await pad.hud()).toContain("Pause");
   await pad.tap("right", 2);
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(19);
   await pad.tap("rb");
@@ -63,6 +52,28 @@ test("the player is one target, with play, seek and volume on the pad", async ({
   await expect(page.locator("#next")).toBeFocused();
 });
 
+test("a page that is about a video opens the remote without a press", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage({
+    "/": `<!doctype html><title>Browse</title><main><a id="watch" href="/watch">Watch it</a></main>`,
+    "/watch": site.replace("</video>", "</video>").replace("<video>", "<video autoplay muted>"),
+  });
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Video");
+  await expect.poll(() => pad.hud()).toContain("Pause");
+  // Longer than a press counts as left over from the page before.
+  await page.waitForTimeout(400);
+  // Down goes on to the page below, and the remote stays closed until asked for.
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
+  await page.waitForTimeout(700);
+  expect(await pad.hud()).not.toContain("Pause");
+});
+
 test("fullscreen uses the site's own button, and B leaves it", async ({
   openTestPage,
   connectPad,
@@ -72,7 +83,7 @@ test("fullscreen uses the site's own button, and B leaves it", async ({
   await play(page, pad);
   await pad.tap("y");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
-  expect(await pad.hud()).toContain("Exit fullscreen");
+  await expect.poll(() => pad.hud()).toContain("Exit fullscreen");
   await pad.tap("b");
   await expect.poll(async () => (await state(page)).full).toBeNull();
   await expect.poll(() => pad.hud()).not.toContain("Exit fullscreen");
@@ -94,5 +105,6 @@ test("down reaches the site's controls and B returns to the remote", async ({
   await pad.tap("a");
   await expect(page).toHaveTitle("Quality");
   await pad.tap("b");
-  await expect.poll(() => pad.hud()).toContain("Seek");
+  await pad.tap("a");
+  await expect.poll(async () => (await state(page)).paused).toBe(true);
 });

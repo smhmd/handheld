@@ -17,14 +17,17 @@ export interface TextState {
 
 export interface PlayerState {
   paused: boolean;
-  time: number;
-  /** null for live streams. */
-  duration: number | null;
   volume: number;
   muted: boolean;
   fullscreen: boolean;
   /** The label of a "Skip intro" style button on screen now. */
   skip: string | null;
+  /**
+   * Whether the remote should open by itself. "asked": the user pressed play on this video. "main":
+   * the page is showing one large video, which is worth offering once per page.
+   */
+  remote: "asked" | "main" | null;
+  page: string;
 }
 
 export type TextOp =
@@ -36,6 +39,9 @@ export type TextOp =
 
 export type PlayerOp =
   | { type: "toggle" }
+  /** Play, with sound. Feeds start videos muted. */
+  | { type: "start" }
+  | { type: "focus" }
   | { type: "seek"; by: number }
   | { type: "volume"; by: number }
   | { type: "fullscreen" }
@@ -43,10 +49,13 @@ export type PlayerOp =
   | { type: "skip" }
   | { type: "controls" };
 
+export type MoveBy = "card" | "control";
+
 export type AgentCommand =
   | { type: "wake" }
   | { type: "sleep" }
-  | { type: "move"; dir: Direction }
+  /** By card skips the small controls inside each item of a feed or grid. */
+  | { type: "move"; dir: Direction; by: MoveBy }
   /** Focus arrives from the parent frame, or by cursor when `at` is set. */
   | { type: "enter"; dir: Direction }
   | { type: "leave" }
@@ -55,7 +64,8 @@ export type AgentCommand =
   | { type: "back" }
   | { type: "next-region" }
   | { type: "site-search" }
-  | { type: "scroll"; x: number; y: number }
+  /** `land`: when scrolling stops, focus what was scrolled to. */
+  | { type: "scroll"; x: number; y: number; land: boolean }
   | { type: "adjust"; dir: Direction }
   | { type: "choose"; index: number }
   | { type: "text"; op: TextOp }

@@ -1,3 +1,5 @@
+import { createElement, Globe, Search } from "lucide";
+
 import { editField, readField, startEditing } from "../agent/text.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { shortAddress, toAddress } from "../shared/address.ts";
@@ -21,6 +23,7 @@ export interface LauncherOptions {
 export class LauncherLayer implements Layer {
   readonly name = "launcher";
   private readonly host: HostApi;
+  private readonly closeDialog: () => void;
   private readonly permanent: boolean;
   private readonly field = document.createElement("input");
   private readonly results = h("");
@@ -36,9 +39,10 @@ export class LauncherLayer implements Layer {
     this.field.spellcheck = false;
     this.field.autocomplete = "off";
     this.field.addEventListener("click", () => this.type());
-    host.ui.openDialog(this.panel);
-    host.ui.onKey = (key) => this.key(key);
-    host.ui.onInput = () => void this.update();
+    this.closeDialog = host.ui.openDialog(this.panel, {
+      onKey: (key) => this.key(key),
+      onInput: () => void this.update(),
+    });
     startEditing(this.field);
     this.list.set([this.field]);
     void this.update();
@@ -87,8 +91,8 @@ export class LauncherLayer implements Layer {
         }
         return true;
       default:
-        // Bumpers still switch tabs.
-        return false;
+        // Bumpers still switch tabs. The rest act on the page, which is out of sight.
+        return button !== "lb" && button !== "rb";
     }
   }
 
@@ -98,9 +102,7 @@ export class LauncherLayer implements Layer {
   }
 
   closed(): void {
-    this.host.ui.onKey = null;
-    this.host.ui.onInput = null;
-    this.host.ui.closeDialog();
+    this.closeDialog();
   }
 
   /** Opens the on-screen keyboard on our field. */
@@ -237,7 +239,11 @@ export class LauncherLayer implements Layer {
 
   private async found(typed: string): Promise<HTMLElement[]> {
     const url = toAddress(typed);
-    const first = h("item", h("", url ? "→" : "⌕"), h("clip", url ? shortAddress(url) : typed));
+    const first = h(
+      "item",
+      createElement(url ? Globe : Search),
+      h("clip", url ? shortAddress(url) : typed),
+    );
     this.entries.set(first, {
       item: null,
       run: (background) => this.leave(this.destination(typed, background)),

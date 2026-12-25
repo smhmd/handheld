@@ -1,3 +1,5 @@
+import { createElement, type IconNode } from "lucide";
+
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type GlyphName } from "../pad/glyphs.ts";
 import { FocusList } from "./focus-list.ts";
@@ -5,6 +7,7 @@ import { type HostApi, type Layer } from "./layer.ts";
 import { h, type Prompt } from "./ui.ts";
 
 export interface MenuItem {
+  icon?: IconNode;
   label: string;
   /** Shown on the right, such as the current value. */
   detail?: string;
@@ -24,6 +27,7 @@ export interface MenuSection {
 export class MenuLayer implements Layer {
   readonly name = "menu";
   private readonly host: HostApi;
+  private readonly closeDialog: () => void;
   private readonly list = new FocusList();
   private readonly byElement = new Map<HTMLElement, MenuItem>();
 
@@ -36,16 +40,20 @@ export class MenuLayer implements Layer {
       heading.textContent = title;
       panel.append(heading);
       for (const item of items) {
-        const element = h("item", h("clip", item.label), h("dim", item.detail ?? ""));
+        const element = h(
+          "item",
+          ...(item.icon ? [createElement(item.icon)] : []),
+          h("clip", item.label),
+          h("dim", item.detail ?? ""),
+        );
         element.addEventListener("click", () => this.run(element));
         this.byElement.set(element, item);
         elements.push(element);
         panel.append(element);
       }
     }
-    host.ui.openDialog(panel);
+    this.closeDialog = host.ui.openDialog(panel, { onKey: (key) => this.key(key) });
     this.list.set(elements, elements[selected]);
-    host.ui.onKey = (key) => this.key(key);
   }
 
   prompts(): Prompt[] {
@@ -79,8 +87,7 @@ export class MenuLayer implements Layer {
   }
 
   closed(): void {
-    this.host.ui.onKey = null;
-    this.host.ui.closeDialog();
+    this.closeDialog();
   }
 
   private run(element: HTMLElement): void {
@@ -117,12 +124,13 @@ export class MenuLayer implements Layer {
 export class HelpLayer implements Layer {
   readonly name = "help";
   private readonly host: HostApi;
+  private readonly closeDialog: () => void;
 
   constructor(host: HostApi, rows: { glyphs: GlyphName[]; label: string }[]) {
     this.host = host;
     const heading = document.createElement("h2");
     heading.textContent = "Controls";
-    host.ui.openDialog(
+    this.closeDialog = host.ui.openDialog(
       h(
         "panel menu",
         heading,
@@ -134,11 +142,13 @@ export class HelpLayer implements Layer {
           ]),
         ),
       ),
+      {
+        onKey: () => {
+          host.close(this);
+          return true;
+        },
+      },
     );
-    host.ui.onKey = () => {
-      host.close(this);
-      return true;
-    };
   }
 
   prompts(): Prompt[] {
@@ -151,7 +161,6 @@ export class HelpLayer implements Layer {
   }
 
   closed(): void {
-    this.host.ui.onKey = null;
-    this.host.ui.closeDialog();
+    this.closeDialog();
   }
 }

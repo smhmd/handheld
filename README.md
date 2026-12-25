@@ -16,22 +16,25 @@ On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad wit
 
 Names are Xbox ones. The prompts on screen follow your controller, and buttons can be changed in settings.
 
-| Input             | On a page                                        | In a video                        | On the keyboard |
-| ----------------- | ------------------------------------------------ | --------------------------------- | --------------- |
-| D-pad, left stick | Move focus                                       | Seek 10 s, down for site controls | Move            |
-| Right stick       | Scroll                                           | Volume                            |                 |
-| A                 | Open, select                                     | Play, pause                       | Type            |
-| B                 | Close what is open, else go back                 | Leave                             | Close           |
-| X                 | Open link in background, or right-click          | Captions, or Skip when offered    | Delete          |
-| Y                 | Search, addresses, tabs, bookmarks               | Fullscreen                        | Space           |
-| LB, RB            | Previous, next tab                               | Seek 30 s                         | Move the caret  |
-| LT, RT            | Scroll fast                                      | Scrub                             | Shift, symbols  |
-| L3, R3            | Search this site, free cursor                    |                                   | Caps lock       |
-| View              | Next part of the page                            |                                   | Voice           |
-| Menu              | Quick menu                                       | Quick menu                        | Enter           |
-| View + Menu, held | Give the controller to the page, or take it back |                                   |                 |
+| Input             | On a page                                        | In a video                      | On the keyboard |
+| ----------------- | ------------------------------------------------ | ------------------------------- | --------------- |
+| Left stick        | Jump between items: videos, posts, results       | Seek 10 s                       | Move            |
+| D-pad             | Move to anything, including buttons on an item   | Seek 10 s, up for site controls | Move            |
+| Right stick       | Scroll, then focus what is in the middle         | Volume                          |                 |
+| A                 | Open, select                                     | Play, pause                     | Type            |
+| B                 | Close what is open, else go back                 | Leave                           | Close           |
+| X                 | Open link in background, or right-click          | Captions, or Skip when offered  | Delete          |
+| Y                 | Search, addresses, tabs, bookmarks               | Fullscreen                      | Space           |
+| LB, RB            | Previous, next tab                               | Seek 30 s                       | Move the caret  |
+| LT, RT            | Scroll fast                                      | Scrub                           | Shift, symbols  |
+| LS, RS (press)    | Search this site, free cursor                    |                                 | Caps lock       |
+| View              | Next part of the page                            |                                 | Voice           |
+| Menu              | Quick menu                                       | Quick menu                      | Enter           |
+| View + Menu, held | Give the controller to the page, or take it back |                                 |                 |
 
-Games and cloud gaming get the controller automatically. If a page is judged wrongly, hold View + Menu; the choice is remembered for that site.
+The stick and D-pad can trade places in settings. A page that is about one video opens the video controls by itself; down goes on to the page below it.
+
+Cloud gaming and games that fill the page get the controller automatically. If a page is judged wrongly, hold View + Menu; the choice is remembered for that site.
 
 ## What it cannot do
 
@@ -54,7 +57,7 @@ Nothing leaves the browser, with one exception: voice typing uses Chrome's speec
 - `src/offscreen/`: speech recognition, and reading the pad on browser pages.
 - `src/options/`, `src/popup/`: settings, in React and Tailwind. `start.html` is the pad's new tab page.
 - `src/shared/`: settings, messages, spatial scoring.
-- `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`).
+- `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
 
 ## Commands
 
