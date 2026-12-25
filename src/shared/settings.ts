@@ -97,7 +97,11 @@ export function parseSettings(stored: unknown): Settings {
     }
   }
   return {
-    glyphs: pick(raw["glyphs"], ["auto", "xbox", "playstation", "nintendo"], base.glyphs),
+    glyphs: pick(
+      raw["glyphs"],
+      ["auto", "xbox", "playstation", "nintendo", "steamdeck"],
+      base.glyphs,
+    ),
     swapConfirm: pick(raw["swapConfirm"], ["auto", "on", "off"], base.swapConfirm),
     deadzone: number(raw["deadzone"], 0.05, 0.5, base.deadzone),
     scrollSpeed: number(raw["scrollSpeed"], 0.4, 2.5, base.scrollSpeed),

@@ -1,6 +1,6 @@
 import { type Button } from "./buttons.ts";
 
-export type PadFamily = "xbox" | "playstation" | "nintendo";
+export type PadFamily = "xbox" | "playstation" | "nintendo" | "steamdeck";
 
 /** What a prompt can show: a real button, or a group of inputs. */
 export type GlyphName = Button | "dpad" | "ls" | "rs";
@@ -66,6 +66,20 @@ const LABELS: Record<PadFamily, Partial<Record<GlyphName, string>>> = {
     rt: "ZR",
     view: "−",
     menu: "+",
+    l3: "L3",
+    r3: "R3",
+  },
+  steamdeck: {
+    a: "A",
+    b: "B",
+    x: "X",
+    y: "Y",
+    lb: "L1",
+    rb: "R1",
+    lt: "L2",
+    rt: "R2",
+    view: "View",
+    menu: "Menu",
     l3: "L3",
     r3: "R3",
   },

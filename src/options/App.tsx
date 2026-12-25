@@ -63,6 +63,7 @@ export function OptionsApp({ initial, microphone }: OptionsAppProps) {
                 xbox: "Xbox",
                 playstation: "PlayStation",
                 nintendo: "Nintendo",
+                steamdeck: "Steam Deck",
               }}
               onChange={(glyphs) => update({ glyphs })}
             />

@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="pm-sd-lit-up" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="72%" stop-color="#f2f4f7" />
+      <stop offset="100%" stop-color="#4c4c4c" />
+    </linearGradient>
+    <linearGradient id="pm-sd-lit-down" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="72%" stop-color="#f2f4f7" />
+      <stop offset="100%" stop-color="#4c4c4c" />
+    </linearGradient>
+    <linearGradient id="pm-sd-lit-left" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="72%" stop-color="#f2f4f7" />
+      <stop offset="100%" stop-color="#4c4c4c" />
+    </linearGradient>
+    <linearGradient id="pm-sd-lit-right" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="72%" stop-color="#f2f4f7" />
+      <stop offset="100%" stop-color="#4c4c4c" />
+    </linearGradient>
+  </defs>
+
+  <symbol id="steamdeck-a" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11.6" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M13.4 23.4 18 12.6 22.6 23.4M15.2 19.7H20.8" fill="none" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-b" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11.6" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M14.4 12.6V23.4H19C21 23.4 22.2 22.3 22.2 20.5C22.2 18.8 21.1 17.9 19.1 17.9H14.4M18.8 17.9C20.5 17.9 21.6 16.9 21.6 15.2C21.6 13.6 20.5 12.6 18.7 12.6H14.4" fill="none" stroke="#eceef2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-x" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11.6" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M13.8 12.8 22.2 23.2M22.2 12.8 13.8 23.2" fill="none" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round" />
+  </symbol>
+
+  <symbol id="steamdeck-y" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11.6" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M13.4 12.6 18 18.2 22.6 12.6M18 18.2V23.4" fill="none" stroke="#eceef2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-dpad" viewBox="0 0 36 36">
+    <path d="M12.5 4.2Q12.5 2.6 14.1 2.6H21.9Q23.5 2.6 23.5 4.2V12.5H31.8Q33.4 12.5 33.4 14.1V21.9Q33.4 23.5 31.8 23.5H23.5V31.8Q23.5 33.4 21.9 33.4H14.1Q12.5 33.4 12.5 31.8V23.5H4.2Q2.6 23.5 2.6 21.9V14.1Q2.6 12.5 4.2 12.5H12.5Z" fill="#1c1c1c" />
+    <path d="M14.2 5.2Q14.2 4.4 15 4.4H21Q21.8 4.4 21.8 5.2V14.2H30.8Q31.6 14.2 31.6 15V21Q31.6 21.8 30.8 21.8H21.8V30.8Q21.8 31.6 21 31.6H15Q14.2 31.6 14.2 30.8V21.8H5.2Q4.4 21.8 4.4 21V15Q4.4 14.2 5.2 14.2H14.2Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-up" viewBox="0 0 36 36">
+    <path d="M12.5 4.2Q12.5 2.6 14.1 2.6H21.9Q23.5 2.6 23.5 4.2V12.5H31.8Q33.4 12.5 33.4 14.1V21.9Q33.4 23.5 31.8 23.5H23.5V31.8Q23.5 33.4 21.9 33.4H14.1Q12.5 33.4 12.5 31.8V23.5H4.2Q2.6 23.5 2.6 21.9V14.1Q2.6 12.5 4.2 12.5H12.5Z" fill="#1c1c1c" />
+    <path d="M14.2 5.2Q14.2 4.4 15 4.4H21Q21.8 4.4 21.8 5.2V14.2H30.8Q31.6 14.2 31.6 15V21Q31.6 21.8 30.8 21.8H21.8V30.8Q21.8 31.6 21 31.6H15Q14.2 31.6 14.2 30.8V21.8H5.2Q4.4 21.8 4.4 21V15Q4.4 14.2 5.2 14.2H14.2Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M13.8 4.4Q13.8 3.6 14.8 3.6H21.2Q22.2 3.6 22.2 4.4V16H13.8Z" fill="url(#pm-sd-lit-up)" stroke="#d0d4dc" stroke-width="0.9" />
+  </symbol>
+
+  <symbol id="steamdeck-down" viewBox="0 0 36 36">
+    <path d="M12.5 4.2Q12.5 2.6 14.1 2.6H21.9Q23.5 2.6 23.5 4.2V12.5H31.8Q33.4 12.5 33.4 14.1V21.9Q33.4 23.5 31.8 23.5H23.5V31.8Q23.5 33.4 21.9 33.4H14.1Q12.5 33.4 12.5 31.8V23.5H4.2Q2.6 23.5 2.6 21.9V14.1Q2.6 12.5 4.2 12.5H12.5Z" fill="#1c1c1c" />
+    <path d="M14.2 5.2Q14.2 4.4 15 4.4H21Q21.8 4.4 21.8 5.2V14.2H30.8Q31.6 14.2 31.6 15V21Q31.6 21.8 30.8 21.8H21.8V30.8Q21.8 31.6 21 31.6H15Q14.2 31.6 14.2 30.8V21.8H5.2Q4.4 21.8 4.4 21V15Q4.4 14.2 5.2 14.2H14.2Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M13.8 20H22.2V31.6Q22.2 32.4 21.2 32.4H14.8Q13.8 32.4 13.8 31.6Z" fill="url(#pm-sd-lit-down)" stroke="#d0d4dc" stroke-width="0.9" />
+  </symbol>
+
+  <symbol id="steamdeck-left" viewBox="0 0 36 36">
+    <path d="M12.5 4.2Q12.5 2.6 14.1 2.6H21.9Q23.5 2.6 23.5 4.2V12.5H31.8Q33.4 12.5 33.4 14.1V21.9Q33.4 23.5 31.8 23.5H23.5V31.8Q23.5 33.4 21.9 33.4H14.1Q12.5 33.4 12.5 31.8V23.5H4.2Q2.6 23.5 2.6 21.9V14.1Q2.6 12.5 4.2 12.5H12.5Z" fill="#1c1c1c" />
+    <path d="M14.2 5.2Q14.2 4.4 15 4.4H21Q21.8 4.4 21.8 5.2V14.2H30.8Q31.6 14.2 31.6 15V21Q31.6 21.8 30.8 21.8H21.8V30.8Q21.8 31.6 21 31.6H15Q14.2 31.6 14.2 30.8V21.8H5.2Q4.4 21.8 4.4 21V15Q4.4 14.2 5.2 14.2H14.2Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M4.4 13.8H16V22.2H4.4Q3.6 22.2 3.6 21.2V14.8Q3.6 13.8 4.4 13.8Z" fill="url(#pm-sd-lit-left)" stroke="#d0d4dc" stroke-width="0.9" />
+  </symbol>
+
+  <symbol id="steamdeck-right" viewBox="0 0 36 36">
+    <path d="M12.5 4.2Q12.5 2.6 14.1 2.6H21.9Q23.5 2.6 23.5 4.2V12.5H31.8Q33.4 12.5 33.4 14.1V21.9Q33.4 23.5 31.8 23.5H23.5V31.8Q23.5 33.4 21.9 33.4H14.1Q12.5 33.4 12.5 31.8V23.5H4.2Q2.6 23.5 2.6 21.9V14.1Q2.6 12.5 4.2 12.5H12.5Z" fill="#1c1c1c" />
+    <path d="M14.2 5.2Q14.2 4.4 15 4.4H21Q21.8 4.4 21.8 5.2V14.2H30.8Q31.6 14.2 31.6 15V21Q31.6 21.8 30.8 21.8H21.8V30.8Q21.8 31.6 21 31.6H15Q14.2 31.6 14.2 30.8V21.8H5.2Q4.4 21.8 4.4 21V15Q4.4 14.2 5.2 14.2H14.2Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M20 13.8H31.6Q32.4 13.8 32.4 14.8V21.2Q32.4 22.2 31.6 22.2H20Z" fill="url(#pm-sd-lit-right)" stroke="#d0d4dc" stroke-width="0.9" />
+  </symbol>
+
+  <symbol id="steamdeck-lb" viewBox="0 0 46 36">
+    <path d="M4.2 26.8Q2.2 21.8 5.2 17.5L19.5 6.8Q23 4.4 26.5 6.8Q29 8.6 33.5 8.5Q39.5 8.3 41.2 13.8L42.5 18.2Q43.4 22 39 24.4L14.5 31Q7 33 4.2 26.8Z" fill="#1c1c1c" />
+    <path d="M6.4 25.8Q4.8 22 7.2 18.8L20.4 9Q22.8 7.2 25.4 9Q28.2 11 33 10.8Q37.4 10.6 38.8 14.6L39.8 18.2Q40.4 20.8 37.2 22.4L14.2 28.6Q8.5 30.2 6.4 25.8Z" fill="#333333" />
+    <path d="M8.8 24.6Q7.8 22.2 9.4 20L20.8 11.4Q22.4 10.2 24.2 11.6Q27 14 32.4 13.8Q35.6 13.6 36.6 16.4L37.2 18.4Q37.6 19.8 35.6 20.8L14.2 26.6Q10.2 27.6 8.8 24.6Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.5" stroke-linejoin="round" />
+    <g transform="translate(-3.5 2.4) rotate(-17 23 18)">
+      <path d="M18 15V21H21.5M24.8 16.1L26.6 15V21M24.8 21H28.2" fill="none" stroke="#d4d7de" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </symbol>
+
+  <symbol id="steamdeck-rb" viewBox="0 0 46 36">
+    <path d="M41.8 26.8Q43.8 21.8 40.8 17.5L26.5 6.8Q23 4.4 19.5 6.8Q17 8.6 12.5 8.5Q6.5 8.3 4.8 13.8L3.5 18.2Q2.6 22 7 24.4L31.5 31Q39 33 41.8 26.8Z" fill="#1c1c1c" />
+    <path d="M39.6 25.8Q41.2 22 38.8 18.8L25.6 9Q23.2 7.2 20.6 9Q17.8 11 13 10.8Q8.6 10.6 7.2 14.6L6.2 18.2Q5.6 20.8 8.8 22.4L31.8 28.6Q37.5 30.2 39.6 25.8Z" fill="#333333" />
+    <path d="M37.2 24.6Q38.2 22.2 36.6 20L25.2 11.4Q23.6 10.2 21.8 11.6Q19 14 13.6 13.8Q10.4 13.6 9.4 16.4L8.8 18.4Q8.4 19.8 10.4 20.8L31.8 26.6Q35.8 27.6 37.2 24.6Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.5" stroke-linejoin="round" />
+    <g transform="translate(3.5 2.4) rotate(17 23 18)">
+      <path d="M17.4 21V15H20.2C21.3 15 21.9 15.6 21.9 16.6C21.9 17.6 21.3 18.1 20.2 18.1H17.4M20 18.1L21.9 21M24.9 16.1L26.7 15V21M24.9 21H28.3" fill="none" stroke="#d4d7de" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </symbol>
+
+  <symbol id="steamdeck-lt" viewBox="0 0 38 36">
+    <path d="M5.5 9.5Q5.5 3.5 11.5 3.5H28.5Q33.5 3.5 33.5 9.5V16.5Q33.5 21 29 22.8L25 29.8Q22.5 33.5 16.5 33.5H13.5Q6.5 33.5 6.5 26.5L6 16Z" fill="#1c1c1c" />
+    <path d="M7.8 9.8Q7.8 5.8 11.8 5.8H28Q31.2 5.8 31.2 9.8V16Q31.2 19.2 27.6 20.8L23.4 28.4Q21.6 31.2 16.8 31.2H13.8Q8.8 31.2 8.8 26L8.2 15.8Z" fill="#333333" />
+    <path d="M9.6 10Q9.6 7.8 12.2 7.8H21Q23.8 7.8 23.6 11.8L22.2 24.5Q21.6 29.2 16.2 29.2H13.6Q10.4 29.2 10.4 25.2L10 15.8Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="M12.4 11.8V17.4H15.5M17.2 13C17.2 12.1 17.9 11.7 19 11.7C20.1 11.7 20.8 12.2 20.8 13.1C20.8 14.1 19.9 14.8 17.2 17.4H21" fill="none" stroke="#d4d7de" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-rt" viewBox="0 0 38 36">
+    <path d="M32.5 9.5Q32.5 3.5 26.5 3.5H9.5Q4.5 3.5 4.5 9.5V16.5Q4.5 21 9 22.8L13 29.8Q15.5 33.5 21.5 33.5H24.5Q31.5 33.5 31.5 26.5L32 16Z" fill="#1c1c1c" />
+    <path d="M30.2 9.8Q30.2 5.8 26.2 5.8H10Q6.8 5.8 6.8 9.8V16Q6.8 19.2 10.4 20.8L14.6 28.4Q16.4 31.2 21.2 31.2H24.2Q29.2 31.2 29.2 26L29.8 15.8Z" fill="#333333" />
+    <path d="M28.4 10Q28.4 7.8 25.8 7.8H17Q14.2 7.8 14.4 11.8L15.8 24.5Q16.4 29.2 21.8 29.2H24.4Q27.6 29.2 27.6 25.2L28 15.8Z" fill="#4c4c4c" stroke="#646464" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="M16.8 17.4V11.8H19.3C20.3 11.8 20.9 12.3 20.9 13.3C20.9 14.2 20.3 14.7 19.3 14.7H16.8M19.1 14.7L20.9 17.4M22.6 13C22.6 12.1 23.3 11.7 24.4 11.7C25.5 11.7 26.2 12.2 26.2 13.1C26.2 14.1 25.3 14.8 22.6 17.4H26.4" fill="none" stroke="#d4d7de" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-ls" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M15.4 13.6V22.4H21" fill="none" stroke="#d4d7de" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-rs" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="16" fill="#1c1c1c" />
+    <circle cx="18" cy="18" r="13.8" fill="#333333" />
+    <circle cx="18" cy="18" r="11" fill="#4c4c4c" stroke="#646464" stroke-width="1.6" />
+    <path d="M14.8 22.4V13.6H18.9C20.5 13.6 21.4 14.4 21.4 15.9C21.4 17.3 20.5 18.1 18.9 18.1H14.8M18.6 18.1L21.4 22.4" fill="none" stroke="#d4d7de" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-l3" viewBox="0 0 36 36">
+    <path d="M14.2 2.4H21.8L18 6.4Z" fill="#f5f7fa" />
+    <ellipse cx="18" cy="28.6" rx="11.2" ry="5.2" fill="#1c1c1c" />
+    <ellipse cx="18" cy="28.2" rx="8.8" ry="3.4" fill="#333333" />
+    <path d="M3.5 14.5Q3.5 9.2 18 9.2Q32.5 9.2 32.5 14.5Q32.5 18.8 25.2 20.5V27.6Q25.2 30.2 18 30.2Q10.8 30.2 10.8 27.6V20.5Q3.5 18.8 3.5 14.5Z" fill="#1c1c1c" />
+    <path d="M5.6 14.4Q5.6 11 18 11Q30.4 11 30.4 14.4Q30.4 17.5 23.4 18.9V27Q23.4 28.4 18 28.4Q12.6 28.4 12.6 27V18.9Q5.6 17.5 5.6 14.4Z" fill="#3b3b3b" />
+    <path d="M8.2 14.2Q18 17 27.8 14.2" fill="none" stroke="#686868" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M16.1 20.2V26.2H20.2" fill="none" stroke="#d4d7de" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-r3" viewBox="0 0 36 36">
+    <path d="M14.2 2.4H21.8L18 6.4Z" fill="#f5f7fa" />
+    <ellipse cx="18" cy="28.6" rx="11.2" ry="5.2" fill="#1c1c1c" />
+    <ellipse cx="18" cy="28.2" rx="8.8" ry="3.4" fill="#333333" />
+    <path d="M3.5 14.5Q3.5 9.2 18 9.2Q32.5 9.2 32.5 14.5Q32.5 18.8 25.2 20.5V27.6Q25.2 30.2 18 30.2Q10.8 30.2 10.8 27.6V20.5Q3.5 18.8 3.5 14.5Z" fill="#1c1c1c" />
+    <path d="M5.6 14.4Q5.6 11 18 11Q30.4 11 30.4 14.4Q30.4 17.5 23.4 18.9V27Q23.4 28.4 18 28.4Q12.6 28.4 12.6 27V18.9Q5.6 17.5 5.6 14.4Z" fill="#3b3b3b" />
+    <path d="M8.2 14.2Q18 17 27.8 14.2" fill="none" stroke="#686868" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M15.8 26.2V20.2H18.7C19.9 20.2 20.5 20.8 20.5 21.8C20.5 22.8 19.9 23.4 18.7 23.4H15.8M18.4 23.4L20.5 26.2" fill="none" stroke="#d4d7de" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-view" viewBox="0 0 36 36">
+    <rect x="2.5" y="9" width="31" height="18" rx="9" fill="#1c1c1c" />
+    <rect x="4.8" y="11.2" width="26.4" height="13.6" rx="6.8" fill="#333333" />
+    <rect x="6.8" y="13" width="22.4" height="10" rx="5" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" />
+    <path d="M12.2 15.2H18.8V19.6H12.2ZM16.2 19.8V21.8H23.2V17.4H19.1" fill="none" stroke="#d4d7de" stroke-width="1.5" stroke-linejoin="round" />
+  </symbol>
+
+  <symbol id="steamdeck-menu" viewBox="0 0 36 36">
+    <rect x="2.5" y="9" width="31" height="18" rx="9" fill="#1c1c1c" />
+    <rect x="4.8" y="11.2" width="26.4" height="13.6" rx="6.8" fill="#333333" />
+    <rect x="6.8" y="13" width="22.4" height="10" rx="5" fill="#4c4c4c" stroke="#646464" stroke-width="1.4" />
+    <circle cx="13" cy="18" r="1.5" fill="#d4d7de" />
+    <circle cx="18" cy="18" r="1.5" fill="#d4d7de" />
+    <circle cx="23" cy="18" r="1.5" fill="#d4d7de" />
+  </symbol>
+</svg>
