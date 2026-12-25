@@ -19,6 +19,7 @@ import {
   nameOf,
   parentOf,
   queryAll,
+  postAround,
 } from "./dom.ts";
 import { findPlayers, type Player } from "./player.ts";
 import { pinnedAncestor } from "./scroll.ts";
@@ -414,7 +415,11 @@ export function collect({
       if (similarity(outer, rect) > 0.8) {
         // Two elements for one thing: the real control beats a wrapper around it.
         redundant.add(element.matches(WIDGET) ? parent : element);
-      } else if (!parent.matches(WIDGET) && area(outer) > innerWidth * innerHeight * 0.5) {
+      } else if (
+        !parent.matches(WIDGET) &&
+        area(outer) > innerWidth * innerHeight * 0.5 &&
+        postAround(parent) !== parent
+      ) {
         // A focusable region around content, not something to press.
         redundant.add(parent);
       }

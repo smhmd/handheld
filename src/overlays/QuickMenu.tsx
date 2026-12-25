@@ -8,10 +8,8 @@ interface QuickMenuProps extends MenuSpec {
   container: HTMLElement;
 }
 
-/** Grows out of the corner where the Menu prompt is. */
-const corner = {
-  getBoundingClientRect: () => new DOMRect(innerWidth - 10, innerHeight - 10, 0, 0),
-};
+/** In the corner where the Menu prompt is. Placing it by measuring made it jump on scrolled pages. */
+const CORNER = { position: "fixed", inset: "auto 10px 10px auto", transform: "none" } as const;
 
 export function QuickMenu({
   container,
@@ -48,7 +46,7 @@ export function QuickMenu({
   return (
     <Menu.Root open loopFocus modal={false} onOpenChange={(open) => !open && onClose()}>
       <Menu.Portal container={container}>
-        <Menu.Positioner anchor={corner} side="top" align="end" collisionPadding={10}>
+        <Menu.Positioner style={CORNER}>
           <Menu.Popup ref={popup} className="menu" aria-label={label}>
             {chosen === undefined ? (
               items

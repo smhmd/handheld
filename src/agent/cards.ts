@@ -1,6 +1,6 @@
 import { area, center, type Rect, similarity, toRect } from "../shared/geometry.ts";
 import { type Target } from "./collect.ts";
-import { closest, containsDeep, nameOf, parentOf } from "./dom.ts";
+import { closest, containsDeep, nameOf, parentOf, postAround } from "./dom.ts";
 
 /**
  * Pages repeat themselves: a grid of videos, a feed of posts, a list of results. A card is one of
@@ -96,8 +96,11 @@ function isCardSized(rect: Rect): boolean {
 export function cardAround(element: Element, families: Families = new Map()): Element | null {
   const repeating: { element: Element; rect: Rect }[] = [];
   let steps = 0;
+  // Where the page says what a post is, whatever repeats within one does not matter.
+  const post = postAround(element);
+  const isWhole = post !== null && isCardSized(toRect(post.getBoundingClientRect()));
   for (
-    let current: Element | null = element;
+    let current: Element | null = isWhole ? post : element;
     current && steps < MAX_CLIMB;
     current = parentOf(current), steps += 1
   ) {
@@ -139,7 +142,10 @@ function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target |
   const bySize = targets.toSorted((a, b) => area(b.rect) - area(a.rect));
   return (
     bySize.find(({ player, plays }) => player ?? plays) ??
-    targets.find(({ item, rect: own }) => item === card || similarity(own, rect) > 0.75) ??
+    targets.find(
+      ({ item, rect: own }) =>
+        item === card || postAround(item) === item || similarity(own, rect) > 0.75,
+    ) ??
     targets.find(
       ({ item }) =>
         item.matches("h1 a, h2 a, h3 a, h4 a, a:has(h1, h2, h3, h4)") && card.contains(item),

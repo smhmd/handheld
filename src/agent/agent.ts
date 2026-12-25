@@ -54,6 +54,7 @@ import { consentBanner, dismiss, isPageCovered, openModal, openPopup } from "./o
 import {
   findPlayers,
   isFullscreen,
+  isFeature,
   isMainEvent,
   mainPlayer,
   operatePlayer,
@@ -196,9 +197,12 @@ export class Agent {
     if (command.type !== "sleep") {
       this.wake();
     }
+    const isFirst = this.focus === null;
     const outcome = await this.perform(command);
+    const isStep =
+      command.type === "move" || command.type === "scroll" || command.type === "pointer";
     // Finding players is a walk through the page, too much for every step or scroll.
-    if (command.type !== "move" && command.type !== "scroll" && command.type !== "pointer") {
+    if (!isStep || this.arrivedOnPlayer || (isFirst && this.focus)) {
       this.playerState = this.readPlayer();
     }
     return {
@@ -359,6 +363,7 @@ export class Agent {
 
   private playerState: AgentReply["player"] = null;
   private expectPlayUntil = 0;
+  private arrivedOnPlayer = false;
 
   /** Pages change on their own: replace a focus that has vanished, and follow the video. */
   private check(): void {
@@ -380,10 +385,13 @@ export class Agent {
     if (!player) {
       return null;
     }
-    if (!player.video.paused && performance.now() < this.expectPlayUntil) {
+    const isAsked = !player.video.paused && performance.now() < this.expectPlayUntil;
+    if (isAsked || (this.arrivedOnPlayer && isFeature(player, players.length))) {
       this.expectPlayUntil = 0;
+      this.arrivedOnPlayer = false;
       return readPlayer(player, "asked");
     }
+    this.arrivedOnPlayer = false;
     return readPlayer(player, isMainEvent(player, players.length) ? "main" : null);
   }
 
@@ -1004,6 +1012,7 @@ export class Agent {
 
   private arrive(target: Target, card: Card | null = null): AgentOutcome {
     this.setFocus(target, true, card);
+    this.arrivedOnPlayer = target.player !== undefined;
     const frameId = frameIdOf(target.item);
     return frameId === null ? MOVED : { type: "enter", frameId };
   }

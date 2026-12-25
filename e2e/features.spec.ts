@@ -144,18 +144,79 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Forward");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload");
   await pad.tap("up");
   expect(await pad.menuFocus()).toBe("Settings");
   await pad.tap("down");
-  expect(await pad.menuFocus()).toBe("Forward");
+  expect(await pad.menuFocus()).toBe("Reload");
   // A real keyboard works it too.
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect.poll(() => pad.menuFocus()).toBe("Zoom");
   await page.mouse.click(60, 300);
   await expect.poll(() => pad.menuFocus()).toBe("");
   // And the page was not clicked through it.
   expect(page.url()).not.toContain("#");
+});
+
+test("Forward is in the menu only when there is a page to go to, on another site too", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>First</title>
+    <main><a href="http://other.test/">Away</a></main>`);
+  await page.route("http://other.test/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Second</title><main><a href='#x'>Here</a></main>",
+    }),
+  );
+  let pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await pad.tap("b");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Second");
+  pad = await connectPad(page);
+  await expect.poll(() => pad.ring()).not.toBeNull();
+  await page.waitForTimeout(400);
+  await pad.tap("b");
+  await expect(page).toHaveTitle("First");
+  pad = await connectPad(page);
+  await expect.poll(() => pad.ring()).not.toBeNull();
+  await page.waitForTimeout(400);
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Forward");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Second");
+});
+
+test("the menu stays where it appears, on a scrolled page too", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    `<!doctype html><title>Long</title><body style="height:5000px">${links}`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await page.evaluate(() => scrollTo(0, 1500));
+  await page.waitForTimeout(200);
+  const places = pad.evaluate<string[]>(`new Promise((done) => {
+    const seen = new Set();
+    const end = performance.now() + 1200;
+    const look = () => {
+      for (const host of document.querySelectorAll("pad-mode-ui")) {
+        const menu = chrome.dom.openOrClosedShadowRoot(host).querySelector(".menu");
+        const { x, y, width, height } = menu?.getBoundingClientRect() ?? {};
+        if (menu) seen.add([x, y, width, height].map(Math.round).join());
+      }
+      performance.now() < end ? requestAnimationFrame(look) : done([...seen]);
+    };
+    look();
+  })`);
+  await pad.tap("menu");
+  expect(await places).toHaveLength(1);
 });
 
 test("the cursor clicks what focus cannot reach, and drags", async ({

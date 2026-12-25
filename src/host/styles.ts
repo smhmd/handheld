@@ -38,7 +38,8 @@ dialog.layer::backdrop { background: #05070c8c; }
   --icon-ground: #14171f; pointer-events: auto; outline: 0; background: #14171ff7; border-radius: calc(16 * var(--u));
   box-shadow: 0 calc(12 * var(--u)) calc(44 * var(--u)) #000a; scrollbar-width: none; overflow: auto;
 }
-.menu { width: calc(250 * var(--u)); max-height: var(--available-height); padding: calc(7 * var(--u)); transform-origin: 100% 100%; animation: arrive 130ms cubic-bezier(.2,.8,.2,1); }
+.menu { width: calc(250 * var(--u)); max-height: calc(100vh - 20px); box-sizing: border-box; padding: calc(7 * var(--u)); animation: appear 100ms; }
+@keyframes appear { from { opacity: 0; } }
 @keyframes arrive { from { opacity: 0; scale: 0.94; } }
 .group { padding: calc(9 * var(--u)) calc(12 * var(--u)) calc(4 * var(--u)); color: var(--dim); font-size: calc(12.5 * var(--u)); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item {

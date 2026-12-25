@@ -1,7 +1,15 @@
 import { area, contains, intersection, toRect, type Rect } from "../shared/geometry.ts";
 import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
 import { seeksWithKeys } from "../shared/sites.ts";
-import { ancestors, containsDeep, isVisible, nameOf, queryAll, viewport } from "./dom.ts";
+import {
+  ancestors,
+  containsDeep,
+  isVisible,
+  nameOf,
+  postAround,
+  queryAll,
+  viewport,
+} from "./dom.ts";
 import { click } from "./pointer.ts";
 import { pressKey } from "./text.ts";
 
@@ -68,10 +76,18 @@ function visibleArea(rect: Rect): number {
 }
 
 /** Whether watching is what this page is for: one large video is playing. */
+/** Whether a video is large, alone and in no post, so most likely what the page is for. */
+export function isFeature(player: Player, count: number): boolean {
+  const share = visibleArea(player.rect) / (innerWidth * innerHeight);
+  return count === 1 && share > 0.35 && postAround(player.container) === null;
+}
+
 export function isMainEvent(player: Player, count: number): boolean {
   const share = visibleArea(player.rect) / (innerWidth * innerHeight);
-  // Feeds start videos muted as they pass. A lone, larger one was only muted by autoplay rules.
-  return !player.video.paused && (player.video.muted ? count === 1 && share > 0.35 : share > 0.25);
+  const { paused, muted } = player.video;
+  // Feeds start videos muted as they pass. A lone, larger one was only muted by autoplay rules, or
+  // is waiting to be started.
+  return paused || muted ? isFeature(player, count) : share > 0.25;
 }
 
 /** The player the user most likely means: fullscreen, else playing, else the largest on screen. */

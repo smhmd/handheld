@@ -36,7 +36,7 @@ export interface PlayerState {
   /** The label of a "Skip intro" style button on screen now. */
   skip: string | null;
   /**
-   * Whether the remote should open by itself. "asked": the user pressed play on this video. "main":
+   * Whether the remote should open by itself. "asked": the user moved to this video or pressed play on it. "main":
    * the page is showing one large video, which is worth offering once per page.
    */
   remote: "asked" | "main" | null;
@@ -144,6 +144,10 @@ export type TabAction =
   | { type: "search"; query: string; background?: boolean }
   /** Close this tab if another one opened it. Answers whether it did. */
   | { type: "return-to-opener" }
+  /** Went through the history. `isNew`: the page was opened afresh, so nothing lies ahead of it. */
+  | { type: "went"; by: -1 | 1; isNew: boolean }
+  /** Answers whether a page the pad went back from is still ahead. */
+  | { type: "has-ahead" }
   | { type: "zoom"; by: -1 | 0 | 1 }
   | { type: "toggle-bookmark" }
   | { type: "toggle-window-fullscreen" }

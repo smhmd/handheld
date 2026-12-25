@@ -2,6 +2,7 @@ import { type Page } from "@playwright/test";
 
 import { expect, test } from "./extension.ts";
 import { media } from "./media.ts";
+import { xPage } from "./x-page.ts";
 
 const active = (page: Page) => page.evaluate(() => document.activeElement?.id);
 
@@ -350,4 +351,31 @@ test("the content is found though its element has no box of its own", async ({
   const pad = await connectPad(page);
   await pad.tap("down");
   expect(await active(page)).toBe("first");
+});
+
+test("on a page like x.com every post is one stop, long ones too, both ways", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(xPage);
+  const pad = await connectPad(page);
+  const visit = async (dir: "down" | "up", presses: number): Promise<string[]> => {
+    const visited: string[] = [];
+    for (let press = 0; press < presses; press += 1) {
+      await pad.tap(dir);
+      await page.waitForTimeout(250);
+      const id = await page.evaluate(() => document.activeElement?.id ?? "");
+      if (visited.at(-1) !== id) {
+        visited.push(id);
+      }
+    }
+    return visited;
+  };
+  // Post 3 is a stop too, but its video is a player, which takes no focus on the page.
+  const posts = [0, 1, 2, 4, 5, 6, 7, 8].map((i) => `post${i}`);
+  const down = await visit("down", 9);
+  expect(down.filter((id) => !id.startsWith("post"))).toEqual([]);
+  expect(posts.slice(0, down.length)).toEqual(down);
+  const up = await visit("up", 5);
+  expect(up.filter((id) => !id.startsWith("post"))).toEqual([]);
 });

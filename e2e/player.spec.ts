@@ -42,7 +42,6 @@ test("the player is one target, with play and seek on the pad", async ({
   await expect.poll(async () => (await state(page)).time).toBeLessThan(18);
   await pad.tap("a");
   await expect.poll(async () => (await state(page)).paused).toBe(true);
-  await pad.tap("b");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
@@ -128,4 +127,27 @@ test("down reaches the site's controls and B returns to the remote", async ({
   await pad.tap("b");
   await pad.tap("a");
   await expect.poll(async () => (await state(page)).paused).toBe(true);
+});
+
+test("a page about a video is ready to seek before it plays, and again on coming back", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(site.replace("<main>", '<main><a href="#top">Top</a>'));
+  await expect.poll(() => page.evaluate("document.querySelector('video').duration")).toBe(120);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("right");
+  await expect.poll(async () => (await state(page)).time).toBe(10);
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
+  await pad.tap("up");
+  await pad.tap("right");
+  await expect.poll(async () => (await state(page)).time).toBe(20);
+  expect((await state(page)).paused).toBe(true);
+  // B gives the pad back to the page, with focus on the player.
+  await pad.tap("b");
+  await expect.poll(() => pad.hud()).not.toContain("Fullscreen");
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
 });

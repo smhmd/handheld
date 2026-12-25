@@ -42,6 +42,8 @@ const HOLD_MS = 800;
 /** Closing costs something, so it asks for more. */
 const CLOSE_HOLD_MS = 1300;
 const HOLD_SHOWS_MS = 200;
+/** By then a page that is being left has heard of it. */
+const LEAVE_MS = 400;
 
 interface Press {
   layer: Layer | undefined;
@@ -72,6 +74,26 @@ export interface HostOptions {
 }
 
 /** Runs in the top frame: turns pad input into commands and draws the HUD. */
+/**
+ * Whether there was a page to go back to. The browser only tells about this site's own pages, so for
+ * another site's the way to find out is to try: pages hear of leaving before anything loads.
+ */
+function goBack(): Promise<boolean> {
+  if (!navigation.canGoBack && history.length === 1) {
+    return Promise.resolve(false);
+  }
+  const isCertain = navigation.canGoBack;
+  return new Promise((resolve) => {
+    const leaving = (): void => resolve(true);
+    addEventListener("beforeunload", leaving, { once: true });
+    history.back();
+    setTimeout(() => {
+      removeEventListener("beforeunload", leaving);
+      resolve(isCertain);
+    }, LEAVE_MS);
+  });
+}
+
 export class Host implements HostApi {
   readonly ui = new Ui(async () => (await loadOverlays())?.glyph ?? null);
   settings: Settings;
@@ -87,6 +109,12 @@ export class Host implements HostApi {
   private readonly presses = new Map<Button, Press>();
   /** The page whose video already brought up the remote, so that closing it is final. */
   private remotePage = "";
+  /** Whether this page was reached through the history, so that others may lie ahead of it. */
+  private isRevisited = performance
+    .getEntriesByType("navigation")
+    .some((entry) => entry instanceof PerformanceNavigationTiming && entry.type === "back_forward");
+  /** What the direction held now was pressed on. */
+  private stepping: Layer | undefined;
   /** Frames focus has entered, outermost first. Commands go to the last one. */
   private frames = [0];
   private focus: FocusInfo | null = null;
@@ -127,7 +155,15 @@ export class Host implements HostApi {
         this.restartInput();
       }
     });
-    addEventListener("pageshow", () => this.restartInput());
+    addEventListener("pageshow", ({ persisted }) => {
+      this.isRevisited ||= persisted;
+      this.restartInput();
+    });
+    navigation.addEventListener("currententrychange", ({ navigationType }) => {
+      if (navigationType === "push") {
+        this.isRevisited = false;
+      }
+    });
     this.startPolling();
   }
 
@@ -309,6 +345,12 @@ export class Host implements HostApi {
       return;
     }
     const layer = this.top();
+    if (!repeat) {
+      this.stepping = layer;
+    } else if (layer?.step && layer !== this.stepping) {
+      // What opened during the hold waits for a press of its own.
+      return;
+    }
     if (layer?.step) {
       layer.step(dir, stick);
     } else {
@@ -406,6 +448,7 @@ export class Host implements HostApi {
         this.open(new CursorLayer(this));
         break;
       case "forward":
+        this.went(1);
         history.forward();
         break;
       case "reload":
@@ -443,13 +486,24 @@ export class Host implements HostApi {
       this.refresh();
       return;
     }
-    if (navigation.canGoBack) {
-      history.back();
+    if (await goBack()) {
+      this.went(-1);
       return;
     }
     if ((await this.tab({ type: "return-to-opener" })) !== true) {
       this.cue("edge");
     }
+  }
+
+  private went(by: -1 | 1): void {
+    void this.tab({ type: "went", by, isNew: !this.isRevisited });
+  }
+
+  private async canGoForward(): Promise<boolean> {
+    return (
+      navigation.canGoForward ||
+      (this.isRevisited && (await this.tab({ type: "has-ahead" })) === true)
+    );
   }
 
   /** Straight to the page's own search box, or the launcher where there is none. */
@@ -494,7 +548,10 @@ export class Host implements HostApi {
   }
 
   private async openMenu(): Promise<void> {
-    const zoom = await this.tab({ type: "zoom", by: 0 });
+    const [zoom, hasForward] = await Promise.all([
+      this.tab({ type: "zoom", by: 0 }),
+      this.canGoForward(),
+    ]);
     const modes: Record<SiteMode, string> = {
       auto: "Auto",
       on: "Pad Mode",
@@ -509,7 +566,7 @@ export class Host implements HostApi {
       const menu = new MenuLayer(this, kit, {
         label: "Menu",
         entries: [
-          { id: "forward", icon: "forward", label: "Forward" },
+          ...(hasForward ? [{ id: "forward", icon: "forward", label: "Forward" } as const] : []),
           { id: "reload", icon: "reload", label: "Reload" },
           {
             id: "zoom",

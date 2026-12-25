@@ -50,6 +50,15 @@ async function zoom(tabId: number, by: -1 | 0 | 1): Promise<string> {
   return `${Math.round(next * 100)}%`;
 }
 
+const aheadKey = (tabId: number): string => `ahead-${tabId}`;
+
+/** Pages only know their own site's history, so what the pad went back from is counted here. */
+async function pagesAhead(tabId: number): Promise<number> {
+  const key = aheadKey(tabId);
+  const { [key]: count } = await chrome.storage.session.get(key);
+  return typeof count === "number" ? count : 0;
+}
+
 async function toggleBookmark(tab: chrome.tabs.Tab): Promise<void> {
   const [existing] = await chrome.bookmarks.search({ url: tab.url });
   if (existing) {
@@ -117,6 +126,13 @@ export async function runTabAction(
       await chrome.tabs.update(tab.openerTabId, { active: true });
       await chrome.tabs.remove(tab.id);
       return true;
+    case "went": {
+      const ahead = action.isNew ? 0 : await pagesAhead(tab.id);
+      await chrome.storage.session.set({ [aheadKey(tab.id)]: Math.max(0, ahead - action.by) });
+      break;
+    }
+    case "has-ahead":
+      return (await pagesAhead(tab.id)) > 0;
     case "zoom":
       return zoom(tab.id, action.by);
     case "toggle-bookmark":

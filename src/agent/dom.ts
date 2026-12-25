@@ -180,3 +180,25 @@ export function nameOf(element: Element): string {
       "");
   return name.replace(/\s+/g, " ").trim().slice(0, 80);
 }
+
+const POST = "article, [role=article]";
+/** How many wrappers of its own a post may have within its feed. */
+const POST_WRAPPERS = 4;
+
+/** The post an element is in, where the page marks its posts as such. A page's only one is its text. */
+export function postAround(element: Element): Element | null {
+  const post = closest(element, POST);
+  let current = post;
+  for (let steps = 0; current?.parentElement && steps < POST_WRAPPERS; steps += 1) {
+    const self = current;
+    const hasPeer = Array.from(current.parentElement.children).some(
+      (sibling) =>
+        sibling !== self && (sibling.matches(POST) || sibling.querySelector(POST) !== null),
+    );
+    if (hasPeer) {
+      return post;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
