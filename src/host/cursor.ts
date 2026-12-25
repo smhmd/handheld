@@ -53,8 +53,7 @@ export class CursorLayer implements Layer {
 
   prompts(): Prompt[] {
     return [
-      { glyphs: ["a"], label: "Click, hold to drag" },
-      { glyphs: ["x"], label: "Right click" },
+      { glyphs: ["a"], label: "Click" },
       { glyphs: ["r3"], label: "Done" },
     ];
   }

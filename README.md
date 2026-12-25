@@ -55,17 +55,17 @@ Nothing leaves the browser, with one exception: voice typing uses Chrome's speec
 
 [CONTEXT.md](CONTEXT.md) defines the terms, and [docs/adr](docs/adr) explains the decisions.
 
-- `src/pad/`: reading the controller. Presses, repeats, deadzone, glyphs. No DOM.
+- `src/pad/`: reading the controller. Presses, repeats, deadzone, button art (`vp run glyphs` compiles `src/pad/sprites/`).
 - `src/agent/`: works one frame's document. Finds targets, moves focus, scrolls, clicks, types, drives players.
 - `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD.
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).
 - `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
 - `src/offscreen/`: speech recognition, and reading the pad on browser pages.
-- `src/overlays/`: quick menu, launcher and help, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
+- `src/overlays/`: quick menu and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
 - `src/shared/`: settings, messages, spatial scoring.
-- `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
+- `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), a crawler that looks for dead ends (`e2e/crawl.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
 
 ## Commands
 

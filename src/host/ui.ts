@@ -25,11 +25,29 @@ export interface OverlayFrame {
   close: () => void;
 }
 
-/** Prompts are a reminder, not a fixture. */
-const IDLE_MS = 2500;
-/** After a pause this long, the reminder is worth repeating. */
-const FORGOTTEN_MS = 20_000;
-const TOAST_MS = 2600;
+/** The bar stays while the pad is in use, and this long after. */
+const IDLE_MS = 8000;
+/** Over a film it leaves sooner. */
+const FILM_IDLE_MS = 3000;
+const MESSAGE_MS = 4000;
+
+function ring(): SVGElement {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 40 40");
+  svg.setAttribute("class", "ring");
+  for (const name of ["track", "fill"]) {
+    const circle = document.createElementNS(namespace, "circle");
+    circle.setAttribute("class", name);
+    circle.setAttribute("cx", "20");
+    circle.setAttribute("cy", "20");
+    circle.setAttribute("r", "17.5");
+    circle.setAttribute("pathLength", "1");
+    svg.append(circle);
+  }
+  return svg;
+}
+
 /** Everything Pad Mode draws in the top frame except the focus ring. */
 export class Ui {
   readonly layer = h("layer");
@@ -37,17 +55,15 @@ export class Ui {
   private readonly root = this.host.attachShadow({ mode: "closed" });
   private readonly bar = h("bar");
   private readonly prompts = h("prompts");
-  private readonly toastBox = h("toast");
   private readonly cursor = h("cursor");
-  private readonly hold = h("hold");
-  private holding = "";
+  private holding: { button: GlyphName; circle: SVGElement } | null = null;
   private readonly dialogs: HTMLDialogElement[] = [];
   private family: PadFamily = "xbox";
   private swapped = false;
   private idle = 0;
-  private toastTimer = 0;
-  private lastPrompts = "";
-  private lastNudge = -Infinity;
+  private shown: Prompt[] = [];
+  private isMessage = false;
+  private isFilm = false;
   private barEnabled = true;
   constructor() {
     const sheet = new CSSStyleSheet();
@@ -55,7 +71,7 @@ export class Ui {
     this.root.adoptedStyleSheets = [sheet];
     this.layer.popover = "manual";
     this.bar.append(this.prompts);
-    this.layer.append(this.bar, this.toastBox, this.hold, this.cursor);
+    this.layer.append(this.bar, this.cursor);
     this.root.append(this.layer);
     this.isolateKeys();
     for (const type of ["toggle", "fullscreenchange"]) {
@@ -79,7 +95,7 @@ export class Ui {
     for (const element of [this.layer, ...this.dialogs]) {
       element.style.setProperty("--u", `${scale}px`);
     }
-    this.lastPrompts = "";
+    this.draw();
   }
 
   mount(): void {
@@ -102,75 +118,94 @@ export class Ui {
     return glyphArt(name, this.family, this.swapped);
   }
 
-  /** Shows the prompts if they say something new. Otherwise they stay as they are, faded or not. */
-  setPrompts(prompts: Prompt[]): void {
-    const summary = JSON.stringify(prompts);
-    if (summary === this.lastPrompts) {
+  setPrompts(prompts: Prompt[], isFilm = false): void {
+    this.isFilm = isFilm;
+    if (JSON.stringify(prompts) === JSON.stringify(this.shown)) {
       return;
     }
-    this.lastPrompts = summary;
+    this.shown = prompts;
+    if (!this.isMessage && !this.holding) {
+      this.draw();
+      this.show();
+    }
+  }
+
+  private draw(prompts = this.shown): void {
+    this.isMessage = false;
     this.prompts.replaceChildren(
       ...prompts.map(({ glyphs, label }) =>
-        h("prompt", ...glyphs.map((glyph) => this.glyph(glyph)), label),
+        h("prompt", ...glyphs.map((glyph) => h("button", this.glyph(glyph))), label),
       ),
     );
-    this.showBar(prompts.length > 0);
   }
 
   /** The pad was used. */
   nudge(): void {
-    const now = performance.now();
-    if (now - this.lastNudge > FORGOTTEN_MS) {
-      this.showBar(this.prompts.childElementCount > 0);
+    if (!this.isMessage) {
+      this.show();
     }
-    this.lastNudge = now;
   }
 
-  private showBar(on: boolean): void {
+  private show(ms = this.isFilm ? FILM_IDLE_MS : IDLE_MS): void {
+    const isOn = this.prompts.childElementCount > 0 && (this.barEnabled || this.isMessage);
+    this.bar.classList.toggle("on", isOn);
     clearTimeout(this.idle);
-    this.bar.classList.toggle("on", on && this.barEnabled);
-    if (on) {
+    if (isOn) {
       this.mount();
-      this.idle = window.setTimeout(() => this.bar.classList.remove("on"), IDLE_MS);
+      this.idle = window.setTimeout(() => {
+        this.bar.classList.remove("on");
+        this.draw();
+      }, ms);
     }
   }
 
-  /** A button is being held for something. The line fills up until it happens. */
+  /** The few things worth saying take the place of the prompts for a moment. */
+  say(...content: Child[]): void {
+    this.prompts.replaceChildren(h("prompt", ...content));
+    this.isMessage = true;
+    this.show(MESSAGE_MS);
+  }
+
+  /** The button's own prompt says what holding it does, and a ring fills around it until it does. */
   showHold(button: GlyphName, label: string, ms: number): void {
-    if (this.holding === label) {
+    if (this.holding) {
       return;
     }
-    this.holding = label;
+    const at = this.shown.findIndex(({ glyphs }) => glyphs.includes(button));
+    const prompt = { glyphs: [button], label };
+    this.draw(
+      at === -1 ? [prompt, ...this.shown] : this.shown.map((own, i) => (i === at ? prompt : own)),
+    );
+    const circle = ring();
+    this.prompts.children[Math.max(0, at)]?.querySelector(".button")?.append(circle);
+    circle.lastElementChild?.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+      duration: ms,
+      fill: "forwards",
+    });
+    this.holding = { button, circle };
     this.mount();
-    const line = h("line");
-    this.hold.replaceChildren(this.glyph(button), h("", label), line);
-    this.hold.className = "hold on";
-    line.animate([{ scale: "0 1" }, { scale: "1 1" }], { duration: ms, fill: "forwards" });
+    clearTimeout(this.idle);
+    this.bar.classList.add("on");
   }
 
   endHold(isDone: boolean): void {
-    if (this.holding) {
-      this.holding = "";
-      this.hold.className = "hold";
-      if (isDone) {
-        this.hold.animate(
-          [
-            { scale: "1", opacity: 1 },
-            { scale: "1.1", opacity: 1 },
-            { scale: "1", opacity: 0 },
-          ],
-          { duration: 260, easing: "ease-out" },
-        );
-      }
+    if (!this.holding) {
+      return;
     }
-  }
-
-  toast(...content: Child[]): void {
-    this.mount();
-    this.toastBox.replaceChildren(...content);
-    this.toastBox.classList.add("on");
-    clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toastBox.classList.remove("on"), TOAST_MS);
+    const { circle } = this.holding;
+    this.holding = null;
+    const finish = (): void => {
+      if (!this.holding && !this.isMessage) {
+        this.draw();
+      }
+    };
+    circle
+      .animate(isDone ? [{}, { scale: "1.35", opacity: 0 }] : [{}, { opacity: 0 }], {
+        duration: isDone ? 220 : 90,
+        fill: "forwards",
+      })
+      .finished.then(finish, finish);
+    this.show();
   }
 
   moveCursor(x: number, y: number, state: { over: boolean; down: boolean }): void {
@@ -221,11 +256,13 @@ export class Ui {
   }
 
   hide(): void {
-    this.lastPrompts = "";
-    this.lastNudge = -Infinity;
-    this.showBar(false);
+    this.shown = [];
     this.endHold(false);
     this.hideCursor();
+    if (!this.isMessage) {
+      this.draw();
+      this.show();
+    }
   }
 
   owns(event: Event): boolean {

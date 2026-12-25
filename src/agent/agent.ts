@@ -38,6 +38,7 @@ import {
 } from "./collect.ts";
 import {
   activeElement,
+  ancestors,
   closest,
   containsDeep,
   forgetRoots,
@@ -75,6 +76,8 @@ import {
 const JUMP_LIMIT = 0.55;
 const PAGE_STEP = 0.5;
 const SETTLE_MS = 150;
+const ROW_MIN = 14;
+const ROW_SLACK = 4;
 /** How long after pressing play a starting video still counts as the one asked for. */
 const EXPECT_PLAY_MS = 5000;
 const SEARCH =
@@ -597,12 +600,12 @@ export class Agent {
       if (within) {
         return within;
       }
-      if (!vertical) {
-        return this.bump(dir);
-      }
       // Past the last control in here is the way out, to whatever lies beyond.
       this.inside = null;
       this.card = inside;
+      if (!vertical) {
+        return this.sidewaysOut(dir, targets, inside);
+      }
     }
     const back = this.retrace(dir, targets);
     if (back) {
@@ -632,6 +635,29 @@ export class Agent {
       return (this.focusIsPinned() ? this.intoPage() : null) ?? this.page(scroller, y);
     }
     return this.toControl(dir, targets, null) ?? this.bump(dir);
+  }
+
+  /** Sideways past a card's last control: what is beside the card, or anywhere that way, or the card. */
+  private sidewaysOut(dir: Direction, targets: readonly Target[], left: Element): AgentOutcome {
+    const beyond = targets.filter(({ item }) => !cardHolds(left, item));
+    const moved =
+      this.toStop(dir, targets, null, true) ??
+      this.toStop(dir, targets, null) ??
+      this.toControl(dir, beyond, null);
+    if (moved) {
+      return moved;
+    }
+    const whole = findCards(targets).find(({ element }) => element === left);
+    const open = whole && this.openOption(whole.main);
+    const from = this.controlRect();
+    const isThatWay =
+      open && from && (dir === "left" ? open.rect.left < from.left : open.rect.left >= from.right);
+    if (open && isThatWay) {
+      return this.arrive(open, whole);
+    }
+    this.inside = left;
+    this.card = null;
+    return this.bump(dir);
   }
 
   /** Sideways from a card with nothing beside it: on to its own controls that way. */
@@ -829,7 +855,9 @@ export class Agent {
       sourcePinned: pinned,
       sameRow,
     });
-    for (const { item, rect } of ranked.slice(0, 40)) {
+    const start = this.card ?? this.focus;
+    for (const best of ranked.slice(0, 40)) {
+      const { item, rect } = (vertical && start && this.nextRow(start, best, ranked, dir)) || best;
       const { target, card } = item;
       const beyond = y > 0 ? rect.top - innerHeight : -rect.bottom;
       const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
@@ -848,6 +876,37 @@ export class Agent {
       return outcome;
     }
     return null;
+  }
+
+  /**
+   * The best match by position can lie past a row of the same list whose control sits off to the
+   * side, such as a switch at the far end. Rows are not skipped, so that one comes first.
+   */
+  private nextRow<T extends Candidate<{ target: Target; card: Card | null }>>(
+    start: Element,
+    best: T,
+    options: readonly T[],
+    dir: Direction,
+  ): T | null {
+    const elementOf = ({ item }: T): Element => item.card?.element ?? item.target.item;
+    const list = [...ancestors(start)].find((parent) => containsDeep(parent, elementOf(best)));
+    const from = this.settled(this.focusRect(), this.focusIsPinned());
+    const [low, high] =
+      dir === "down" ? [from.bottom, best.rect.top] : [best.rect.bottom, from.top];
+    if (!list || high - low < ROW_MIN) {
+      return null;
+    }
+    const between = options.filter(
+      (option) =>
+        option !== best &&
+        option.pinned === best.pinned &&
+        option.rect.top >= low - ROW_SLACK &&
+        option.rect.bottom <= high + ROW_SLACK &&
+        containsDeep(list, elementOf(option)) &&
+        this.openOption(option.item.target) !== undefined,
+    );
+    const near = (option: T): number => (dir === "down" ? option.rect.top : -option.rect.bottom);
+    return between.toSorted((a, b) => near(a) - near(b))[0] ?? null;
   }
 
   /** The target or a stand-in for it, if it is in reach now or after scrolling. */

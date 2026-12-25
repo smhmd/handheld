@@ -130,9 +130,10 @@ test("down keeps going in a feed that only holds what is on screen", async ({
     visited.push(await active(page));
   }
   expect(visited).toContain("p8");
+  const lowest = Number(visited.at(-1)?.slice(1));
   await pad.tap("up", 3);
   await page.waitForTimeout(300);
-  expect(Number((await active(page))?.slice(1))).toBeLessThan(10);
+  expect(Number((await active(page))?.slice(1))).toBeLessThan(lowest);
 });
 
 test("from a sidebar, down leads back into the page", async ({ openTestPage, connectPad }) => {

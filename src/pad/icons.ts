@@ -10,7 +10,6 @@ type Shape =
   /** Removed from the shapes under it. */
   | { cut: string; width?: number };
 
-const CROSS = "M9.6 3h4.8v6.6H21v4.8h-6.6V21H9.6v-6.6H3V9.6h6.6Z";
 const DISC = "M12 2.5a9.5 9.5 0 1 0 .01 0Z";
 const PAD =
   "M7.2 5.5H16.8C20 5.5 21.6 8.2 22.3 13 22.8 16.6 21.7 18.8 19.8 18.8 17.9 18.8 17 17.2 15.6 15.4H8.4C7 17.2 6.1 18.8 4.2 18.8 2.3 18.8 1.2 16.6 1.7 13 2.4 8.2 4 5.5 7.2 5.5Z";
@@ -24,54 +23,24 @@ export const ICONS = {
     { fill: DISC },
     { cut: "M2.5 12H21.5M12 2.5C7.6 7 7.6 17 12 21.5 16.4 17 16.4 7 12 2.5" },
   ],
-  tab: [
-    { fill: "M2.5 19V12.5C2.5 8 5.5 5 10 5H19.5Q21.5 5 21.5 7V19Z" },
-    { cut: "M2.5 10.6H21.5" },
-  ],
-  "new-tab": [{ fill: CROSS }],
-  close: [{ line: "M6 6 18 18M18 6 6 18", width: 4.8 }],
-  reopen: [
-    { line: "M9 8.2H14.6a4.9 4.9 0 0 1 0 9.8H7", width: 3.8 },
-    { fill: "M9.6 2.6V13.8L2.6 8.2Z" },
-  ],
-  bookmark: [{ fill: "M7 2.8H17Q19 2.8 19 4.8V21.2L12 16.4 5 21.2V4.8Q5 2.8 7 2.8Z" }],
-  history: [{ fill: DISC }, { cut: "M12 6.6V12.4L15.8 14.8", width: 2.6 }],
   zoom: [
     { fill: "M10.4 2.6a7.8 7.8 0 1 0 .01 0Z" },
     { cut: "M10.4 7V13.8M7 10.4H13.8", width: 2.6 },
     { line: "M17 17 19.8 19.8", width: 4.4 },
   ],
-  cursor: [{ fill: "M4.6 3 20.6 10.9 13.6 13.4 10.9 20.6Z" }],
-  fullscreen: [{ line: "M4.6 9V4.6H9M15 4.6H19.4V9M19.4 15V19.4H15M9 19.4H4.6V15", width: 3.8 }],
   reload: [
     { line: "M18.4 13a6.6 6.6 0 1 1-2.2-5.8", width: 3.8 },
     { fill: "M21.4 2.6V11.2H12.8Z" },
   ],
   forward: [{ line: "M4.6 12H13", width: 4.6 }, { fill: "M12 4.2V19.8L21.4 12Z" }],
-  video: [{ fill: "M6.4 3.2Q6.4 2 7.6 2.7L20.4 11Q21.6 12 20.4 13L7.6 21.3Q6.4 22 6.4 20.8Z" }],
   pad: [
     { fill: PAD },
     { cut: "M8 8.4V12.8M5.8 10.6H10.2M15.4 9.4V9.41M17.6 11.8V11.81", width: 2 },
-  ],
-  help: [
-    { fill: DISC },
-    {
-      cut: "M9.2 9.4Q9.4 6.8 12 6.8 14.8 6.8 14.8 9.2 14.8 10.8 12.9 11.7 12 12.2 12 13.6M12 17V17.01",
-      width: 2.5,
-    },
   ],
   settings: [
     { line: "M4 7H20M4 17H20", width: 3.4 },
     { cut: "M15.4 2.6a4.4 4.4 0 1 0 .01 0ZM8.6 12.6a4.4 4.4 0 1 0 .01 0Z", width: 1.6 },
     { fill: "M15.4 3.4a3.6 3.6 0 1 0 .01 0ZM8.6 13.4a3.6 3.6 0 1 0 .01 0Z" },
-  ],
-  keyboard: [
-    { fill: "M4 5.5H20Q22 5.5 22 7.5V16.5Q22 18.5 20 18.5H4Q2 18.5 2 16.5V7.5Q2 5.5 4 5.5Z" },
-    { cut: "M6 9.4V9.41M10 9.4V9.41M14 9.4V9.41M18 9.4V9.41M8 14.6H16", width: 2.3 },
-  ],
-  screen: [
-    { fill: "M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4ZM8 18.4H16V21H8Z" },
-    { cut: "M5.4 7.4H11", width: 2.2 },
   ],
   shift: [{ fill: "M12 2.6 21.4 12.4H16.2V20.6H7.8V12.4H2.6Z" }],
   delete: [
@@ -84,7 +53,9 @@ export const ICONS = {
     { line: "M5 11.6Q5.6 17.4 12 17.4 18.4 17.4 19 11.6M12 17.6V21", width: 2.8 },
   ],
   enter: [{ line: "M19.6 5V12.4H10", width: 3.8 }, { fill: "M11.6 5.4V19.4L2.8 12.4Z" }],
-  more: [{ line: "M5.4 9.4 12 15.6 18.6 9.4", width: 4 }],
+  left: [{ line: "M15 5.5 9 12 15 18.5", width: 4 }],
+  right: [{ line: "M9 5.5 15 12 9 18.5", width: 4 }],
+  down: [{ line: "M5.5 9 12 15 18.5 9", width: 4 }],
   check: [{ line: "M5 12.6 10 17.4 19.2 6.8", width: 4.4 }],
   vibration: [
     {

@@ -2,7 +2,6 @@ import { createRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
-import { Help } from "./Help.tsx";
 import { type Overlay, type OverlayKit } from "./kit.ts";
 import { Launcher, type LauncherControls } from "./Launcher.tsx";
 import { QuickMenu } from "./QuickMenu.tsx";
@@ -23,7 +22,6 @@ function show(container: HTMLElement, content: ReactNode): Overlay {
 
 const kit: OverlayKit = {
   menu: (container, spec) => show(container, <QuickMenu container={container} {...spec} />),
-  help: (container, spec) => show(container, <Help container={container} {...spec} />),
   launcher: (container, spec) => {
     const controls = createRef<LauncherControls>();
     const overlay = show(

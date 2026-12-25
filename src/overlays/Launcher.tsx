@@ -2,7 +2,6 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
-import { type IconName } from "../pad/icons.ts";
 import { shortAddress, toAddress } from "../shared/address.ts";
 import { type LibraryItem } from "../shared/messages.ts";
 import { Icon } from "./Icon.tsx";
@@ -14,13 +13,6 @@ interface LauncherProps extends LauncherSpec {
   container: HTMLElement;
   controls: Ref<LauncherControls>;
 }
-
-const KIND_ICONS: Record<LibraryItem["kind"], IconName> = {
-  tab: "tab",
-  bookmark: "bookmark",
-  history: "history",
-  top: "history",
-};
 
 export function Launcher({
   container,
@@ -99,7 +91,8 @@ export function Launcher({
               <Icon name={address ? "address" : "search"} />
               <Autocomplete.Input
                 ref={field}
-                placeholder="Search the web or enter an address"
+                placeholder="Search or address"
+                aria-label="Search or address"
                 spellCheck={false}
                 onClick={onType}
                 onKeyDown={(event) => {
@@ -113,7 +106,11 @@ export function Launcher({
             <Autocomplete.List className="results">
               {(group: LauncherGroup) => (
                 <Autocomplete.Group key={group.title} items={group.items}>
-                  <Autocomplete.GroupLabel className="group">{group.title}</Autocomplete.GroupLabel>
+                  {group.title && (
+                    <Autocomplete.GroupLabel className="group">
+                      {group.title}
+                    </Autocomplete.GroupLabel>
+                  )}
                   <Autocomplete.Collection>
                     {(item: LibraryItem) => (
                       <Autocomplete.Item
@@ -125,7 +122,6 @@ export function Launcher({
                         <SiteIcon item={item} />
                         <span className="label">{item.title || shortAddress(item.url)}</span>
                         <span className="detail">{shortAddress(item.url)}</span>
-                        <Icon name={KIND_ICONS[item.kind]} />
                       </Autocomplete.Item>
                     )}
                   </Autocomplete.Collection>

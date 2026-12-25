@@ -1,4 +1,4 @@
-import { type Notice, type Push, type TabAction } from "../shared/messages.ts";
+import { type TabAction } from "../shared/messages.ts";
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -7,26 +7,11 @@ async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
   return tab;
 }
 
-async function tell(tabId: number | undefined, notice: Notice): Promise<void> {
-  if (tabId !== undefined) {
-    // Browser pages have nobody to tell.
-    await chrome.tabs
-      .sendMessage<Push>(tabId, { to: "frame", type: "notice", notice }, { frameId: 0 })
-      .catch(() => null);
-  }
-}
-
 async function switchBy(tab: chrome.tabs.Tab, by: -1 | 1): Promise<void> {
   const tabs = await chrome.tabs.query({ windowId: tab.windowId });
   const next = tabs[(tab.index + by + tabs.length) % tabs.length];
   if (next?.id !== undefined && next.id !== tab.id) {
     await chrome.tabs.update(next.id, { active: true });
-    await tell(next.id, {
-      type: "tab",
-      title: next.title ?? "",
-      position: next.index + 1,
-      count: tabs.length,
-    });
   }
 }
 
@@ -37,7 +22,6 @@ async function close(tabId: number): Promise<void> {
     await chrome.tabs.create({ url: chrome.runtime.getURL("start.html") });
   }
   await chrome.tabs.remove(tabId);
-  await tell((await activeTab())?.id, { type: "closed" });
 }
 
 async function search(query: string, background: boolean, tab: chrome.tabs.Tab): Promise<void> {

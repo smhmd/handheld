@@ -18,16 +18,10 @@ export interface MenuEntry {
 
 export interface MenuSpec {
   label: string;
-  sections: { title: string; entries: MenuEntry[] }[];
+  entries: MenuEntry[];
   /** Entries are choices, and this one is the current choice. */
   chosen?: string;
   onChoose: (id: string) => void;
-  onClose: () => void;
-}
-
-export interface HelpSpec {
-  /** Drawn by the host, which knows the pad. */
-  rows: { glyphs: SVGElement[]; label: string }[];
   onClose: () => void;
 }
 
@@ -61,7 +55,6 @@ export interface LauncherOverlay extends Overlay {
 
 export interface OverlayKit {
   menu: (container: HTMLElement, spec: MenuSpec) => Overlay;
-  help: (container: HTMLElement, spec: HelpSpec) => Overlay;
   launcher: (container: HTMLElement, spec: LauncherSpec) => LauncherOverlay;
 }
 

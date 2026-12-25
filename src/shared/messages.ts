@@ -180,16 +180,11 @@ export type VoiceEvent =
   | { type: "ended" }
   | { type: "failed"; reason: "permission" | "network" | "silence" | "unavailable" };
 
-export type Notice =
-  | { type: "tab"; title: string; position: number; count: number }
-  | { type: "closed" };
-
 /** What the service worker sends to a frame. */
 export type Push =
   | { to: "frame"; type: "command"; command: AgentCommand }
   | { to: "frame"; type: "event"; frameId: number; event: AgentEvent }
-  | { to: "frame"; type: "voice"; event: VoiceEvent }
-  | { to: "frame"; type: "notice"; notice: Notice };
+  | { to: "frame"; type: "voice"; event: VoiceEvent };
 
 export type OffscreenPush =
   | { to: "offscreen"; type: "voice-start"; lang: string }

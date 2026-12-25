@@ -16,7 +16,7 @@ const corner = {
 export function QuickMenu({
   container,
   label,
-  sections,
+  entries,
   chosen,
   onChoose,
   onClose,
@@ -33,33 +33,28 @@ export function QuickMenu({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-  const groups = sections.map(({ title, entries }) => (
-    <Menu.Group key={title}>
-      {title && <Menu.GroupLabel className="group">{title}</Menu.GroupLabel>}
-      {entries.map((entry) =>
-        chosen === undefined ? (
-          <Entry key={entry.id} entry={entry} onChoose={onChoose} />
-        ) : (
-          <Menu.RadioItem key={entry.id} value={entry.id} className="item" closeOnClick>
-            <span className="label">{entry.label}</span>
-            <Menu.RadioItemIndicator>
-              <Icon name="check" />
-            </Menu.RadioItemIndicator>
-          </Menu.RadioItem>
-        ),
-      )}
-    </Menu.Group>
-  ));
+  const items = entries.map((entry) =>
+    chosen === undefined ? (
+      <Entry key={entry.id} entry={entry} onChoose={onChoose} />
+    ) : (
+      <Menu.RadioItem key={entry.id} value={entry.id} className="item" closeOnClick>
+        <span className="label">{entry.label}</span>
+        <Menu.RadioItemIndicator>
+          <Icon name="check" />
+        </Menu.RadioItemIndicator>
+      </Menu.RadioItem>
+    ),
+  );
   return (
     <Menu.Root open loopFocus modal={false} onOpenChange={(open) => !open && onClose()}>
       <Menu.Portal container={container}>
         <Menu.Positioner anchor={corner} side="top" align="end" collisionPadding={10}>
           <Menu.Popup ref={popup} className="menu" aria-label={label}>
             {chosen === undefined ? (
-              groups
+              items
             ) : (
               <Menu.RadioGroup value={chosen} onValueChange={(id: string) => onChoose(id)}>
-                {groups}
+                {items}
               </Menu.RadioGroup>
             )}
           </Menu.Popup>
@@ -94,13 +89,13 @@ function Entry({ entry, onChoose }: { entry: MenuEntry; onChoose: (id: string) =
       <span className="label">{label}</span>
       {adjust && (
         <button type="button" tabIndex={-1} aria-label={`${label} down`} onClick={() => change(-1)}>
-          ‹
+          <Icon name="left" />
         </button>
       )}
       {detail && <span className="detail">{detail}</span>}
       {adjust && (
         <button type="button" tabIndex={-1} aria-label={`${label} up`} onClick={() => change(1)}>
-          ›
+          <Icon name="right" />
         </button>
       )}
     </Menu.Item>

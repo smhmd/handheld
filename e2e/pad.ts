@@ -106,7 +106,7 @@ export class FakePad {
   async hold(button: Button): Promise<void> {
     await this.down(button);
     await new Promise((resolve) => {
-      setTimeout(resolve, 800);
+      setTimeout(resolve, 1500);
     });
     await this.up(button);
   }
@@ -130,13 +130,13 @@ export class FakePad {
   /** Text of everything Pad Mode currently draws, with buttons by the name printed on them. */
   hud(): Promise<string> {
     return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
-      .flatMap((host) => [...chrome.dom.openOrClosedShadowRoot(host).querySelectorAll(".bar.on, .toast.on, .keyboard, dialog[open]")])
+      .flatMap((host) => [...chrome.dom.openOrClosedShadowRoot(host).querySelectorAll(".bar.on, .keyboard, dialog[open]")])
       .map((element) => [element.innerText, ...[...element.querySelectorAll("svg.glyph")].map((glyph) => glyph.getAttribute("aria-label"))].join("\\n")).join("\\n")`);
   }
 
   holdShown(): Promise<string> {
     return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
-      .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".hold.on")?.innerText ?? "").join("")`);
+      .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".bar.on .prompt:has(.ring)")?.innerText ?? "").join("")`);
   }
 
   keyboardIsOpen(): Promise<boolean> {

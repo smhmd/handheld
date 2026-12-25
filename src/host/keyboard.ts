@@ -24,10 +24,10 @@ const BUTTON_KEYS: Partial<Record<Button, string>> = {
 };
 
 const VOICE_FAILURES: Record<Extract<VoiceEvent, { type: "failed" }>["reason"], string> = {
-  permission: "Voice needs the microphone. Allow it once in Pad Mode settings.",
-  network: "Voice could not reach the speech service.",
-  silence: "Didn't catch that.",
-  unavailable: "This browser has no speech recognition.",
+  permission: "Allow the microphone in settings",
+  network: "No connection for voice",
+  silence: "Didn't catch that",
+  unavailable: "No voice in this browser",
 };
 
 /** Where typed text goes: a page's field through its agent, or the launcher's own field. */
@@ -141,7 +141,7 @@ export class KeyboardLayer implements Layer {
         });
       }
     } else if (event.type === "failed") {
-      this.host.ui.toast(VOICE_FAILURES[event.reason]);
+      this.host.ui.say(VOICE_FAILURES[event.reason]);
     }
     if (!this.listening) {
       this.interim = "";

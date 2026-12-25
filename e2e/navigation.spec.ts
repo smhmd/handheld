@@ -294,3 +294,23 @@ test("an opened list keeps focus to itself, even with a sheet over the page", as
   await pad.tap("a");
   await expect(page).toHaveTitle("2");
 });
+
+test("a control fixed inside something moved is an ordinary row, and rows are never skipped", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const row = (name: string, control: string) =>
+    `<div style="display:flex;justify-content:space-between;width:600px;height:50px"><span id="${name}-label">${name}</span>${control}</div>`;
+  const slider =
+    '<div style="position:relative;width:150px"><div style="position:absolute;left:25%;translate:-50%;width:20px;height:20px"><input id="size" type="range" aria-labelledby="Size-label" style="position:fixed;top:0;left:0;width:100%;height:100%;margin:0;clip-path:inset(50%)"></div></div>';
+  const page = await openTestPage(`<!doctype html><title>Rows</title><main>
+    ${row("Prompts", '<button id="prompts">On</button>')}${row("Size", slider)}
+    ${row("Far", '<button id="far" style="width:20px;height:20px;margin-right:560px"></button>')}${row("Sounds", '<button id="sounds">On</button>')}
+    <p style="height:1500px"></p></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  for (const id of ["size", "far", "sounds"]) {
+    await pad.tap("down");
+    expect(await active(page)).toBe(id);
+  }
+});

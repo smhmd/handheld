@@ -14,7 +14,7 @@ test("voice without permission says how to allow it", async ({ openTestPage, con
   await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
   // View, then: service worker, offscreen document, recogniser, and all the way back.
   await pad.tap("view");
-  await expect.poll(() => pad.hud()).toContain("Voice needs the microphone");
+  await expect.poll(() => pad.hud()).toContain("Allow the microphone");
 });
 
 test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) => {
@@ -28,7 +28,7 @@ test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) =>
       await pad.tap("a");
       return pad.hud();
     })
-    .toContain("Controller goes to this page");
+    .toContain("This page has the controller");
   expect(await pad.ring()).toBeNull();
 });
 
@@ -76,7 +76,7 @@ test("settings can be changed with the pad and apply to open pages", async ({
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   const optionsPad = await connectPad(options);
   const focusOn = async (locator: Locator, dir: "up" | "down" | "left" | "right") => {
-    for (let press = 0; press < 12; press += 1) {
+    for (let press = 0; press < 16; press += 1) {
       if (await locator.evaluate((element) => element.contains(document.activeElement))) {
         return;
       }
@@ -96,14 +96,10 @@ test("settings can be changed with the pad and apply to open pages", async ({
   await optionsPad.tap("a");
   await expect(symbols).toContainText("PlayStation");
 
-  // A switch, on another tab of the settings.
-  await focusOn(options.getByRole("tablist"), "left");
-  await focusOn(options.getByRole("tab", { name: "Controller" }), "up");
-  await focusOn(options.getByRole("tab", { name: "Screen" }), "down");
+  // A switch, further up.
   const sounds = options.getByRole("switch", { name: "Sounds" });
   await expect(sounds).not.toBeChecked();
-  await optionsPad.tap("right");
-  await focusOn(sounds, "down");
+  await focusOn(sounds, "up");
   await optionsPad.tap("a");
   await expect(sounds).toBeChecked();
 
@@ -117,7 +113,7 @@ test("a slider in settings moves with the pad", async ({ context, extensionId, c
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   const pad = await connectPad(options);
-  const slider = options.getByRole("slider", { name: "Scrolling" });
+  const slider = options.getByRole("slider", { name: "Scroll speed" });
   const before = Number(await slider.inputValue());
   for (let press = 0; press < 14; press += 1) {
     if (await slider.evaluate((element) => element === document.activeElement)) {

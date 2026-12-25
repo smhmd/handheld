@@ -1,6 +1,6 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { type PlayerOp } from "../shared/messages.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Prompt } from "./ui.ts";
 
@@ -35,10 +35,8 @@ export class PlayerLayer implements Layer {
     const { player } = this.host;
     return [
       { glyphs: ["a"], label: player?.paused ? "Play" : "Pause" },
-      { glyphs: ["left", "right"], label: "Seek" },
       { glyphs: ["x"], label: player?.skip ?? "Captions" },
       { glyphs: ["view"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
-      { glyphs: ["b"], label: "Back" },
     ];
   }
 
@@ -124,7 +122,6 @@ export class PlayerLayer implements Layer {
     }
     if (Math.abs(this.volume) >= 0.02) {
       this.send({ type: "volume", by: this.volume });
-      this.host.ui.toast(volumeText(this.host.player, this.volume));
       this.volume = 0;
     }
   }
@@ -137,11 +134,6 @@ export class PlayerLayer implements Layer {
   private send(op: PlayerOp): void {
     void this.host.command({ type: "player", op }).then(() => this.host.refresh());
   }
-}
-
-function volumeText(player: PlayerState | null, by: number): string {
-  const from = !player || player.muted ? 0 : player.volume;
-  return `Volume ${Math.round(Math.min(1, Math.max(0, from + by)) * 100)}%`;
 }
 
 /** Spatial focus inside the player, for quality menus and anything else the site offers. */

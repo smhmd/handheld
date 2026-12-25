@@ -111,26 +111,6 @@ export class MenuLayer extends OverlayLayer {
   }
 }
 
-/** What every button does, for looking up rather than remembering. */
-export class HelpLayer extends OverlayLayer {
-  readonly name = "help";
-  protected readonly overlay: Overlay;
-
-  constructor(host: HostApi, kit: OverlayKit, rows: { glyphs: SVGElement[]; label: string }[]) {
-    super(host);
-    this.overlay = kit.help(this.frame.element, { rows, onClose: () => host.close(this) });
-  }
-
-  prompts(): Prompt[] {
-    return [];
-  }
-
-  override press(): boolean {
-    this.dismiss();
-    return true;
-  }
-}
-
 /** Search, addresses, tabs, bookmarks: everywhere there is to go. */
 export class LauncherLayer extends OverlayLayer {
   readonly name = "launcher";
@@ -263,15 +243,15 @@ function destination(query: string): TabAction {
 
 async function load(query: string) {
   if (query) {
-    return [{ title: "Go to", items: (await ask("find", { query })) ?? [] }].filter(
+    return [{ title: "", items: (await ask("find", { query })) ?? [] }].filter(
       ({ items }) => items.length > 0,
     );
   }
   const library = await ask("library", {});
   return library
     ? [
-        { title: "Open tabs", items: library.tabs },
-        { title: "Most visited", items: library.top.slice(0, 8) },
+        { title: "Tabs", items: library.tabs },
+        { title: "Often", items: library.top.slice(0, 8) },
         { title: "Bookmarks", items: library.bookmarks },
       ].filter(({ items }) => items.length > 0)
     : [];

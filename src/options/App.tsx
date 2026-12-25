@@ -1,187 +1,183 @@
-import { Tabs } from "@base-ui/react/tabs";
+import { useId, useRef, useState } from "react";
 
 import { Icon } from "../overlays/Icon.tsx";
-import { type IconName } from "../pad/icons.ts";
+import { glyphLabel } from "../pad/glyphs.ts";
+import { ACTIONS, BINDABLE_BUTTONS } from "../shared/actions.ts";
 import { type Settings } from "../shared/settings.ts";
-import { ButtonMap } from "./ButtonMap.tsx";
-import { Amount, buttonStyle, Choice, Group, Row, Toggle } from "./controls.tsx";
-import { LivePad } from "./LivePad.tsx";
-import { Microphone } from "./Microphone.tsx";
+import { Amount, buttonStyle, Choice, Picker, Row, Toggle } from "./controls.tsx";
+import { Glyph } from "./Glyph.tsx";
 import { useSettings } from "./use-settings.ts";
-import { VibrationTest } from "./Vibration.tsx";
 
 export interface OptionsAppProps {
   initial: Settings;
   microphone: PermissionState;
 }
 
-const TABS: { id: string; label: string; icon: IconName }[] = [
-  { id: "controller", label: "Controller", icon: "pad" },
-  { id: "buttons", label: "Buttons", icon: "settings" },
-  { id: "screen", label: "Screen", icon: "screen" },
-  { id: "typing", label: "Typing", icon: "keyboard" },
-  { id: "sites", label: "Sites", icon: "address" },
-];
-
-const panel = "min-w-0 flex-1 outline-0";
-
 export function OptionsApp({ initial, microphone }: OptionsAppProps) {
   const [settings, update] = useSettings(initial);
   const family = settings.glyphs === "auto" ? "xbox" : settings.glyphs;
-  const sites = Object.entries(settings.sites);
   return (
-    <main className="min-h-screen bg-ground text-slate-100">
-      <Tabs.Root
-        defaultValue="controller"
-        orientation="vertical"
-        className="mx-auto flex max-w-5xl gap-10 px-8 pt-10 pb-24"
-      >
-        <div className="sticky top-10 w-48 shrink-0 self-start">
-          <h1 className="mb-6 px-4 text-xl font-bold tracking-tight">Pad Mode Options</h1>
-          <Tabs.List activateOnFocus className="flex flex-col gap-1">
-            {TABS.map(({ id, label, icon }) => (
-              <Tabs.Tab
-                key={id}
-                value={id}
-                className="flex h-12 cursor-pointer items-center gap-3 rounded-xl px-4 text-left font-medium text-slate-300 hover:bg-white/5 data-[active]:bg-raised data-[active]:text-white"
-              >
-                <Icon name={icon} className="size-5" />
-                {label}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </div>
+    <main className="mx-auto max-w-xl px-6 py-10">
+      <h1 className="sr-only">Pad Mode</h1>
+      <Toggle
+        label="Vibration"
+        value={settings.haptics}
+        onChange={(haptics) => update({ haptics })}
+      />
+      <VibrationTest />
+      <Toggle label="Sounds" value={settings.sounds} onChange={(sounds) => update({ sounds })} />
+      <Toggle
+        label="Button prompts"
+        value={settings.promptBar}
+        onChange={(promptBar) => update({ promptBar })}
+      />
+      <Toggle
+        label="On-screen keyboard"
+        value={settings.keyboard}
+        onChange={(keyboard) => update({ keyboard })}
+      />
+      <Microphone initial={microphone} />
+      <Amount
+        label="Size"
+        min={0.8}
+        max={1.6}
+        value={settings.hudScale}
+        onChange={(hudScale) => update({ hudScale })}
+      />
+      <Amount
+        label="Scroll speed"
+        min={0.4}
+        max={2.5}
+        value={settings.scrollSpeed}
+        onChange={(scrollSpeed) => update({ scrollSpeed })}
+      />
+      <Amount
+        label="Cursor speed"
+        min={0.4}
+        max={2.5}
+        value={settings.cursorSpeed}
+        onChange={(cursorSpeed) => update({ cursorSpeed })}
+      />
+      <Amount
+        label="Stick deadzone"
+        min={0.05}
+        max={0.5}
+        value={settings.deadzone}
+        onChange={(deadzone) => update({ deadzone })}
+      />
+      <Choice
+        label="Button symbols"
+        value={settings.glyphs}
+        options={{
+          auto: "Auto",
+          xbox: "Xbox",
+          playstation: "PlayStation",
+          nintendo: "Nintendo",
+          steamdeck: "Steam Deck",
+        }}
+        onChange={(glyphs) => update({ glyphs })}
+      />
+      <Choice
+        label="Confirm button"
+        value={settings.swapConfirm}
+        options={{ auto: "Auto", off: "Bottom", on: "Right" }}
+        onChange={(swapConfirm) => update({ swapConfirm })}
+      />
 
-        <Tabs.Panel value="controller" className={panel}>
-          <LivePad family={family} deadzone={settings.deadzone} />
-          <Group title="Look">
-            <Choice
-              label="Button symbols"
-              value={settings.glyphs}
-              options={{
-                auto: "Match the controller",
-                xbox: "Xbox",
-                playstation: "PlayStation",
-                nintendo: "Nintendo",
-                steamdeck: "Steam Deck",
-              }}
-              onChange={(glyphs) => update({ glyphs })}
+      <div className="mt-10 mb-1 flex justify-end gap-2 text-sm text-slate-400">
+        <span className="w-48 pl-3.5">Tap</span>
+        <span className="w-48 pl-3.5">Hold</span>
+      </div>
+      {BINDABLE_BUTTONS.map((button) => {
+        const name = glyphLabel(button, family, false);
+        return (
+          <div key={button} className="flex min-h-12 items-center gap-2">
+            <span className="mr-auto">
+              <Glyph name={button} family={family} />
+            </span>
+            <Picker
+              label={`${name}, tap`}
+              value={settings.taps[button]}
+              options={ACTIONS}
+              onChange={(action) => update({ taps: { ...settings.taps, [button]: action } })}
             />
-            <Choice
-              label="Confirm button"
-              hint="Which face button selects"
-              value={settings.swapConfirm}
-              options={{ auto: "Match the controller", off: "Bottom", on: "Right" }}
-              onChange={(swapConfirm) => update({ swapConfirm })}
+            <Picker
+              label={`${name}, hold`}
+              value={settings.holds[button]}
+              options={ACTIONS}
+              onChange={(action) => update({ holds: { ...settings.holds, [button]: action } })}
             />
-          </Group>
-          <Group title="Feel">
-            <Toggle
-              label="Vibration"
-              hint="A light tick as you move and select"
-              value={settings.haptics}
-              onChange={(haptics) => update({ haptics })}
-            />
-            <Row label="Try it">
-              <VibrationTest isOn={settings.haptics} />
-            </Row>
-            <Amount
-              label="Stick deadzone"
-              hint="Raise it if things move by themselves"
-              min={0.05}
-              max={0.5}
-              ends={["Small", "Large"]}
-              value={settings.deadzone}
-              onChange={(deadzone) => update({ deadzone })}
-            />
-            <Amount
-              label="Scrolling"
-              min={0.4}
-              max={2.5}
-              ends={["Slow", "Fast"]}
-              value={settings.scrollSpeed}
-              onChange={(scrollSpeed) => update({ scrollSpeed })}
-            />
-            <Amount
-              label="Cursor"
-              min={0.4}
-              max={2.5}
-              ends={["Slow", "Fast"]}
-              value={settings.cursorSpeed}
-              onChange={(cursorSpeed) => update({ cursorSpeed })}
-            />
-          </Group>
-        </Tabs.Panel>
+          </div>
+        );
+      })}
 
-        <Tabs.Panel value="buttons" className={panel}>
-          <ButtonMap settings={settings} family={family} onChange={update} />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="screen" className={panel}>
-          <Group>
-            <Toggle
-              label="Button prompts"
-              hint="A small reminder in the corner that fades away"
-              value={settings.promptBar}
-              onChange={(promptBar) => update({ promptBar })}
-            />
-            <Amount
-              label="Size of prompts, menus and keyboard"
-              min={0.8}
-              max={1.6}
-              ends={["Small", "Large"]}
-              value={settings.hudScale}
-              onChange={(hudScale) => update({ hudScale })}
-            />
-            <Toggle
-              label="Sounds"
-              value={settings.sounds}
-              onChange={(sounds) => update({ sounds })}
-            />
-          </Group>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="typing" className={panel}>
-          <Group>
-            <Toggle
-              label="On-screen keyboard"
-              hint="Turn off to use the one from Steam or Windows"
-              value={settings.keyboard}
-              onChange={(keyboard) => update({ keyboard })}
-            />
-            <Microphone initial={microphone} />
-          </Group>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="sites" className={panel}>
-          <p className="mb-5 px-1 text-slate-300">
-            Games get the controller by themselves. To decide for a site, hold View and Menu
-            together there.
-          </p>
-          <Group>
-            {sites.length === 0 && <p className="py-5 text-slate-400">No sites decided yet.</p>}
-            {sites.map(([host, mode]) => (
-              <Row
-                key={host}
-                label={host}
-                hint={mode === "on" ? "Always Pad Mode" : "The page gets the controller"}
-              >
-                <button
-                  type="button"
-                  className={buttonStyle}
-                  aria-label={`Forget ${host}`}
-                  onClick={() =>
-                    update({ sites: Object.fromEntries(sites.filter(([other]) => other !== host)) })
-                  }
-                >
-                  <Icon name="close" className="size-4" />
-                  Forget
-                </button>
-              </Row>
-            ))}
-          </Group>
-        </Tabs.Panel>
-      </Tabs.Root>
+      <div className="mt-10">
+        {Object.entries(settings.sites).map(([host, mode]) => (
+          <Choice
+            key={host}
+            label={host}
+            value={mode}
+            options={{ auto: "Auto", on: "Pad Mode", off: "Page" }}
+            onChange={(next) => update({ sites: { ...settings.sites, [host]: next } })}
+          />
+        ))}
+      </div>
     </main>
+  );
+}
+
+function VibrationTest() {
+  const icon = useRef<HTMLSpanElement>(null);
+  const test = () => {
+    icon.current?.animate(
+      [0, -9, 8, -7, 6, -4, 2, 0].map((degrees) => ({ rotate: `${degrees}deg` })),
+      { duration: 450 },
+    );
+    navigator
+      .getGamepads()
+      .find((pad) => pad !== null)
+      ?.vibrationActuator?.playEffect("dual-rumble", {
+        duration: 450,
+        strongMagnitude: 0.7,
+        weakMagnitude: 0.9,
+      })
+      .catch(() => null);
+  };
+  const id = useId();
+  return (
+    <Row label="Test vibration" labelId={id}>
+      <button type="button" className={buttonStyle} aria-labelledby={id} onClick={test}>
+        <span ref={icon}>
+          <Icon name="vibration" className="size-6" />
+        </span>
+      </button>
+    </Row>
+  );
+}
+
+function Microphone({ initial }: { initial: PermissionState }) {
+  const id = useId();
+  const [state, setState] = useState(initial);
+  if (state === "granted") {
+    return null;
+  }
+  const allow = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
+    for (const track of stream?.getTracks() ?? []) {
+      track.stop();
+    }
+    setState((await navigator.permissions.query({ name: "microphone" })).state);
+  };
+  return (
+    <Row label="Voice typing" labelId={id}>
+      <button
+        type="button"
+        className={buttonStyle}
+        aria-labelledby={id}
+        onClick={() => void allow()}
+      >
+        {state === "denied" ? "Blocked by Chrome" : "Allow microphone"}
+      </button>
+    </Row>
   );
 }

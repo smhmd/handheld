@@ -20,6 +20,10 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Inside**: focus is among a card's own small targets, after stepping in with X or sideways.
 
+**Dead end**: a press that does nothing although something clickable is visible that way. Always a bug.
+
+**Bar**: the prompts in the corner. Everything Pad Mode has to say, a hold filling up included, happens there.
+
 **Tap** and **hold**: the two things a button can do. Taps act on the page, holds on the browser.
 
 **Focus**: the target the pad points at, marked by the **ring**. Usually, but not always, also the DOM's focused element. _Avoid_: selection.
@@ -34,7 +38,7 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Player**: a video plus the site's controls around it, treated as one target.
 
-**Overlay**: something drawn over the page that takes over the pad and works like a keyboard-driven menu: quick menu, launcher, help.
+**Overlay**: something drawn over the page that takes over the pad and works like a keyboard-driven menu: quick menu, launcher.
 
 **Launcher**: the overlay for going somewhere: address, search, tabs, bookmarks.
 

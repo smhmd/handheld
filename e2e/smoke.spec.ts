@@ -14,5 +14,5 @@ test("popup renders", async ({ context, extensionId }) => {
 test("options page renders", async ({ context, extensionId }) => {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/options.html`);
-  await expect(page.getByRole("heading", { name: "Pad Mode Options" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Vibration" })).toBeVisible();
 });

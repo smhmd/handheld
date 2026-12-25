@@ -90,7 +90,7 @@ test.describe("sharing the page", () => {
     await pad.tap("down", 2);
     expect(await pad.ring()).toBeNull();
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("Controller goes to this page");
+    await expect.poll(() => pad.hud()).toContain("This page has the controller");
     await pad.down("view", "menu");
     await page.waitForTimeout(900);
     await pad.up("view", "menu");
@@ -144,14 +144,14 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Search this site");
+  await expect.poll(() => pad.menuFocus()).toBe("Forward");
   await pad.tap("up");
   expect(await pad.menuFocus()).toBe("Settings");
   await pad.tap("down");
-  expect(await pad.menuFocus()).toBe("Search this site");
+  expect(await pad.menuFocus()).toBe("Forward");
   // A real keyboard works it too.
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => pad.menuFocus()).toBe("Cursor");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload");
   await page.mouse.click(60, 300);
   await expect.poll(() => pad.menuFocus()).toBe("");
   // And the page was not clicked through it.
@@ -295,7 +295,7 @@ test.describe("tabs and going places", () => {
     await page.bringToFront();
     const pad = await connectPad(page);
     await pad.hold("y");
-    await expect.poll(() => pad.hud()).toContain("Open tabs");
+    await expect.poll(() => pad.hud()).toContain("Tabs");
     expect(await pad.hud()).toContain("Arrived");
     // A real keyboard works in the launcher too, and the page never sees the keys.
     await page.evaluate(
@@ -303,7 +303,7 @@ test.describe("tabs and going places", () => {
     );
     await page.keyboard.type(`${new URL(page.url()).host}/g`);
     await expect.poll(() => pad.hud()).not.toContain("Most visited");
-    await expect.poll(() => pad.hud()).not.toContain("Open tabs");
+    await expect.poll(() => pad.hud()).not.toContain("Tabs");
     expect(await page.evaluate("keys")).toBe(0);
     await page.keyboard.press("Enter");
     await expect(page).toHaveTitle("Arrived");
@@ -337,13 +337,8 @@ test.describe("tabs and going places", () => {
   }) => {
     const page = await openTestPage(`<!doctype html><title>Origin</title>${links}`);
     const pad = await connectPad(page);
-    await pad.tap("menu");
-    await expect.poll(() => pad.menuFocus()).not.toBe("");
-    for (let press = 0; press < 12 && (await pad.menuFocus()) !== "New tab"; press += 1) {
-      await pad.tap("down");
-    }
     const opened = context.waitForEvent("page");
-    await pad.tap("a");
+    await pad.hold("view");
     const start = await opened;
     await expect(start).toHaveURL(/start\.html$/);
     const startPad = await connectPad(start);

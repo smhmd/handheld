@@ -1,9 +1,8 @@
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
-import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
+import { type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
-import { detectFamily, type GlyphName } from "../pad/glyphs.ts";
-import { type IconName } from "../pad/icons.ts";
+import { detectFamily } from "../pad/glyphs.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
 import {
   ACTION_IDS,
@@ -18,7 +17,6 @@ import {
   type AgentEvent,
   type AgentReply,
   type FocusInfo,
-  type Notice,
   type PlayerState,
   type TabAction,
   type VoiceEvent,
@@ -29,19 +27,21 @@ import { CursorLayer } from "./cursor.ts";
 import { Feedback, type Cue } from "./feedback.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { HelpLayer, LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
+import { LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
 import { AdjustLayer, PlayerLayer } from "./player-layer.ts";
 import { stickSpeed, triggerSpeed } from "./speed.ts";
-import { h, Ui, type Prompt } from "./ui.ts";
+import { Ui, type Prompt } from "./ui.ts";
 
 const FOCUS_CHECK_MS = 400;
 const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
 export const MASK_EVENT = "pad-mode:mask";
 
-/** Longer than any tap, and short enough not to feel like waiting. */
-const HOLD_MS = 450;
-const HOLD_SHOWS_MS = 150;
+/** Long enough that a slow tap is never taken for one. */
+const HOLD_MS = 800;
+/** Closing costs something, so it asks for more. */
+const CLOSE_HOLD_MS = 1300;
+const HOLD_SHOWS_MS = 200;
 
 interface Press {
   layer: Layer | undefined;
@@ -271,8 +271,7 @@ export class Host implements HostApi {
       if (!action) {
         continue;
       }
-      // Closing takes a little longer, being the one that costs something.
-      const limit = action === "close-tab" ? HOLD_MS + 200 : HOLD_MS;
+      const limit = action === "close-tab" ? CLOSE_HOLD_MS : HOLD_MS;
       const held = now - press.since;
       if (held >= limit) {
         press.done = true;
@@ -380,7 +379,6 @@ export class Host implements HostApi {
         break;
       case "bookmark":
         void this.tab({ type: "toggle-bookmark" });
-        this.ui.toast("Bookmark changed");
         break;
       case "launcher":
         this.cue("open");
@@ -445,7 +443,6 @@ export class Host implements HostApi {
     }
     if ((await this.tab({ type: "return-to-opener" })) !== true) {
       this.cue("edge");
-      this.ui.toast("Nothing to go back to");
     }
   }
 
@@ -493,65 +490,35 @@ export class Host implements HostApi {
   private async openMenu(): Promise<void> {
     const zoom = await this.tab({ type: "zoom", by: 0 });
     const modes: Record<SiteMode, string> = {
-      auto: "Automatic",
+      auto: "Auto",
       on: "Pad Mode",
-      off: "Page has pad",
+      off: "Page",
     };
-    const act = (id: ActionId, icon: IconName): MenuEntry => ({ id, icon, label: ACTIONS[id] });
     const extras: Record<string, () => void> = {
-      video: () => this.openPlayer(),
-      screen: () => void this.tab({ type: "toggle-window-fullscreen" }),
       site: () => this.togglePassthrough(),
-      help: () => this.openHelp(),
       settings: () => void this.tab({ type: "settings" }),
     };
     await this.withOverlays((kit) => {
+      // Only what has no button of its own.
       const menu = new MenuLayer(this, kit, {
-        label: "Quick menu",
-        sections: [
+        label: "Menu",
+        entries: [
+          { id: "forward", icon: "forward", label: "Forward" },
+          { id: "reload", icon: "reload", label: "Reload" },
           {
-            title: document.title || location.hostname,
-            entries: [
-              ...(this.player
-                ? [{ id: "video", icon: "video" as const, label: "Video controls" }]
-                : []),
-              act("site-search", "search"),
-              act("cursor", "cursor"),
-              {
-                id: "zoom",
-                icon: "zoom",
-                label: "Zoom",
-                detail: String(zoom ?? ""),
-                adjust: async (by) => String(await this.tab({ type: "zoom", by })),
-              },
-              act("reload", "reload"),
-              act("forward", "forward"),
-              act("bookmark", "bookmark"),
-            ],
+            id: "zoom",
+            icon: "zoom",
+            label: "Zoom",
+            detail: String(zoom ?? ""),
+            adjust: async (by) => String(await this.tab({ type: "zoom", by })),
           },
           {
-            title: "Browser",
-            entries: [
-              act("launcher", "address"),
-              act("new-tab", "new-tab"),
-              act("close-tab", "close"),
-              act("reopen-tab", "reopen"),
-              { id: "screen", icon: "fullscreen", label: "Fullscreen" },
-            ],
+            id: "site",
+            icon: "pad",
+            label: "Controller",
+            detail: modes[siteMode(location.hostname, this.settings.sites)],
           },
-          {
-            title: "Pad Mode",
-            entries: [
-              {
-                id: "site",
-                icon: "pad",
-                label: "On this site",
-                detail: modes[siteMode(location.hostname, this.settings.sites)],
-              },
-              { id: "help", icon: "help", label: "Controls" },
-              { id: "settings", icon: "settings", label: "Settings" },
-            ],
-          },
+          { id: "settings", icon: "settings", label: "Settings" },
         ],
         onChoose: (id) => {
           const action = ACTION_IDS.find((candidate) => candidate === id);
@@ -563,35 +530,6 @@ export class Host implements HostApi {
         },
       });
       this.open(menu);
-    });
-  }
-
-  private openHelp(): void {
-    const { taps, holds } = this.settings;
-    const rows: { glyphs: GlyphName[]; label: string }[] = [
-      { glyphs: ["dpad", "ls"], label: "Move" },
-      { glyphs: ["rs"], label: "Scroll" },
-      { glyphs: ["lt", "rt"], label: "Scroll, faster the further you pull" },
-      ...BINDABLE_BUTTONS.map((button) => ({
-        glyphs: [button],
-        label: [
-          taps[button] === "none" ? "" : ACTIONS[taps[button]],
-          holds[button] === "none" ? "" : `hold: ${ACTIONS[holds[button]]}`,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      })),
-      {
-        glyphs: ["view", "menu"],
-        label: "Hold both: give the controller to the page, or take it back",
-      },
-    ];
-    void this.withOverlays((kit) => {
-      const drawn = rows.map(({ glyphs, label }) => ({
-        glyphs: glyphs.map((glyph) => this.ui.glyph(glyph)),
-        label,
-      }));
-      this.open(new HelpLayer(this, kit, drawn));
     });
   }
 
@@ -728,7 +666,7 @@ export class Host implements HostApi {
           this.open(
             new MenuLayer(this, kit, {
               label,
-              sections: [{ title: label, entries }],
+              entries,
               chosen: String(selected),
               onChoose: (id) => void this.command({ type: "choose", index: Number(id) }),
             }),
@@ -749,7 +687,6 @@ export class Host implements HostApi {
         break;
       case "open-tab":
         this.cue("select");
-        this.ui.toast("Opened in background");
         void this.tab({ type: "open", url: outcome.url, background: true });
         break;
       default:
@@ -797,7 +734,7 @@ export class Host implements HostApi {
     }
     const prompts = layer ? layer.prompts() : this.pagePrompts();
     if (this.awake) {
-      this.ui.setPrompts(prompts);
+      this.ui.setPrompts(prompts, layer?.name === "player" && this.player?.fullscreen === true);
     } else {
       this.ui.hide();
     }
@@ -966,11 +903,11 @@ export class Host implements HostApi {
       return;
     }
     this.toldAboutPassthrough = true;
-    this.ui.toast(
-      "Controller goes to this page. Hold",
+    this.ui.say(
+      "This page has the controller. Hold",
       this.ui.glyph("view"),
       this.ui.glyph("menu"),
-      "for Pad Mode",
+      "to take it",
     );
   }
 
@@ -993,14 +930,13 @@ export class Host implements HostApi {
     if (wasPassthrough) {
       this.wake();
       void this.act({ type: "wake" });
-      this.ui.toast("Pad Mode is on");
     } else {
       this.sleep();
-      this.ui.toast(
-        "Controller goes to this page. Hold",
+      this.ui.say(
+        "This page has the controller. Hold",
         this.ui.glyph("view"),
         this.ui.glyph("menu"),
-        "to take it back",
+        "to take it",
       );
     }
   }
@@ -1036,17 +972,6 @@ export class Host implements HostApi {
         this.focus = event.focus;
         this.refresh();
       }
-    }
-  }
-
-  /** News about tabs, told on whichever tab is now in front. */
-  onNotice(notice: Notice): void {
-    if (notice.type === "tab") {
-      this.ui.toast(h("clip", notice.title), h("dim", `${notice.position} / ${notice.count}`));
-    } else {
-      const button = BINDABLE_BUTTONS.find((name) => this.settings.holds[name] === "reopen-tab");
-      const hint = button ? ["· hold", this.ui.glyph(button), "to reopen"] : [];
-      this.ui.toast("Tab closed", ...hint);
     }
   }
 

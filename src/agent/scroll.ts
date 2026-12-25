@@ -85,6 +85,23 @@ function isStuck(sticky: Element, offset: number): boolean {
   return top >= offset - 2 || !container || container.bottom - bottom > 2;
 }
 
+/** A moved or filtered ancestor holds on to fixed elements, which then scroll with it like any other. */
+function isHeld(element: Element): boolean {
+  for (const parent of ancestors(element)) {
+    const { transform, translate, scale, rotate, perspective, filter, backdropFilter, contain } =
+      getComputedStyle(parent);
+    if (
+      [transform, translate, scale, rotate, perspective, filter, backdropFilter].some(
+        (value) => value && value !== "none",
+      ) ||
+      /paint|layout|strict|content/.test(contain)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The nearest ancestor that sticks to the screen, if any. */
 export function pinnedAncestor(
   element: Element,
@@ -101,7 +118,7 @@ export function pinnedAncestor(
     path.push(current);
     const { position, top } = getComputedStyle(current);
     if (
-      position === "fixed" ||
+      (position === "fixed" && !isHeld(current)) ||
       (position === "sticky" && isStuck(current, Number.parseFloat(top)))
     ) {
       found = current;

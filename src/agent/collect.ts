@@ -116,16 +116,27 @@ export function pictureOf(button: Element): Rect | null {
   return null;
 }
 
+function labelOf(element: Element): Element | null {
+  const own =
+    element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+      ? element.labels?.[0]
+      : null;
+  if (own) {
+    return own;
+  }
+  const [id, more] = element.getAttribute("aria-labelledby")?.split(" ") ?? [];
+  const root = element.getRootNode();
+  const isLookup = root instanceof Document || root instanceof ShadowRoot;
+  return id && !more && isLookup ? root.getElementById(id) : null;
+}
+
 /**
  * The area focus covers: a field together with its label when they share a row. A small checkbox at
  * the end of a wide row would otherwise be out of line with its neighbours, and skipped.
  */
 export function zoneOf(element: Element): Rect {
   const own = pictureOf(element) ?? rectOf(element);
-  const label =
-    element instanceof HTMLInputElement || element instanceof HTMLSelectElement
-      ? element.labels?.[0]
-      : null;
+  const label = labelOf(element);
   if (!label || !isVisible(label)) {
     return own;
   }
