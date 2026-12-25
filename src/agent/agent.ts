@@ -1,5 +1,5 @@
 import { type Direction } from "../pad/buttons.ts";
-import { center, rankCandidates, toRect, type Rect } from "../shared/geometry.ts";
+import { area, center, rankCandidates, toRect, type Rect } from "../shared/geometry.ts";
 import {
   type AgentCommand,
   type AgentEvent,
@@ -59,6 +59,14 @@ function delta(dir: Direction): { x: number; y: number } {
     x: dir === "left" ? -1 : dir === "right" ? 1 : 0,
     y: dir === "up" ? -1 : dir === "down" ? 1 : 0,
   };
+}
+
+/** The first target of at least typical size, which passes over logos, icons and vote arrows. */
+function prominent(targets: readonly Target[]): Target | undefined {
+  const own = targets.filter(({ item }) => !(item instanceof HTMLIFrameElement));
+  const sizes = own.map(({ rect }) => area(rect)).sort((a, b) => a - b);
+  const typical = sizes[Math.floor((sizes.length - 1) / 2)] ?? 0;
+  return own.find(({ rect }) => area(rect) >= typical * 0.6);
 }
 
 function isSlider(element: Element | null): element is HTMLElement {
@@ -226,7 +234,7 @@ export class Agent {
   /** Pages change on their own: replace a focus that has vanished, and follow the video. */
   private check(): void {
     refreshHoverStyles();
-    if (this.focus && !this.focus.isConnected) {
+    if (this.focus && !(this.focus.isConnected && isVisible(boxOf(this.focus)))) {
       this.recover();
     }
     this.reportPlayer();
@@ -253,11 +261,12 @@ export class Agent {
   private focusRect(): Rect {
     const rect = this.player
       ? toRect(this.player.container.getBoundingClientRect())
-      : this.focus?.isConnected
-        ? rectOf(this.focus)
-        : (this.lastRect ?? { left: 0, top: 0, right: 0, bottom: 0 });
-    this.lastRect = rect;
-    return rect;
+      : this.focus && rectOf(this.focus);
+    // Removed and hidden elements have no box. The last one is where to look for a replacement.
+    if (rect && area(rect) > 0) {
+      this.lastRect = rect;
+    }
+    return this.lastRect ?? { left: 0, top: 0, right: 0, bottom: 0 };
   }
 
   private ringElement(): Element {
@@ -349,10 +358,12 @@ export class Agent {
       (a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left,
     );
     const main = queryAll("main, [role=main], article").find(isVisible);
+    const flowing = byPosition.filter(({ pinned }) => !pinned);
+    const inMain = main ? flowing.filter(({ item }) => containsDeep(main, item)) : [];
     return (
       byPosition.find((target) => target.player) ??
-      byPosition.find(({ item, pinned }) => main && !pinned && containsDeep(main, item)) ??
-      byPosition.find(({ pinned }) => !pinned) ??
+      prominent(inMain) ??
+      prominent(flowing) ??
       byPosition[0] ??
       null
     );
@@ -419,7 +430,8 @@ export class Agent {
         break;
       }
       const raw = { ...target, rect: rectOf(target.item) };
-      if (isOnScreen(raw.rect) ? !isReachable(raw) : isClipped(raw)) {
+      // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
+      if (isOnScreen(raw.rect) ? !isReachable(raw) : target.pinned || isClipped(raw)) {
         continue;
       }
       const middle = center(target.rect);

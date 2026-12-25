@@ -43,6 +43,10 @@ const NATIVE = "a[href], button, input:not([type=hidden]), select, textarea, sum
 const WIDGET = [NATIVE, ...WIDGET_ROLES.map((role) => `[role=${role}]`)].join(", ");
 const INTERACTIVE = `${WIDGET}, [tabindex]:not([tabindex^="-"]), [contenteditable=""], [contenteditable=true], [onclick], iframe`;
 
+/** Stopping on every advert would make a feed tedious. The cursor can still click them. */
+const ADVERT =
+  "iframe[id^=google_ads], iframe[src*=doubleclick], iframe[src*=googlesyndication], iframe[aria-label=Advertisement i], iframe[title*=advert i], iframe[title='3rd party ad content' i], iframe[name^=google_ads]";
+
 const MIN_SIZE = 5;
 const MIN_FRAME = 60;
 /** Links this close together with the same address are one card. */
@@ -81,7 +85,7 @@ export function rectOf(element: Element): Rect {
 
 function isUsable(element: Element): boolean {
   return (
-    !element.matches(":disabled, [aria-disabled=true], [aria-hidden=true]") &&
+    !element.matches(`:disabled, [aria-disabled=true], [aria-hidden=true], ${ADVERT}`) &&
     element.closest(`[inert], ${HOST_TAG}`) === null &&
     isVisible(boxOf(element))
   );
@@ -127,8 +131,10 @@ function gap(a: Rect, b: Rect): number {
   return Math.hypot(x, y);
 }
 
+/** A thumbnail may still carry a little text, such as a video's length. */
 function isPicture(link: Element): boolean {
-  return link.textContent?.trim() === "";
+  const text = link.textContent?.trim() ?? "";
+  return text === "" || (text.length < 12 && link.querySelector("img, picture, canvas") !== null);
 }
 
 /** One target per card: a thumbnail and a headline with the same address do the same thing. */

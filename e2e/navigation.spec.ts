@@ -161,3 +161,34 @@ test("the right stick scrolls and stops with the stick", async ({ openTestPage, 
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => scrollY)).toBe(at);
 });
+
+test("a header that slides away is not above the page, it is out of the way", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const stories = Array.from(
+    { length: 12 },
+    (_, i) => `<a id="s${i}" href="#${i}" style="display:block;height:200px">Story ${i}</a>`,
+  ).join("");
+  const page = await openTestPage(`<!doctype html><title>Header</title><style>body{margin:0}
+    header{position:sticky;top:0;height:80px;background:#eee}.away{transform:translateY(-100%)}</style>
+    <header><a id="menu" href="#m">Menu</a></header><main>${stories}</main>
+    <script>addEventListener("scroll", () => document.querySelector("header").classList.toggle("away", scrollY > 100))</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 7);
+  expect(await active(page)).toBe("s6");
+  await pad.tap("up", 3);
+  expect(await active(page)).toBe("s3");
+});
+
+test("when the focused element is hidden, focus moves to what took its place", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Swap</title><main>
+    <button id="follow" onclick="this.hidden=true;following.hidden=false">Follow</button><button id="following" hidden>Following</button></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect.poll(() => active(page)).toBe("following");
+});

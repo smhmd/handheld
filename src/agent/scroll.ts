@@ -50,6 +50,17 @@ export function scrollerFor(from: Element | null, x: number, y: number): Element
   return canScroll(rootScroller(), x, y) ? rootScroller() : null;
 }
 
+/** Headers that slide away are stuck too: a transform just holds them above their place. */
+function isStuck(sticky: Element, offset: number): boolean {
+  const { top, bottom } = sticky.getBoundingClientRect();
+  if (!(top <= offset + 2)) {
+    return false;
+  }
+  // Once its container ends, a sticky element scrolls away with it.
+  const container = parentOf(sticky)?.getBoundingClientRect();
+  return top >= offset - 2 || !container || container.bottom - bottom > 2;
+}
+
 /** The nearest ancestor that sticks to the screen, if any. */
 export function pinnedAncestor(
   element: Element,
@@ -67,9 +78,7 @@ export function pinnedAncestor(
     const { position, top } = getComputedStyle(current);
     if (
       position === "fixed" ||
-      // Sticky only counts while it is stuck.
-      (position === "sticky" &&
-        Math.abs(current.getBoundingClientRect().top - Number.parseFloat(top)) < 2)
+      (position === "sticky" && isStuck(current, Number.parseFloat(top)))
     ) {
       found = current;
       break;

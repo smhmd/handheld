@@ -73,6 +73,8 @@ const IN_LINE_WEIGHT = 0.3;
 const OFF_LINE_WEIGHT = 2;
 /** Sideways, anything in the same row beats anything outside it. */
 const OFF_ROW_PENALTY = 5_000;
+/** And something this much further off the row than along it is not "sideways" at all. */
+const OFF_ROW_REACH = 120;
 const PINNED_PENALTY = 100_000;
 const DIVE_BONUS = -10_000;
 
@@ -130,6 +132,9 @@ export function rankCandidates<T>(
     const inLine = overlap(from, to) > 1;
     let score = gap + sideways * (inLine ? IN_LINE_WEIGHT : OFF_LINE_WEIGHT);
     if (!inLine && !vertical) {
+      if (sideways > gap + OFF_ROW_REACH) {
+        continue;
+      }
       score += OFF_ROW_PENALTY;
     }
     if (vertical && candidate.pinned && !options.sourcePinned) {

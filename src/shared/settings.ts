@@ -112,11 +112,16 @@ export async function setSiteMode(host: string, mode: SiteMode): Promise<void> {
   await saveSettings({ sites: { ...sites, [host]: mode } });
 }
 
-export function onSettingsChange(listener: (settings: Settings) => void): void {
-  chrome.storage.onChanged.addListener((changes, area) => {
+type Changes = Record<string, chrome.storage.StorageChange>;
+
+/** Returns a function that stops listening. */
+export function onSettingsChange(listener: (settings: Settings) => void): () => void {
+  const onChanged = (changes: Changes, area: string): void => {
     const change = changes[KEY];
     if (area === "local" && change) {
       listener(parseSettings(change.newValue));
     }
-  });
+  };
+  chrome.storage.onChanged.addListener(onChanged);
+  return () => chrome.storage.onChanged.removeListener(onChanged);
 }

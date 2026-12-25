@@ -12,8 +12,11 @@ function link(content: string, href: string, top: number, height: number) {
 test("a card's thumbnail and headline are one target, the larger one", () => {
   const thumbnail = link("<img alt='A cat'>", "https://example.com/1", 0, 120);
   const headline = link("Cat does thing", "https://example.com/1", 130, 40);
+  const video = link("<img alt=''> 8:11:13", "https://example.com/3", 300, 120);
+  const title = link("A long video", "https://example.com/3", 430, 40);
   const other = link("Dog does thing", "https://example.com/2", 180, 40);
   expect(mergeSameLinks([headline, thumbnail, other])).toEqual([thumbnail, other]);
+  expect(mergeSameLinks([video, title])).toEqual([video]);
 });
 
 test("differently named links to one address stay separate", () => {

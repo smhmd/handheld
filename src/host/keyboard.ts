@@ -243,7 +243,7 @@ export class KeyboardLayer implements Layer {
     this.board.replaceChildren(this.preview, ...grid);
     this.keys.set(
       items,
-      items.find((item) => item.dataset["key"] === (position ?? "1-4")) ?? items[0],
+      items.find((item) => item.dataset["key"] === (position ?? "2-4")) ?? items[0],
     );
   }
 }

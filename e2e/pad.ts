@@ -103,6 +103,12 @@ export class FakePad {
       .map((element) => element.innerText).join("\\n")`);
   }
 
+  /** Text of the focused item in one of our own menus. */
+  menuFocus(): Promise<string> {
+    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+      .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector("dialog .item.focus")?.innerText ?? "").join("")`);
+  }
+
   /** The focus ring's box, or null while it is hidden. */
   ring(): Promise<Box | null> {
     return this.evaluate(`(() => {

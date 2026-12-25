@@ -13,6 +13,10 @@ const STYLES = `
   box-shadow: 0 0 0 2px #0b0d12, inset 0 0 0 1.5px #0b0d12, 0 0 0 5px #4c9dff, 0 0 26px 6px #4c9dff80;
   transition: opacity 140ms ease-out;
 }
+.ring.small {
+  border-width: 2px;
+  box-shadow: 0 0 0 1px #0b0d12, inset 0 0 0 1px #0b0d12, 0 0 0 4px #4c9dff, 0 0 18px 4px #4c9dff80;
+}
 .ring.on { opacity: 1; }
 .ring.editing { box-shadow: 0 0 0 2px #0b0d12, inset 0 0 0 1.5px #0b0d12, 0 0 0 5px #35d07f, 0 0 26px 6px #35d07f80; }
 .ring.press { animation: press 170ms ease-out; }
@@ -23,6 +27,9 @@ const STYLES = `
 `;
 
 const GAP = 5;
+/** Around a word in a line of text, a full ring would cover its neighbours. */
+const SMALL_GAP = 3;
+const SMALL_HEIGHT = 30;
 const EASE = 0.42;
 
 export type RingEffect = "press" | "bump";
@@ -112,16 +119,19 @@ export class Ring {
         }
       : goal;
     // Kept inside the screen, so the ring around something edge to edge still shows.
-    const left = Math.max(3, this.shown.left - GAP);
-    const top = Math.max(3, this.shown.top - GAP);
-    const right = Math.min(innerWidth - 3, this.shown.right + GAP);
-    const bottom = Math.min(innerHeight - 3, this.shown.bottom + GAP);
+    const small = goal.bottom - goal.top < SMALL_HEIGHT;
+    const gap = small ? SMALL_GAP : GAP;
+    this.ring.classList.toggle("small", small);
+    const left = Math.max(3, this.shown.left - gap);
+    const top = Math.max(3, this.shown.top - gap);
+    const right = Math.min(innerWidth - 3, this.shown.right + gap);
+    const bottom = Math.min(innerHeight - 3, this.shown.bottom + gap);
     const { style } = this.ring;
     style.left = `${left}px`;
     style.top = `${top}px`;
     style.width = `${Math.max(0, right - left)}px`;
     style.height = `${Math.max(0, bottom - top)}px`;
     style.visibility = right > left && bottom > top ? "visible" : "hidden";
-    style.borderRadius = this.radius === "0px" ? "8px" : `calc(${this.radius} + ${GAP}px)`;
+    style.borderRadius = this.radius === "0px" ? `${gap + 3}px` : `calc(${this.radius} + ${gap}px)`;
   }
 }

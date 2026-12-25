@@ -1,0 +1,221 @@
+import { type Page } from "@playwright/test";
+
+import { expect, test } from "./extension.ts";
+
+const active = (page: Page) => page.evaluate(() => document.activeElement?.id);
+const links = `<main><p><a id="one" href="#1">One</a></p><p><a id="two" href="#2">Two</a></p></main>`;
+
+test.describe("typing", () => {
+  const form = `<!doctype html><title>Form</title><main><form onsubmit="event.preventDefault();document.title='Sent '+q.value">
+    <input id="q" aria-label="Name"></form><textarea id="long"></textarea></main>`;
+
+  test("the keyboard types, deletes and submits", async ({ openTestPage, connectPad }) => {
+    const page = await openTestPage(form);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("a");
+    await expect.poll(() => pad.hud()).toContain("Enter");
+    // The keyboard starts on G. Then H, a space, H again, and one H deleted.
+    await pad.tap("a");
+    await pad.tap("right");
+    await pad.tap("a");
+    await pad.tap("y");
+    await pad.tap("a", 2);
+    await pad.tap("x");
+    await expect(page.locator("#q")).toHaveValue("gh h");
+    await pad.tap("menu");
+    await expect(page).toHaveTitle("Sent gh h");
+    await expect.poll(() => pad.hud()).not.toContain("Enter");
+  });
+
+  test("shift and the caret work, and B keeps the text", async ({ openTestPage, connectPad }) => {
+    const page = await openTestPage(form);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("a");
+    await pad.tap("a");
+    await pad.tap("lb");
+    await pad.trigger("lt", 1);
+    await pad.tap("a");
+    await pad.trigger("lt", 0);
+    await expect(page.locator("#q")).toHaveValue("Gg");
+    await pad.tap("b");
+    await expect.poll(() => pad.hud()).not.toContain("Enter");
+    await expect(page.locator("#q")).toHaveValue("Gg");
+  });
+
+  test("a real keyboard takes over without losing a key", async ({ openTestPage, connectPad }) => {
+    const page = await openTestPage(form);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("a");
+    await expect.poll(() => pad.hud()).toContain("Enter");
+    await page.keyboard.type("hello");
+    await expect(page.locator("#q")).toHaveValue("hello");
+    await expect.poll(() => pad.hud()).toBe("");
+  });
+});
+
+test.describe("sharing the page", () => {
+  test("the mouse hides everything and the pad brings it back", async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(`<!doctype html><title>Links</title>${links}`);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("down");
+    expect(await pad.ring()).not.toBeNull();
+    await page.mouse.move(300, 300);
+    await page.mouse.move(340, 330);
+    await expect.poll(() => pad.ring()).toBeNull();
+    await expect.poll(() => pad.hud()).toBe("");
+    await pad.tap("down");
+    expect(await pad.ring()).not.toBeNull();
+    expect(await active(page)).toBe("two");
+  });
+
+  test("a page that polls the pad gets it, until the chord takes it back and masks it", async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(`<!doctype html><title>Game</title>${links}<script>
+      window.reads = 0;
+      (function loop() { window.pads = navigator.getGamepads(); window.reads++; requestAnimationFrame(loop); })();</script>`);
+    const pad = await connectPad(page);
+    await expect.poll(() => page.evaluate("reads")).toBeGreaterThan(60);
+    await pad.tap("down", 2);
+    expect(await pad.ring()).toBeNull();
+    await pad.tap("a");
+    await expect.poll(() => pad.hud()).toContain("This page has the controller");
+    await pad.down("view", "menu");
+    await page.waitForTimeout(900);
+    await pad.up("view", "menu");
+    await expect.poll(() => pad.ring()).not.toBeNull();
+    // The masked page sees four empty slots.
+    expect(await page.evaluate("pads.length === 4 && pads.every((pad) => pad === null)")).toBe(
+      true,
+    );
+    await pad.tap("down");
+    expect(await active(page)).toBe("two");
+  });
+
+  test("reading the pad once or twice is not a game", async ({ openTestPage, connectPad }) => {
+    const page = await openTestPage(
+      `<!doctype html><title>Tracker</title>${links}<script>navigator.getGamepads(); navigator.getGamepads();</script>`,
+    );
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    expect(await pad.ring()).not.toBeNull();
+  });
+});
+
+test("a page's <select> gets a list the pad can use", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(`<!doctype html><title>Select</title><main>
+    <select id="size" aria-label="Size" onchange="document.title=this.value"><option>Small</option><option>Medium</option><option>Large</option></select></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect.poll(() => pad.hud()).toContain("Medium");
+  await pad.tap("down", 2);
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Large");
+});
+
+test("the cursor clicks what focus cannot reach, and drags", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Canvas</title><style>body{margin:0}</style>
+    <canvas width="1200" height="700"></canvas><script>
+    const c = document.querySelector("canvas"); window.log = [];
+    for (const t of ["pointerdown","pointerup","click"]) c.addEventListener(t, (e) => log.push(t));
+    c.addEventListener("pointermove", (e) => e.buttons && log.push("drag"));</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("r3");
+  await pad.down("a");
+  await pad.sticks({ lx: 1 });
+  await page.waitForTimeout(250);
+  await pad.sticks({});
+  await pad.up("a");
+  await expect.poll(() => page.evaluate("log.at(-1)")).toBe("click");
+  const log = await page.evaluate<string[]>("log");
+  expect(log[0]).toBe("pointerdown");
+  expect(log.filter((entry) => entry === "drag").length).toBeGreaterThan(1);
+  expect(await pad.hud()).toContain("Exit cursor");
+  await pad.tap("b");
+  await expect.poll(() => pad.hud()).not.toContain("Exit cursor");
+});
+
+test.describe("tabs and going places", () => {
+  test("X opens a background tab, the bumpers switch to it, B closes it again", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage({
+      "/": `<!doctype html><title>First</title><main><a id="go" href="/second">Second</a></main>`,
+      "/second": `<!doctype html><title>Second</title><main><a href="#">x</a></main>`,
+    });
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    const opened = context.waitForEvent("page");
+    await pad.tap("x");
+    const second = await opened;
+    await expect(second).toHaveTitle("Second");
+    await pad.tap("rb");
+    await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe("visible");
+    const secondPad = await connectPad(second);
+    const closed = second.waitForEvent("close");
+    await secondPad.tap("b");
+    await closed;
+  });
+
+  test("the launcher finds open tabs and goes to typed addresses", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const other = await context.newPage();
+    const page = await openTestPage({
+      "/": `<!doctype html><title>Here</title>${links}`,
+      "/g": `<!doctype html><title>Arrived</title>`,
+    });
+    await other.goto(`${page.url()}g`);
+    await page.bringToFront();
+    const pad = await connectPad(page);
+    await pad.tap("y");
+    await expect.poll(() => pad.hud()).toContain("Open tabs");
+    expect(await pad.hud()).toContain("Arrived");
+    // A real keyboard works in the launcher too, and the page never sees the keys.
+    await page.evaluate(
+      "window.keys = 0; addEventListener('keydown', () => { window.keys++; }, true)",
+    );
+    await page.keyboard.type(`${new URL(page.url()).host}/g`);
+    await expect.poll(() => pad.hud()).toContain("→");
+    expect(await page.evaluate("keys")).toBe(0);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveTitle("Arrived");
+  });
+
+  test("a new tab opens on the start page and can be left by pad", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(`<!doctype html><title>Origin</title>${links}`);
+    const pad = await connectPad(page);
+    await pad.tap("menu");
+    await expect.poll(() => pad.menuFocus()).not.toBe("");
+    for (let press = 0; press < 12 && (await pad.menuFocus()) !== "New tab"; press += 1) {
+      await pad.tap("down");
+    }
+    const opened = context.waitForEvent("page");
+    await pad.tap("a");
+    const start = await opened;
+    await expect(start).toHaveURL(/start\.html$/);
+    const startPad = await connectPad(start);
+    await startPad.tap("rb");
+    await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
+  });
+});
