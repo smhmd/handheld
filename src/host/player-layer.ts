@@ -1,0 +1,182 @@
+import { type Button, type Direction } from "../pad/buttons.ts";
+import { type PadFrame } from "../pad/reader.ts";
+import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { type HostApi, type Layer } from "./layer.ts";
+import { type Prompt } from "./ui.ts";
+
+const STEP_SECONDS = 10;
+const JUMP_SECONDS = 30;
+/** At full trigger. Squaring the trigger leaves fine control at the start of its travel. */
+const SCRUB_SECONDS_PER_SECOND = 90;
+const FLUSH_SECONDS = 0.15;
+
+/** The pad as a media remote. */
+export class PlayerLayer implements Layer {
+  readonly name = "player";
+  /** Whether it opened because of fullscreen, and so should close with it. */
+  followsFullscreen: boolean;
+  private readonly host: HostApi;
+  private scrub = 0;
+  private volume = 0;
+  private sinceFlush = 0;
+
+  constructor(host: HostApi, followsFullscreen: boolean) {
+    this.host = host;
+    this.followsFullscreen = followsFullscreen;
+  }
+
+  prompts(): Prompt[] {
+    const { player } = this.host;
+    return [
+      { glyphs: ["a"], label: player?.paused ? "Play" : "Pause" },
+      { glyphs: ["left", "right"], label: "Seek" },
+      { glyphs: ["x"], label: player?.skip ?? "Captions" },
+      { glyphs: ["y"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
+      { glyphs: ["down"], label: "Controls" },
+      { glyphs: ["b"], label: "Back" },
+    ];
+  }
+
+  press(button: Button): boolean {
+    const { player } = this.host;
+    switch (button) {
+      case "a":
+        this.operate({ type: "toggle" });
+        return true;
+      case "x":
+        this.operate({ type: player?.skip ? "skip" : "captions" });
+        return true;
+      case "y":
+        this.operate({ type: "fullscreen" });
+        return true;
+      case "lb":
+      case "rb":
+        this.operate({ type: "seek", by: button === "lb" ? -JUMP_SECONDS : JUMP_SECONDS });
+        return true;
+      case "b":
+        this.host.cue("back");
+        this.host.close(this);
+        if (player?.fullscreen) {
+          void this.host.command({ type: "back" });
+        }
+        return true;
+      case "view":
+      case "l3":
+      case "r3":
+        // The page behind a video is not what these would act on.
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  step(dir: Direction): void {
+    if (dir === "left" || dir === "right") {
+      this.operate({ type: "seek", by: dir === "left" ? -STEP_SECONDS : STEP_SECONDS });
+      return;
+    }
+    // Among the site's own buttons, movement works as on a page. Back returns here.
+    void this.host.command({ type: "player", op: { type: "controls" } }).then((reply) => {
+      if (reply?.outcome.type === "moved") {
+        this.host.open(new PlayerControlsLayer(this.host));
+      }
+    });
+  }
+
+  tick(frame: PadFrame, seconds: number): void {
+    const trigger = frame.rt - frame.lt;
+    this.scrub += Math.sign(trigger) * trigger ** 2 * SCRUB_SECONDS_PER_SECOND * seconds;
+    this.volume -= frame.right.y * seconds * 0.7;
+    this.sinceFlush += seconds;
+    if (this.sinceFlush < FLUSH_SECONDS) {
+      return;
+    }
+    this.sinceFlush = 0;
+    if (Math.abs(this.scrub) >= 1) {
+      this.send({ type: "seek", by: this.scrub });
+      this.scrub = 0;
+    }
+    if (Math.abs(this.volume) >= 0.02) {
+      this.send({ type: "volume", by: this.volume });
+      this.host.ui.toast(volumeText(this.host.player, this.volume));
+      this.volume = 0;
+    }
+  }
+
+  private operate(op: PlayerOp): void {
+    this.host.cue("select");
+    this.send(op);
+  }
+
+  private send(op: PlayerOp): void {
+    void this.host.command({ type: "player", op }).then(() => this.host.refresh());
+  }
+}
+
+function volumeText(player: PlayerState | null, by: number): string {
+  const from = !player || player.muted ? 0 : player.volume;
+  return `Volume ${Math.round(Math.min(1, Math.max(0, from + by)) * 100)}%`;
+}
+
+/** Spatial focus inside the player, for quality menus and anything else the site offers. */
+export class PlayerControlsLayer implements Layer {
+  readonly name = "player-controls";
+  private readonly host: HostApi;
+
+  constructor(host: HostApi) {
+    this.host = host;
+  }
+
+  prompts(): Prompt[] {
+    return [
+      { glyphs: ["a"], label: "Select" },
+      { glyphs: ["b"], label: "Done" },
+    ];
+  }
+
+  press(button: Button): boolean {
+    if (button === "a") {
+      this.host.cue("select");
+      void this.host.act({ type: "activate" });
+    } else if (button === "b") {
+      this.host.cue("back");
+      void this.host.command({ type: "back" });
+      this.host.close(this);
+    }
+    return button !== "menu";
+  }
+
+  step(dir: Direction): void {
+    void this.host.act({ type: "move", dir });
+  }
+}
+
+/** A slider on the page, held by the D-pad until released. */
+export class AdjustLayer implements Layer {
+  readonly name = "adjust";
+  private readonly host: HostApi;
+
+  constructor(host: HostApi) {
+    this.host = host;
+  }
+
+  prompts(): Prompt[] {
+    return [
+      { glyphs: ["left", "right"], label: "Adjust" },
+      { glyphs: ["a"], label: "Done" },
+    ];
+  }
+
+  press(button: Button): boolean {
+    if (button === "a" || button === "b") {
+      this.host.cue("back");
+      this.host.close(this);
+    }
+    return true;
+  }
+
+  step(dir: Direction): void {
+    this.host.cue("move");
+    void this.host.command({ type: "adjust", dir });
+  }
+}

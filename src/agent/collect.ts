@@ -1,0 +1,298 @@
+import {
+  area,
+  center,
+  intersection,
+  similarity,
+  toRect,
+  type Candidate,
+  type Rect,
+} from "../shared/geometry.ts";
+import {
+  ancestors,
+  containsDeep,
+  hit,
+  HOST_TAG,
+  isVisible,
+  nameOf,
+  parentOf,
+  queryAll,
+} from "./dom.ts";
+import { findPlayers, type Player } from "./player.ts";
+import { pinnedAncestor } from "./scroll.ts";
+
+const WIDGET_ROLES = [
+  "button",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "tab",
+  "option",
+  "checkbox",
+  "radio",
+  "switch",
+  "slider",
+  "spinbutton",
+  "combobox",
+  "textbox",
+  "searchbox",
+  "treeitem",
+];
+
+const NATIVE = "a[href], button, input:not([type=hidden]), select, textarea, summary";
+const WIDGET = [NATIVE, ...WIDGET_ROLES.map((role) => `[role=${role}]`)].join(", ");
+const INTERACTIVE = `${WIDGET}, [tabindex]:not([tabindex^="-"]), [contenteditable=""], [contenteditable=true], [onclick], iframe`;
+
+const MIN_SIZE = 5;
+const MIN_FRAME = 60;
+/** Links this close together with the same address are one card. */
+const CARD_GAP = 90;
+
+export interface Target extends Candidate<Element> {
+  pinned: boolean;
+  player?: Player;
+}
+
+/** Custom checkboxes hide the real input, so its label stands in for it. */
+export function boxOf(element: Element): Element {
+  if (
+    element instanceof HTMLInputElement &&
+    (element.type === "checkbox" || element.type === "radio" || element.type === "file")
+  ) {
+    const { width, height } = element.getBoundingClientRect();
+    const label = element.labels?.[0];
+    if (label && (width < MIN_SIZE || height < MIN_SIZE || !isVisible(element))) {
+      return label;
+    }
+  }
+  return element;
+}
+
+export function rectOf(element: Element): Rect {
+  const box = boxOf(element);
+  const rect = toRect(box.getBoundingClientRect());
+  if (area(rect) > 0) {
+    return rect;
+  }
+  // An inline link around a block has no box of its own.
+  const child = box.firstElementChild;
+  return child ? toRect(child.getBoundingClientRect()) : rect;
+}
+
+function isUsable(element: Element): boolean {
+  return (
+    !element.matches(":disabled, [aria-disabled=true], [aria-hidden=true]") &&
+    element.closest(`[inert], ${HOST_TAG}`) === null &&
+    isVisible(boxOf(element))
+  );
+}
+
+/** Script-only buttons give themselves away by their cursor. Sampled, so the cost has a ceiling. */
+function clickableBySight(taken: Set<Element>): Element[] {
+  const found = new Set<Element>();
+  const columns = 24;
+  const rows = 16;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const element = hit(
+        ((column + 0.5) / columns) * innerWidth,
+        ((row + 0.5) / rows) * innerHeight,
+      );
+      if (!element || getComputedStyle(element).cursor !== "pointer") {
+        continue;
+      }
+      // The cursor is inherited: the outermost element that has it is the control.
+      let control = element;
+      let covered = taken.has(control);
+      for (const parent of ancestors(element)) {
+        covered ||= taken.has(parent);
+        if (covered || getComputedStyle(parent).cursor !== "pointer") {
+          break;
+        }
+        control = parent;
+      }
+      if (!covered && control !== document.body && control !== document.documentElement) {
+        found.add(control);
+      }
+    }
+  }
+  const labelled = [...found].filter((element) => !(element instanceof HTMLLabelElement));
+  // If there are real controls inside, those are the targets.
+  return labelled.filter((element) => ![...taken].some((other) => element.contains(other)));
+}
+
+function gap(a: Rect, b: Rect): number {
+  const x = Math.max(0, a.left - b.right, b.left - a.right);
+  const y = Math.max(0, a.top - b.bottom, b.top - a.bottom);
+  return Math.hypot(x, y);
+}
+
+function isPicture(link: Element): boolean {
+  return link.textContent?.trim() === "";
+}
+
+/** One target per card: a thumbnail and a headline with the same address do the same thing. */
+export function mergeSameLinks<T extends Candidate<Element>>(targets: readonly T[]): T[] {
+  const byAddress = new Map<string, T[]>();
+  const dropped = new Set<T>();
+  for (const target of targets) {
+    const link = target.item;
+    if (!(link instanceof HTMLAnchorElement) || link.getAttribute("href")?.startsWith("#")) {
+      continue;
+    }
+    const kept = byAddress.get(link.href) ?? [];
+    const name = nameOf(link);
+    const twin = kept.find((other) => {
+      const otherName = nameOf(other.item);
+      // Two different names are two things, even when both lead to the same place.
+      const sameThing = name === "" || otherName === "" || isPicture(link) || isPicture(other.item);
+      return (sameThing || name === otherName) && gap(other.rect, target.rect) < CARD_GAP;
+    });
+    if (!twin) {
+      byAddress.set(link.href, [...kept, target]);
+    } else if (area(target.rect) > area(twin.rect)) {
+      dropped.add(twin);
+      byAddress.set(link.href, [...kept.filter((other) => other !== twin), target]);
+    } else {
+      dropped.add(target);
+    }
+  }
+  return targets.filter((target) => !dropped.has(target));
+}
+
+export interface Scope {
+  /** Only look inside this element. */
+  root?: Element | null;
+  /** The page is behind an overlay, so only things on the overlay count. */
+  pinnedOnly?: boolean;
+  /** Include targets this many screens beyond the edges. */
+  reach?: number;
+}
+
+export function collect({ root, pinnedOnly = false, reach = 1.2 }: Scope = {}): Target[] {
+  const limits: Rect = {
+    left: -innerWidth * reach,
+    right: innerWidth * (1 + reach),
+    top: -innerHeight * reach,
+    bottom: innerHeight * (1 + reach),
+  };
+  const players = findPlayers().filter(
+    ({ container }) => !root || (root !== container && containsDeep(root, container)),
+  );
+  const nearby = new Map<Element, Rect>();
+  for (const element of queryAll(INTERACTIVE)) {
+    const rect = rectOf(element);
+    const min = element instanceof HTMLIFrameElement ? MIN_FRAME : MIN_SIZE;
+    if (
+      rect.right - rect.left >= min &&
+      rect.bottom - rect.top >= min &&
+      rect.bottom > limits.top &&
+      rect.top < limits.bottom &&
+      rect.right > limits.left &&
+      rect.left < limits.right &&
+      (!root || containsDeep(root, element)) &&
+      isUsable(element)
+    ) {
+      nearby.set(element, rect);
+    }
+  }
+  for (const element of clickableBySight(new Set(nearby.keys()))) {
+    if ((!root || containsDeep(root, element)) && isUsable(element)) {
+      nearby.set(element, rectOf(element));
+    }
+  }
+
+  const redundant = new Set<Element>();
+  for (const [element, rect] of nearby) {
+    if (players.some(({ container }) => containsDeep(container, element))) {
+      redundant.add(element);
+      continue;
+    }
+    for (let parent = parentOf(element); parent; parent = parentOf(parent)) {
+      const outer = nearby.get(parent);
+      if (!outer) {
+        continue;
+      }
+      if (similarity(outer, rect) > 0.8) {
+        // Two elements for one thing: the real control beats a wrapper around it.
+        redundant.add(element.matches(WIDGET) ? parent : element);
+      } else if (!parent.matches(WIDGET) && area(outer) > innerWidth * innerHeight * 0.5) {
+        // A focusable region around content, not something to press.
+        redundant.add(parent);
+      }
+    }
+  }
+
+  const known = new Map<Element, Element | null>();
+  const targets: Target[] = [];
+  for (const [item, rect] of nearby) {
+    if (!redundant.has(item)) {
+      targets.push({ item, rect, pinned: pinnedAncestor(item, known) !== null });
+    }
+  }
+  for (const player of players) {
+    const pinned = pinnedAncestor(player.video, known) !== null;
+    targets.push({ item: player.video, rect: player.rect, pinned, player });
+  }
+  return mergeSameLinks(targets).filter((target) => target.pinned || !pinnedOnly);
+}
+
+/** Whether a click there would reach the target, or something is covering it. */
+export function isReachable({ item, rect, player }: Target): boolean {
+  const shown = intersection(rect, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+  if (area(shown) === 0) {
+    return false;
+  }
+  const box = player?.container ?? boxOf(item);
+  const { x, y } = center(shown);
+  const width = shown.right - shown.left;
+  const height = shown.bottom - shown.top;
+  const points = [
+    [x, y],
+    [shown.left + width * 0.15, shown.top + height * 0.2],
+    [shown.right - width * 0.15, shown.bottom - height * 0.2],
+    [shown.left + Math.min(8, width / 2), y],
+  ] as const;
+  return points.some(([px, py]) => {
+    const top = hit(px, py);
+    if (!top) {
+      return false;
+    }
+    if (containsDeep(box, top) || containsDeep(top, box)) {
+      return true;
+    }
+    // A decorative layer laid exactly over a card, inside the same card.
+    const parent = parentOf(top);
+    return (
+      parent !== null &&
+      containsDeep(parent, box) &&
+      similarity(toRect(top.getBoundingClientRect()), rect) > 0.7
+    );
+  });
+}
+
+/** Whether a scroll container that cannot be scrolled hides the target, as in a paged carousel. */
+export function isClipped({ item, rect }: Target): boolean {
+  for (const parent of ancestors(item)) {
+    if (parent === document.body || parent === document.documentElement) {
+      return false;
+    }
+    const { overflowX, overflowY, position } = getComputedStyle(parent);
+    if (position === "fixed") {
+      return false;
+    }
+    if (overflowX === "visible" && overflowY === "visible") {
+      continue;
+    }
+    const box = toRect(parent.getBoundingClientRect());
+    const { x, y } = center(rect);
+    const hiddenX =
+      (x < box.left || x > box.right) && (overflowX === "hidden" || overflowX === "clip");
+    const hiddenY =
+      (y < box.top || y > box.bottom) && (overflowY === "hidden" || overflowY === "clip");
+    if (hiddenX || hiddenY) {
+      return true;
+    }
+  }
+  return false;
+}

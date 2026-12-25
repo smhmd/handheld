@@ -27,12 +27,35 @@ export function createManifest(): chrome.runtime.ManifestV3 {
       service_worker: "background.js",
       type: "module",
     },
+    permissions: [
+      "bookmarks",
+      "favicon",
+      "history",
+      "offscreen",
+      "search",
+      "sessions",
+      "storage",
+      "tabs",
+      "topSites",
+    ],
+    // At document_start, so frames connect and pad use is noticed before page scripts run.
     content_scripts: [
       {
         matches: ["<all_urls>"],
+        js: ["page.js"],
+        run_at: "document_start",
+        all_frames: true,
+        match_origin_as_fallback: true,
+        world: "MAIN",
+      },
+      {
+        matches: ["<all_urls>"],
         js: ["content.js"],
-        run_at: "document_idle",
+        run_at: "document_start",
+        all_frames: true,
+        match_origin_as_fallback: true,
       },
     ],
+    web_accessible_resources: [{ resources: ["_favicon/*"], matches: ["<all_urls>"] }],
   };
 }

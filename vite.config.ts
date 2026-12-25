@@ -123,6 +123,7 @@ export default defineConfig({
       await builder.build(builder.environments.client);
       await builder.build(builder.environments.background);
       await builder.build(builder.environments.content);
+      await builder.build(builder.environments.page);
     },
   },
   environments: {
@@ -134,6 +135,8 @@ export default defineConfig({
           input: {
             popup: fileURLToPath(new URL("./popup.html", import.meta.url)),
             options: fileURLToPath(new URL("./options.html", import.meta.url)),
+            offscreen: fileURLToPath(new URL("./offscreen.html", import.meta.url)),
+            start: fileURLToPath(new URL("./start.html", import.meta.url)),
           },
         },
       },
@@ -143,6 +146,7 @@ export default defineConfig({
         outDir: "dist",
         emptyOutDir: false,
         copyPublicDir: false,
+        minify: true,
         rolldownOptions: {
           input: fileURLToPath(new URL("./src/background/index.ts", import.meta.url)),
           output: {
@@ -158,12 +162,30 @@ export default defineConfig({
         outDir: "dist",
         emptyOutDir: false,
         copyPublicDir: false,
+        minify: true,
         rolldownOptions: {
           input: fileURLToPath(new URL("./src/content/index.ts", import.meta.url)),
           output: {
             format: "iife",
             name: "PadModeContent",
             entryFileNames: "content.js",
+            codeSplitting: false,
+          },
+        },
+      },
+    },
+    page: {
+      build: {
+        outDir: "dist",
+        emptyOutDir: false,
+        copyPublicDir: false,
+        minify: true,
+        rolldownOptions: {
+          input: fileURLToPath(new URL("./src/page/index.ts", import.meta.url)),
+          output: {
+            format: "iife",
+            name: "PadModePage",
+            entryFileNames: "page.js",
             codeSplitting: false,
           },
         },

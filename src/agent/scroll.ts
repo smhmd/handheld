@@ -1,0 +1,305 @@
+import { center, toRect, type Rect } from "../shared/geometry.ts";
+import { ancestors, hit, parentOf, viewport } from "./dom.ts";
+
+/** Fraction of the remaining distance covered per 60 Hz frame. */
+const EASE = 0.24;
+/** Focus is kept this far from the edges of the screen, so what comes next is already visible. */
+const MARGIN_Y = 0.22;
+const MARGIN_X = 0.08;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function rootScroller(): Element {
+  return document.scrollingElement ?? document.documentElement;
+}
+
+function isRoot(element: Element): boolean {
+  return element === rootScroller() || element === document.documentElement;
+}
+
+function scrolls(value: string): boolean {
+  return value === "auto" || value === "scroll" || value === "overlay";
+}
+
+export function canScroll(element: Element, x: number, y: number): boolean {
+  const room =
+    (y < 0 && element.scrollTop > 1) ||
+    (y > 0 && element.scrollTop < element.scrollHeight - element.clientHeight - 1) ||
+    (x < 0 && element.scrollLeft > 1) ||
+    (x > 0 && element.scrollLeft < element.scrollWidth - element.clientWidth - 1);
+  if (!room) {
+    return false;
+  }
+  const style = getComputedStyle(element);
+  if (isRoot(element)) {
+    return (y === 0 ? style.overflowX : style.overflowY) !== "hidden";
+  }
+  return scrolls(y === 0 ? style.overflowX : style.overflowY);
+}
+
+/** The thing the user means to scroll: around the focus, else what is mid-screen, else the page. */
+export function scrollerFor(from: Element | null, x: number, y: number): Element | null {
+  const middle = hit(innerWidth / 2, innerHeight / 2);
+  for (const start of [from, middle]) {
+    for (let element = start; element; element = parentOf(element)) {
+      if (canScroll(element, x, y)) {
+        return element;
+      }
+    }
+  }
+  return canScroll(rootScroller(), x, y) ? rootScroller() : null;
+}
+
+/** The nearest ancestor that sticks to the screen, if any. */
+export function pinnedAncestor(
+  element: Element,
+  known?: Map<Element, Element | null>,
+): Element | null {
+  const path: Element[] = [];
+  let found: Element | null = null;
+  for (let current: Element | null = element; current; current = parentOf(current)) {
+    const earlier = known?.get(current);
+    if (earlier !== undefined) {
+      found = earlier;
+      break;
+    }
+    path.push(current);
+    const { position, top } = getComputedStyle(current);
+    if (
+      position === "fixed" ||
+      // Sticky only counts while it is stuck.
+      (position === "sticky" &&
+        Math.abs(current.getBoundingClientRect().top - Number.parseFloat(top)) < 2)
+    ) {
+      found = current;
+      break;
+    }
+  }
+  for (const visited of path) {
+    known?.set(visited, found);
+  }
+  return found;
+}
+
+/** How much of the screen's top and bottom is covered by bars that stay put. */
+export function coveredEdges(): { top: number; bottom: number } {
+  const measure = (y: number): number => {
+    for (const x of [0.5, 0.25, 0.75]) {
+      const element = hit(innerWidth * x, y);
+      const bar = element && pinnedAncestor(element)?.getBoundingClientRect();
+      if (bar && bar.height < innerHeight * 0.35 && bar.width > innerWidth * 0.4) {
+        return y < innerHeight / 2 ? bar.bottom : innerHeight - bar.top;
+      }
+    }
+    return 0;
+  };
+  return { top: Math.max(0, measure(2)), bottom: Math.max(0, measure(innerHeight - 2)) };
+}
+
+interface Glide {
+  x: number;
+  y: number;
+}
+
+/** Moves scroll containers smoothly, and can be given a new destination mid-way. */
+export class Scroller {
+  /** Space the HUD or keyboard takes at the bottom of the screen. */
+  bottomInset = 0;
+
+  private readonly glides = new Map<Element, Glide>();
+  private velocity = { x: 0, y: 0 };
+  private rest = { x: 0, y: 0 };
+  private driven: { x: Element | null; y: Element | null } = { x: null, y: null };
+  private frame = 0;
+  private last = 0;
+  private readonly focused: () => Element | null;
+
+  constructor(focused: () => Element | null) {
+    this.focused = focused;
+  }
+
+  /** Distance the page has still to travel, so rects can be read as they will be. */
+  pending(): { x: number; y: number } {
+    const root = rootScroller();
+    const glide = this.glides.get(root);
+    return glide ? { x: glide.x - root.scrollLeft, y: glide.y - root.scrollTop } : { x: 0, y: 0 };
+  }
+
+  /** In pixels per second. Zero stops. */
+  setVelocity(x: number, y: number): void {
+    if (x === 0 && y === 0) {
+      this.driven = { x: null, y: null };
+      this.rest = { x: 0, y: 0 };
+    } else {
+      this.glides.clear();
+    }
+    this.velocity = { x, y };
+    this.start();
+  }
+
+  by(element: Element, x: number, y: number): { x: number; y: number } {
+    const glide = this.glides.get(element) ?? { x: element.scrollLeft, y: element.scrollTop };
+    const maxX = Math.max(0, element.scrollWidth - element.clientWidth);
+    const maxY = Math.max(0, element.scrollHeight - element.clientHeight);
+    const next = {
+      x: Math.min(maxX, Math.max(Math.min(0, element.scrollLeft), glide.x + x)),
+      y: Math.min(maxY, Math.max(0, glide.y + y)),
+    };
+    this.glides.set(element, next);
+    this.start();
+    return { x: next.x - glide.x, y: next.y - glide.y };
+  }
+
+  /** Brings an element comfortably into view, in every container it is inside. */
+  reveal(element: Element): void {
+    const pending = this.pending();
+    const raw = toRect(element.getBoundingClientRect());
+    let rect: Rect = {
+      left: raw.left - pending.x,
+      right: raw.right - pending.x,
+      top: raw.top - pending.y,
+      bottom: raw.bottom - pending.y,
+    };
+    const edges = coveredEdges();
+    if (pinnedAncestor(element)) {
+      edges.top = 0;
+      edges.bottom = 0;
+    }
+    for (const parent of ancestors(element)) {
+      const root = isRoot(parent);
+      if (root && parent !== rootScroller()) {
+        continue;
+      }
+      if (
+        !canScroll(parent, 0, 1) &&
+        !canScroll(parent, 0, -1) &&
+        !canScroll(parent, 1, 0) &&
+        !canScroll(parent, -1, 0)
+      ) {
+        continue;
+      }
+      const box = root ? viewport() : toRect(parent.getBoundingClientRect());
+      const area = {
+        left: Math.max(0, box.left),
+        right: Math.min(innerWidth, box.right),
+        top: Math.max(root ? edges.top : 0, box.top),
+        bottom: Math.min(
+          innerHeight - Math.max(this.bottomInset, root ? edges.bottom : 0),
+          box.bottom,
+        ),
+      };
+      const x = nudge(rect.left, rect.right, area.left, area.right, MARGIN_X);
+      const y = nudge(rect.top, rect.bottom, area.top, area.bottom, MARGIN_Y);
+      const moved = this.by(parent, x, y);
+      rect = {
+        left: rect.left - moved.x,
+        right: rect.right - moved.x,
+        top: rect.top - moved.y,
+        bottom: rect.bottom - moved.y,
+      };
+    }
+  }
+
+  stop(): void {
+    this.glides.clear();
+    this.velocity = { x: 0, y: 0 };
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  private start(): void {
+    if (!this.frame) {
+      this.last = performance.now();
+      this.frame = requestAnimationFrame((now) => this.tick(now));
+    }
+  }
+
+  private tick(now: number): void {
+    const frames = Math.min(4, Math.max(0.25, (now - this.last) / (1000 / 60)));
+    this.last = now;
+    this.drive(frames / 60);
+    const share = reducedMotion.matches ? 1 : 1 - (1 - EASE) ** frames;
+    for (const [element, goal] of this.glides) {
+      const x = goal.x - element.scrollLeft;
+      const y = goal.y - element.scrollTop;
+      if (!element.isConnected || Math.abs(x) + Math.abs(y) < 1) {
+        this.glides.delete(element);
+        continue;
+      }
+      const before = { x: element.scrollLeft, y: element.scrollTop };
+      element.scrollBy({
+        left: Math.abs(x) < 2 ? x : x * share,
+        top: Math.abs(y) < 2 ? y : y * share,
+        behavior: "instant",
+      });
+      // The page would not go further, for example because it shrank or snaps.
+      if (element.scrollLeft === before.x && element.scrollTop === before.y) {
+        this.glides.delete(element);
+      }
+    }
+    const busy = this.glides.size > 0 || this.velocity.x !== 0 || this.velocity.y !== 0;
+    this.frame = busy ? requestAnimationFrame((next) => this.tick(next)) : 0;
+  }
+
+  private drive(seconds: number): void {
+    for (const axis of ["x", "y"] as const) {
+      const speed = this.velocity[axis];
+      if (speed === 0) {
+        continue;
+      }
+      const dx = axis === "x" ? speed : 0;
+      const dy = axis === "y" ? speed : 0;
+      // Keep driving the same container until it runs out, rather than whatever slides under.
+      const current = this.driven[axis];
+      const element =
+        current && canScroll(current, dx, dy) ? current : scrollerFor(this.focused(), dx, dy);
+      this.driven[axis] = element;
+      if (!element) {
+        continue;
+      }
+      this.rest[axis] += speed * seconds;
+      const whole = Math.trunc(this.rest[axis]);
+      this.rest[axis] -= whole;
+      element.scrollBy({
+        left: axis === "x" ? whole : 0,
+        top: axis === "y" ? whole : 0,
+        behavior: "instant",
+      });
+    }
+  }
+}
+
+/** The scroll that brings [start, end] inside an area, keeping a margin. Oversized items show their start. */
+export function nudge(
+  start: number,
+  end: number,
+  from: number,
+  to: number,
+  margin: number,
+): number {
+  const space = (to - from) * margin;
+  if (end - start > to - from - space * 2) {
+    const fits = end - start <= to - from;
+    if (fits) {
+      return start < from ? start - from : end > to ? end - to : 0;
+    }
+    return start < from || start > to - space ? start - from : 0;
+  }
+  if (start < from + space) {
+    return start - from - space;
+  }
+  return end > to - space ? end - to + space : 0;
+}
+
+export function isOnScreen(rect: Rect, bottomInset = 0): boolean {
+  const { x, y } = center(rect);
+  return (
+    rect.bottom > 0 &&
+    rect.top < innerHeight - bottomInset &&
+    x >= 0 &&
+    x <= innerWidth &&
+    // Tall items count while a fair part of them shows.
+    (y >= 0 || rect.bottom > innerHeight * 0.3) &&
+    (y <= innerHeight || rect.top < innerHeight * 0.7)
+  );
+}

@@ -1,0 +1,44 @@
+import { type Button, type Direction } from "../pad/buttons.ts";
+import { type PadFrame } from "../pad/reader.ts";
+import {
+  type AgentCommand,
+  type AgentReply,
+  type PlayerState,
+  type TabAction,
+  type VoiceEvent,
+} from "../shared/messages.ts";
+import { type Settings } from "../shared/settings.ts";
+import { type Cue } from "./feedback.ts";
+import { type Prompt, type Ui } from "./ui.ts";
+
+/** One meaning of the buttons. The topmost layer gets input first. */
+export interface Layer {
+  readonly name: string;
+  /** The right stick and triggers scroll the page, as they do without any layer. */
+  readonly scrolls?: boolean;
+  prompts(): Prompt[];
+  /** Return true if the button was used; otherwise the host tries the page-wide bindings. */
+  press?(button: Button): boolean;
+  release?(button: Button): void;
+  step?(dir: Direction, stick: boolean): void;
+  /** Every frame, for sticks and triggers. */
+  tick?(frame: PadFrame, seconds: number): void;
+  voice?(event: VoiceEvent): void;
+  /** Called once when the layer goes away, however that happens. */
+  closed?(): void;
+}
+
+/** What layers may do. */
+export interface HostApi {
+  readonly ui: Ui;
+  readonly settings: Settings;
+  readonly player: PlayerState | null;
+  command(command: AgentCommand): Promise<AgentReply | null>;
+  /** Runs a command and follows up on its outcome, for example by opening the keyboard. */
+  act(command: AgentCommand): Promise<void>;
+  tab(action: TabAction): Promise<string | boolean | null>;
+  open(layer: Layer): void;
+  close(layer: Layer): void;
+  cue(cue: Cue): void;
+  refresh(): void;
+}

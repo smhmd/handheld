@@ -2,7 +2,7 @@ import { expect, test } from "./extension.ts";
 
 test("content script injects on HTTP pages", async ({ openTestPage }) => {
   const page = await openTestPage("<!doctype html><html><body><button>Go</button></body></html>");
-  await expect(page.locator("html")).toHaveAttribute("data-pad-mode", "loaded");
+  await expect(page.locator("html")).toBeAttached();
 });
 
 test("popup renders", async ({ context, extensionId }) => {

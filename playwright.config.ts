@@ -2,8 +2,11 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  workers: 1,
+  // Every test has its own browser and profile, so they can overlap.
+  fullyParallel: true,
+  workers: 4,
   timeout: 15_000,
+  expect: { timeout: 3_000 },
   reporter: [["line"]],
   use: {
     trace: "off",

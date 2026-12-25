@@ -1,0 +1,213 @@
+import { area, contains, intersection, toRect, type Rect } from "../shared/geometry.ts";
+import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { seeksWithKeys } from "../shared/sites.ts";
+import { ancestors, containsDeep, isVisible, nameOf, queryAll, viewport } from "./dom.ts";
+import { click } from "./pointer.ts";
+import { pressKey } from "./text.ts";
+
+const MIN_WIDTH = 220;
+const MIN_HEIGHT = 120;
+const CONTROL = "button, [role=button], [role=menuitemcheckbox], a[href]";
+const FULLSCREEN = /full[\s_-]?screen|vollbild|plein écran|pantalla completa|ملء الشاشة/i;
+const CAPTIONS = /caption|subtitle|\bcc\b|untertitel|sous-titres|subtítulos|ترجمة/i;
+const SKIP = /^skip\b(?! (to|navigation))|überspringen|^passer\b|^saltar\b|تخطي/i;
+
+export interface Player {
+  video: HTMLVideoElement;
+  /** The video together with the site's own controls. */
+  container: Element;
+  rect: Rect;
+}
+
+function isBackdrop(video: HTMLVideoElement): boolean {
+  return video.muted && video.loop && !video.controls;
+}
+
+/** Climbs while the parent is still about the size of the video, which takes in overlaid controls. */
+function containerOf(video: HTMLVideoElement): Element {
+  const size = area(toRect(video.getBoundingClientRect()));
+  let container: Element = video;
+  for (const parent of ancestors(video)) {
+    const rect = toRect(parent.getBoundingClientRect());
+    if (parent === document.body || parent === document.documentElement) {
+      break;
+    }
+    // Wrappers without a box of their own say nothing about size.
+    if (area(rect) > 0 && area(rect) > size * 1.35) {
+      break;
+    }
+    container = parent;
+  }
+  return container;
+}
+
+export function findPlayers(): Player[] {
+  const players: Player[] = [];
+  for (const video of queryAll("video")) {
+    if (!(video instanceof HTMLVideoElement) || isBackdrop(video) || !isVisible(video)) {
+      continue;
+    }
+    const box = toRect(video.getBoundingClientRect());
+    if (box.right - box.left < MIN_WIDTH || box.bottom - box.top < MIN_HEIGHT) {
+      continue;
+    }
+    // A preview playing inside a link belongs to that link.
+    if (video.closest("a[href]") && !video.controls) {
+      continue;
+    }
+    const container = containerOf(video);
+    const rect = toRect(container.getBoundingClientRect());
+    players.push({ video, container, rect: area(rect) > 0 ? rect : box });
+  }
+  return players;
+}
+
+function visibleArea(rect: Rect): number {
+  const shown = intersection(rect, viewport());
+  return contains(viewport(), shown) ? area(shown) : 0;
+}
+
+/** The player the user most likely means: fullscreen, else playing, else the largest on screen. */
+export function mainPlayer(players = findPlayers()): Player | null {
+  const full = document.fullscreenElement;
+  const score = (player: Player): number =>
+    visibleArea(player.rect) *
+    (full && containsDeep(full, player.video) ? 100 : 1) *
+    (player.video.paused ? 1 : 4);
+  const best = players.toSorted((a, b) => score(b) - score(a))[0];
+  return best && score(best) > 0 ? best : null;
+}
+
+export function isFullscreen(player: Player): boolean {
+  const full = document.fullscreenElement;
+  return full !== null && containsDeep(full, player.video);
+}
+
+function findControl(player: Player, pattern: RegExp): Element | undefined {
+  const scope = document.fullscreenElement ?? player.container;
+  return queryAll(CONTROL).find(
+    (control) =>
+      (containsDeep(player.container, control) || containsDeep(scope, control)) &&
+      control.checkVisibility() &&
+      pattern.test(
+        [
+          nameOf(control),
+          control.getAttribute("title"),
+          control.getAttribute("data-testid"),
+          control.getAttribute("data-a-target"),
+          control.getAttribute("class"),
+        ].join(" "),
+      ),
+  );
+}
+
+function findSkip(player: Player): Element | undefined {
+  return queryAll(CONTROL).find(
+    (control) =>
+      containsDeep(document.fullscreenElement ?? player.container, control) &&
+      isVisible(control) &&
+      SKIP.test(nameOf(control)),
+  );
+}
+
+export function readPlayer(player: Player): PlayerState {
+  const { video } = player;
+  const skip = findSkip(player);
+  return {
+    paused: video.paused,
+    time: video.currentTime,
+    duration: Number.isFinite(video.duration) ? video.duration : null,
+    volume: video.volume,
+    muted: video.muted,
+    fullscreen: isFullscreen(player),
+    skip: skip ? nameOf(skip) : null,
+  };
+}
+
+function clickMiddle(element: Element): void {
+  const rect = element.getBoundingClientRect();
+  click(element, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+}
+
+function seek(video: HTMLVideoElement, by: number): void {
+  if (seeksWithKeys(location.hostname)) {
+    pressKey(video, by < 0 ? "ArrowLeft" : "ArrowRight", by < 0 ? 37 : 39);
+    return;
+  }
+  const { seekable } = video;
+  const start = seekable.length > 0 ? seekable.start(0) : 0;
+  const end = seekable.length > 0 ? seekable.end(seekable.length - 1) : video.duration;
+  if (Number.isFinite(end)) {
+    video.currentTime = Math.min(end, Math.max(start, video.currentTime + by));
+  }
+}
+
+function toggleCaptions(player: Player): void {
+  // The site's button keeps its own state right, so the tracks are only a fallback.
+  const button = findControl(player, CAPTIONS);
+  if (button) {
+    clickMiddle(button);
+    return;
+  }
+  const tracks = [...player.video.textTracks].filter(({ kind }) => kind !== "metadata");
+  const showing = tracks.some(({ mode }) => mode === "showing");
+  for (const [index, track] of tracks.entries()) {
+    track.mode = !showing && index === 0 ? "showing" : "disabled";
+  }
+}
+
+async function toggleFullscreen(player: Player): Promise<void> {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+  const button = findControl(player, FULLSCREEN);
+  if (button) {
+    clickMiddle(button);
+    // Some buttons only open a theatre view, or ignore scripted clicks.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 250);
+    });
+  }
+  if (!document.fullscreenElement) {
+    await (player.video.controls ? player.video : player.container).requestFullscreen();
+  }
+}
+
+export async function operatePlayer(player: Player, op: PlayerOp): Promise<void> {
+  const { video } = player;
+  switch (op.type) {
+    case "toggle":
+      if (video.paused) {
+        await video.play();
+      } else {
+        video.pause();
+      }
+      break;
+    case "seek":
+      seek(video, op.by);
+      break;
+    case "volume": {
+      const from = video.muted ? 0 : video.volume;
+      const volume = Math.min(1, Math.max(0, from + op.by));
+      video.volume = volume;
+      video.muted = volume === 0;
+      break;
+    }
+    case "fullscreen":
+      await toggleFullscreen(player);
+      break;
+    case "captions":
+      toggleCaptions(player);
+      break;
+    case "skip": {
+      const skip = findSkip(player);
+      if (skip) {
+        clickMiddle(skip);
+      }
+      break;
+    }
+    case "controls":
+      break;
+  }
+}

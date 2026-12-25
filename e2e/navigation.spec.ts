@@ -1,0 +1,163 @@
+import { type Page } from "@playwright/test";
+
+import { expect, test } from "./extension.ts";
+
+const active = (page: Page) => page.evaluate(() => document.activeElement?.id);
+
+const grid = `<!doctype html><title>Grid</title><style>body{margin:0}main{display:grid;grid-template-columns:repeat(3,200px);gap:20px;padding:40px}
+a{height:120px;background:#ddd;display:block}</style><main>${Array.from({ length: 30 }, (_, i) => `<a id="c${i}" href="#${i}">Card ${i}</a>`).join("")}</main>`;
+
+test("the first press shows focus, the next ones move it through a grid", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(grid);
+  const pad = await connectPad(page);
+  expect(await pad.ring()).toBeNull();
+  await pad.tap("down");
+  await expect.poll(() => active(page)).toBe("c0");
+  await pad.tap("right");
+  await pad.tap("down");
+  expect(await active(page)).toBe("c4");
+  await pad.tap("left");
+  await pad.tap("up");
+  expect(await active(page)).toBe("c0");
+  const ring = await pad.ring();
+  expect(ring?.width).toBeGreaterThan(200);
+});
+
+test("holding a direction keeps moving and keeps focus on screen", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(grid);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.down("down");
+  await page.waitForTimeout(2200);
+  await pad.up("down");
+  await page.waitForTimeout(500);
+  const id = await active(page);
+  expect(Number(id?.slice(1))).toBeGreaterThanOrEqual(12);
+  await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
+});
+
+test("text without links scrolls, and focus resumes on what is visible", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    `<!doctype html><title>Article</title><main><a id="top" href="#a">Top</a><p style="height:2600px">Words</p><a id="end" href="#b">End</a></main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("down");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
+  expect(await active(page)).toBe("top");
+  await pad.tap("down", 8);
+  expect(await active(page)).toBe("end");
+});
+
+test("covered links are skipped and a modal keeps focus until B closes it", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Modal</title>
+    <main><button id="open" onclick="document.querySelector('#box').hidden=false">Open</button><p><a id="behind" href="#x">Behind</a></p></main>
+    <div id="box" hidden style="position:fixed;inset:0;background:#0008"><div role="dialog" aria-modal="true" style="margin:100px;background:#fff;padding:40px">
+    <button id="yes">Yes</button> <button id="no">No</button></div></div>
+    <script>addEventListener("keydown",(e)=>{if(e.key==="Escape")document.querySelector("#box").hidden=true})</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect.poll(() => active(page)).toBe("yes");
+  await pad.tap("right");
+  expect(await active(page)).toBe("no");
+  await pad.tap("down");
+  expect(await active(page)).toBe("no");
+  await pad.tap("b");
+  await expect(page.locator("#box")).toBeHidden();
+  await pad.tap("down");
+  await pad.tap("down");
+  expect(["open", "behind"]).toContain(await active(page));
+});
+
+test("a script-only button inside an open shadow root can be reached and pressed", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Shadow</title><main><x-card></x-card></main><script>
+    customElements.define("x-card", class extends HTMLElement { connectedCallback() {
+      this.attachShadow({mode:"open"}).innerHTML = '<div style="cursor:pointer;width:300px;height:80px;background:#ccc">Go</div>';
+      this.shadowRoot.firstChild.addEventListener("mousedown", () => { document.title = "Pressed"; });
+    }});</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Pressed");
+});
+
+test("A opens a link, B goes back to the same link", async ({ openTestPage, connectPad }) => {
+  const links = Array.from(
+    { length: 6 },
+    (_, i) => `<p><a id="l${i}" href="/next">Story ${i}</a></p>`,
+  ).join("");
+  const page = await openTestPage({
+    "/": `<!doctype html><title>List</title><main>${links}</main>`,
+    "/next": `<!doctype html><title>Next</title><main><a id="n" href="#">Next</a></main>`,
+  });
+  const pad = await connectPad(page);
+  await pad.tap("down", 4);
+  expect(await active(page)).toBe("l3");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Next");
+  // Focus is already showing: the pad was in use on the page before.
+  await expect.poll(() => active(page)).toBe("n");
+  await page.waitForTimeout(300);
+  await pad.tap("b");
+  await expect(page).toHaveTitle("List");
+  await expect.poll(() => active(page)).toBe("l3");
+});
+
+test("focus enters and leaves a cross-origin iframe", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage({
+    "/": `<!doctype html><title>Host</title><main><p><a id="before" href="#">Before</a></p>
+      <iframe id="frame" style="width:400px;height:160px"></iframe><p><a id="after" href="#">After</a></p></main>
+      <script>frame.src = location.href.replace("127.0.0.1", "localhost") + "inner";</script>`,
+    "/inner": `<!doctype html><button id="inside" onclick="document.body.dataset.done='yes'">Inside</button>`,
+  });
+  const frame = page.frameLocator("#frame");
+  await expect(frame.locator("#inside")).toBeVisible();
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("down");
+  await expect(frame.locator("#inside")).toBeFocused();
+  await pad.tap("a");
+  await expect(frame.locator("body")).toHaveAttribute("data-done", "yes");
+  await pad.tap("down");
+  await expect(page.locator("#after")).toBeFocused();
+});
+
+test("menus that open on :hover open for the pad", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(`<!doctype html><title>Hover</title><style>
+    .sub{display:none} li:hover .sub{display:block}</style>
+    <main><ul><li><a id="item" href="#">Products</a><div class="sub"><a id="sub" href="#s">Laptops</a></div></li></ul></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await expect(page.locator("#sub")).toBeVisible();
+  await pad.tap("down");
+  expect(await active(page)).toBe("sub");
+});
+
+test("the right stick scrolls and stops with the stick", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(grid);
+  const pad = await connectPad(page);
+  await pad.sticks({ ry: 1 });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await pad.sticks({});
+  await page.waitForTimeout(100);
+  const at = await page.evaluate(() => scrollY);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+});

@@ -6,14 +6,21 @@ import { fileURLToPath } from "node:url";
 
 import { test as base, chromium, type BrowserContext, type Page } from "@playwright/test";
 
+import { FakePad } from "./pad.ts";
+
 const distDir = path.resolve(fileURLToPath(new URL("../dist", import.meta.url)));
 
 interface ExtensionFixtures {
   context: BrowserContext;
   extensionId: string;
   /** Opens a local HTTP page with the given HTML so Chrome injects content scripts cleanly. */
-  openTestPage: (html: string) => Promise<Page>;
+  openTestPage: (html: string | Site) => Promise<Page>;
+  /** Connects a fake controller to a page. */
+  connectPad: (page: Page) => Promise<FakePad>;
 }
+
+/** Pages by path. "/" is opened first. */
+export type Site = Record<string, string>;
 
 export const test = base.extend<ExtensionFixtures>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture signature requires destructuring.
@@ -40,11 +47,19 @@ export const test = base.extend<ExtensionFixtures>({
     await provide(id);
   },
 
+  connectPad: async ({ context }, provide) => {
+    await provide((page) => FakePad.connect(context, page));
+  },
+
   openTestPage: async ({ context }, provide) => {
-    let htmlContent = "<!doctype html><html><body></body></html>";
-    const server = http.createServer((_req, res) => {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", connection: "close" });
-      res.end(htmlContent);
+    let site: Site = {};
+    const server = http.createServer((req, res) => {
+      const html = site[req.url ?? "/"];
+      res.writeHead(html === undefined ? 404 : 200, {
+        "content-type": "text/html; charset=utf-8",
+        connection: "close",
+      });
+      res.end(html);
     });
 
     await new Promise<void>((resolve) => {
@@ -58,8 +73,8 @@ export const test = base.extend<ExtensionFixtures>({
     const { port } = address;
 
     try {
-      await provide(async (html: string) => {
-        htmlContent = html;
+      await provide(async (html) => {
+        site = typeof html === "string" ? { "/": html } : html;
         const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "domcontentloaded" });
         return page;
