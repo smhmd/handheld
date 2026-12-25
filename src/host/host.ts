@@ -858,7 +858,7 @@ export class Host implements HostApi {
     if (layer instanceof KeyboardLayer && input === "keyboard") {
       this.close(layer);
     }
-    if (this.layers.some(({ name }) => name === "launcher" || name === "menu" || name === "help")) {
+    if (this.layers.some(({ name }) => name === "launcher" || name === "menu")) {
       return;
     }
     if (layer instanceof KeyboardLayer && input === "pointer") {
