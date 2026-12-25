@@ -374,6 +374,9 @@ export function reachable(target: Target): Target | undefined {
 
 /** Whether a scroll container that cannot be scrolled hides the target, as in a paged carousel. */
 export function isClipped({ item, rect }: Target): boolean {
+  // Once something can scroll to it, what lies further out clips the scroller and not the target.
+  let isReachedX = false;
+  let isReachedY = false;
   for (const parent of ancestors(item)) {
     if (parent === document.body || parent === document.documentElement) {
       return false;
@@ -387,13 +390,16 @@ export function isClipped({ item, rect }: Target): boolean {
     }
     const box = toRect(parent.getBoundingClientRect());
     const { x, y } = center(rect);
-    const hiddenX =
-      (x < box.left || x > box.right) && (overflowX === "hidden" || overflowX === "clip");
-    const hiddenY =
-      (y < box.top || y > box.bottom) && (overflowY === "hidden" || overflowY === "clip");
-    if (hiddenX || hiddenY) {
+    const hides = (overflow: string): boolean => overflow === "hidden" || overflow === "clip";
+    const scrolls = (overflow: string): boolean => overflow === "auto" || overflow === "scroll";
+    if (
+      (!isReachedX && (x < box.left || x > box.right) && hides(overflowX)) ||
+      (!isReachedY && (y < box.top || y > box.bottom) && hides(overflowY))
+    ) {
       return true;
     }
+    isReachedX ||= scrolls(overflowX) && parent.scrollWidth > parent.clientWidth;
+    isReachedY ||= scrolls(overflowY) && parent.scrollHeight > parent.clientHeight;
   }
   return false;
 }

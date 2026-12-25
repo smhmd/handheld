@@ -305,3 +305,49 @@ test("below something wide comes the first item, not the middle one", async ({
   await pad.tap("down");
   expect(await active(page)).toBe("v0");
 });
+
+test("stepping out returns to the item itself, though its link got covered", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const item = (i: number) =>
+    `<div class="item" style="height:160px;position:relative"><a id="t${i}" href="/t${i}" style="display:block;height:60px;margin-bottom:50px">Item ${i}</a><a id="by${i}" href="/by${i}">Author name ${i}</a> <button id="m${i}" onmouseenter="cover${i}.hidden=false">More</button><div id="cover${i}" hidden style="position:absolute;inset:-10px -10px 55px;background:#888"></div></div>`;
+  const page = await openTestPage(
+    `<!doctype html><title>Cover</title><main>${[0, 1, 2, 3].map(item).join("")}</main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("x");
+  await pad.tap("right");
+  expect(await active(page)).toBe("m0");
+  await expect(page.locator("#cover0")).toBeVisible();
+  await pad.tap("b");
+  expect(await active(page)).toBe("t0");
+});
+
+test("rows below in a panel inside a clipped page are one press away", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Panel</title><style>body{margin:0}#app{height:100vh;overflow:hidden}#scroll{height:100%;overflow:auto}
+    .g{display:grid;grid-template-columns:repeat(4,200px);gap:20px;padding:20px}.c a{display:block;height:400px;background:#ccc}</style>
+    <div id="app"><div id="scroll"><div class="g">${Array.from({ length: 16 }, (_, i) => `<div class="c"><a id="c${i}" href="/c${i}">C ${i}</a></div>`).join("")}</div></div></div>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  expect(await active(page)).toBe("c4");
+  await pad.tap("down");
+  expect(await active(page)).toBe("c8");
+});
+
+test("the content is found though its element has no box of its own", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Contents</title><div><a href="/ad" style="display:block;height:40px">A sponsor</a></div>
+    <main style="display:contents"><h1>Title</h1><a id="first" href="/1" style="display:block;height:40px">First thing</a></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("first");
+});

@@ -152,6 +152,10 @@ export class Agent {
   private isText = false;
   /** Set while the user is among a card's own small controls. */
   private inside: Element | null = null;
+  /** What had focus before going inside. Coming out returns to it, whatever has changed since. */
+  private outside: Element | null = null;
+  /** What opened the list or dialog that focus is in. */
+  private opener: Element | null = null;
   /** Where the last move started, for turning back. */
   private cameFrom: { item: Element; card: Element | null; dir: Direction } | null = null;
   /** Set while focus is on a whole card. `focus` is then what A does on it. */
@@ -519,7 +523,11 @@ export class Agent {
     if (recalled) {
       return recalled;
     }
-    const main = queryAll("main, [role=main]").find(isVisible) ?? null;
+    const main =
+      queryAll("main, [role=main]").find(
+        // Some sites give it no box of its own, which is not the same as hiding it.
+        (element) => isVisible(element) || getComputedStyle(element).display === "contents",
+      ) ?? null;
     return firstStop(findCards(targets), main)?.main ?? null;
   }
 
@@ -527,6 +535,14 @@ export class Agent {
   private recover(): void {
     const from = this.lastRect;
     const distance = ({ rect }: Target): number => (from ? gap(rect, from) : 0);
+    const opener = this.targets(0).find(({ item }) => item === this.opener);
+    this.opener = null;
+    if (opener) {
+      // A list has closed. Back to what opened it.
+      this.settleOn(opener, false);
+      this.emit({ type: "focus", focus: this.describeFocus() });
+      return;
+    }
     const nearest =
       location.href === this.focusedAt
         ? this.targets(0)
@@ -673,6 +689,7 @@ export class Agent {
     const outcome = this.toControl(dir, inner, null);
     this.card = outcome ? null : whole;
     this.inside = outcome ? whole : null;
+    this.outside = outcome ? focus : null;
     return outcome;
   }
 
@@ -723,6 +740,7 @@ export class Agent {
     );
     if (outcome && whole && this.focus && cardHolds(whole, this.focus)) {
       this.inside = whole;
+      this.outside = focus;
     }
     return outcome;
   }
@@ -782,6 +800,7 @@ export class Agent {
     this.setFocus(first);
     this.isText = false;
     this.inside = whole;
+    this.outside = focus;
     this.anchor = center(first.rect);
     return MOVED;
   }
@@ -805,11 +824,18 @@ export class Agent {
   private stepOut(): AgentOutcome {
     const { inside } = this;
     this.inside = null;
-    const card = findCards(this.present()).find(({ element }) => element === inside);
+    const targets = this.present();
+    const card = findCards(targets).find(({ element }) => element === inside);
     if (!card) {
       return NONE;
     }
-    this.setFocus(card.main, false, card);
+    // Hovering may have covered the main link meanwhile, and then another would pass for it.
+    const before = targets.find(({ item, twins }) =>
+      [item, ...(twins ?? []).map((twin) => twin.item)].includes(this.outside ?? card.element),
+    );
+    const main =
+      before ?? (this.outside?.isConnected ? { ...card.main, item: this.outside } : card.main);
+    this.setFocus(main, false, card);
     return MOVED;
   }
 
@@ -1104,6 +1130,7 @@ export class Agent {
           const inPopup = this.present().filter((target) => containsDeep(popup, target.item));
           const first = inPopup.find((target) => target.item === item) ?? inPopup[0];
           if (first) {
+            this.opener = focus;
             this.setFocus(first, false);
             this.emit({ type: "focus", focus: this.describeFocus() });
             return;
@@ -1112,6 +1139,7 @@ export class Agent {
         if (focus?.isConnected && !this.isInScope(focus)) {
           const first = this.firstTarget();
           if (first) {
+            this.opener = focus;
             this.setFocus(first, false);
             this.emit({ type: "focus", focus: this.describeFocus() });
           }

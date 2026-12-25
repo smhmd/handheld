@@ -95,6 +95,9 @@ test("settings can be changed with the pad and apply to open pages", async ({
   await focusOn(playstation, "down");
   await optionsPad.tap("a");
   await expect(symbols).toContainText("PlayStation");
+  // Focus is back on the list it came from.
+  await options.waitForTimeout(700);
+  await expect(symbols).toBeFocused();
 
   // A switch, further up.
   const sounds = options.getByRole("switch", { name: "Sounds" });
