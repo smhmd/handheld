@@ -32,12 +32,14 @@ export function createManifest(): chrome.runtime.ManifestV3 {
       "favicon",
       "history",
       "offscreen",
+      "scripting",
       "search",
       "sessions",
       "storage",
       "tabs",
       "topSites",
     ],
+    host_permissions: ["<all_urls>"],
     // At document_start, so frames connect and pad use is noticed before page scripts run.
     content_scripts: [
       {

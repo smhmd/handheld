@@ -58,7 +58,7 @@ const PROBLEMS = `(() => {
   const problems = [...globalThis.padErrors];
   if (count(".keyboard") > 1) problems.push("two keyboards");
   if (count("dialog") > 1) problems.push("two dialogs: " + roots.flatMap((root) => [...root.querySelectorAll("dialog")]).map((dialog) => dialog.innerText.slice(0, 40).replaceAll("\\n", " ")).join(" + "));
-  if (count("dialog[open]") && count("dialog .focus") !== 1) problems.push("menu without one focus");
+  if (count("[role=menu]") && count("[role=menu] [data-highlighted]") > 1) problems.push("menu with two highlights");
   if (count(".keyboard") && count(".keyboard .focus") !== 1) problems.push("keyboard without one focus");
   if (count(".cursor.on") && count("dialog")) problems.push("cursor under a menu");
   if (count(".bar") > 1) problems.push("two prompt bars");

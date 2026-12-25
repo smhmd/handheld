@@ -76,6 +76,14 @@ async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<u
       return readLibrary(tab?.windowId);
     case "find":
       return find(message.query);
+    case "load-overlays":
+      if (tabId !== undefined) {
+        await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [0] },
+          files: ["overlays.js"],
+        });
+      }
+      return null;
     case "voice-start":
       voiceTab = tabId ?? null;
       await acquireOffscreen("voice", { to: "offscreen", type: "voice-start", lang: message.lang });

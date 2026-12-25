@@ -1,6 +1,5 @@
-import { ArrowBigUp, CornerDownLeft, createElement, Delete, Mic, Space } from "lucide";
-
 import { type Button, type Direction } from "../pad/buttons.ts";
+import { iconArt } from "../pad/icons.ts";
 import { type PadFrame } from "../pad/reader.ts";
 import { ask, type TextOp, type TextState, type VoiceEvent } from "../shared/messages.ts";
 import { FocusList } from "./focus-list.ts";
@@ -209,7 +208,7 @@ export class KeyboardLayer implements Layer {
   }
 
   private listeningLine(): HTMLElement {
-    return h("preview", createElement(Mic), h("clip", this.interim || "Listening…"));
+    return h("preview", iconArt("microphone"), h("clip", this.interim || "Listening…"));
   }
 
   private render(): void {
@@ -222,7 +221,7 @@ export class KeyboardLayer implements Layer {
       className: string,
       ...content: (Node | string)[]
     ) => {
-      const element = h(`item key ${className}`, ...content);
+      const element = h(`key ${className}`, ...content);
       element.dataset["key"] = id;
       element.addEventListener("click", () => {
         action();
@@ -246,7 +245,7 @@ export class KeyboardLayer implements Layer {
     grid.push(
       h(
         "keys",
-        key("shift", () => this.press("l3"), lit(upper), ui.glyph("lt"), createElement(ArrowBigUp)),
+        key("shift", () => this.press("l3"), lit(upper), ui.glyph("lt"), iconArt("shift")),
         key(
           "symbols",
           () => {
@@ -257,16 +256,16 @@ export class KeyboardLayer implements Layer {
           ui.glyph("rt"),
           "?#+",
         ),
-        key("space", () => this.press("y"), "space", ui.glyph("y"), createElement(Space)),
-        key("delete", () => this.press("x"), "wide", ui.glyph("x"), createElement(Delete)),
+        key("space", () => this.press("y"), "space", ui.glyph("y"), iconArt("space")),
+        key("delete", () => this.press("x"), "wide", ui.glyph("x"), iconArt("delete")),
         key(
           "voice",
           () => this.toggleVoice(),
           lit(this.listening),
           ui.glyph("view"),
-          createElement(Mic),
+          iconArt("microphone"),
         ),
-        key("enter", () => this.submit(), "wide", ui.glyph("menu"), createElement(CornerDownLeft)),
+        key("enter", () => this.submit(), "wide", ui.glyph("menu"), iconArt("enter")),
       ),
     );
     // The text itself shows in the field, which is kept in view above the keyboard.

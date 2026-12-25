@@ -124,6 +124,7 @@ export default defineConfig({
       await builder.build(builder.environments.background);
       await builder.build(builder.environments.content);
       await builder.build(builder.environments.page);
+      await builder.build(builder.environments.overlays);
     },
   },
   environments: {
@@ -190,6 +191,24 @@ export default defineConfig({
             format: "iife",
             name: "PadModePage",
             entryFileNames: "page.js",
+            codeSplitting: false,
+          },
+        },
+      },
+    },
+    overlays: {
+      consumer: "client",
+      build: {
+        outDir: "dist",
+        emptyOutDir: false,
+        copyPublicDir: false,
+        minify: true,
+        rolldownOptions: {
+          input: fileURLToPath(new URL("./src/overlays/index.tsx", import.meta.url)),
+          output: {
+            format: "iife",
+            name: "PadModeOverlays",
+            entryFileNames: "overlays.js",
             codeSplitting: false,
           },
         },

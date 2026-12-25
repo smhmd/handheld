@@ -1,26 +1,17 @@
-import {
-  ArrowRight,
-  Bookmark,
-  CircleHelp,
-  Gamepad2,
-  Maximize,
-  MousePointer2,
-  Play,
-  Plus,
-  RotateCw,
-  Search,
-  Settings2,
-  Undo2,
-  X,
-  ZoomIn,
-} from "lucide";
-
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
+import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily, type GlyphName } from "../pad/glyphs.ts";
+import { type IconName } from "../pad/icons.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
-import { ACTIONS, BINDABLE_BUTTONS, isBindable, type ActionId } from "../shared/actions.ts";
+import {
+  ACTION_IDS,
+  ACTIONS,
+  BINDABLE_BUTTONS,
+  isBindable,
+  type ActionId,
+} from "../shared/actions.ts";
 import {
   ask,
   type AgentCommand,
@@ -32,14 +23,13 @@ import {
   type TabAction,
   type VoiceEvent,
 } from "../shared/messages.ts";
-import { setSiteMode, type Settings } from "../shared/settings.ts";
+import { setSiteMode, type Settings, type SiteMode } from "../shared/settings.ts";
 import { siteMode, usesPadNatively } from "../shared/sites.ts";
 import { CursorLayer } from "./cursor.ts";
 import { Feedback, type Cue } from "./feedback.ts";
 import { KeyboardLayer } from "./keyboard.ts";
-import { LauncherLayer } from "./launcher.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { HelpLayer, MenuLayer, type MenuSection } from "./menu.ts";
+import { HelpLayer, LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
 import { AdjustLayer, PlayerLayer } from "./player-layer.ts";
 import { stickSpeed, triggerSpeed } from "./speed.ts";
 import { h, Ui, type Prompt } from "./ui.ts";
@@ -480,76 +470,99 @@ export class Host implements HostApi {
     }
   }
 
-  private openLauncher(): void {
-    const launcher = new LauncherLayer(this, { permanent: this.startPage });
-    this.open(launcher);
-    if (this.settings.keyboard && !this.startPage) {
-      launcher.type();
+  /** Opens an overlay once its code is there, unless the user has moved on in the meantime. */
+  private async withOverlays(open: (kit: OverlayKit) => void): Promise<void> {
+    const before = this.top();
+    const kit = await loadOverlays();
+    if (kit && this.awake && this.top() === before) {
+      open(kit);
     }
   }
 
+  private openLauncher(): void {
+    void this.withOverlays((kit) => {
+      const launcher = new LauncherLayer(this, kit, this.startPage);
+      this.open(launcher);
+      if (!this.startPage) {
+        launcher.type();
+      }
+    });
+  }
+
   private async openMenu(): Promise<void> {
-    const player = this.player;
-    const before = this.top();
     const zoom = await this.tab({ type: "zoom", by: 0 });
-    if (this.top() !== before || !this.awake) {
-      return;
-    }
-    const run = (action: ActionId) => () => this.runAction(action);
-    const tab = (action: TabAction) => () => void this.tab(action);
-    const passthrough: Record<ReturnType<typeof siteMode>, string> = {
+    const modes: Record<SiteMode, string> = {
       auto: "Automatic",
-      on: "Always Pad Mode",
-      off: "Passthrough",
+      on: "Pad Mode",
+      off: "Page has pad",
     };
-    const sections: MenuSection[] = [
-      {
-        title: document.title || location.hostname,
-        items: [
-          ...(player ? [{ icon: Play, label: "Video remote", run: () => this.openPlayer() }] : []),
-          { icon: Search, label: "Search this site", run: run("site-search") },
-          { icon: ArrowRight, label: "Forward", run: run("forward") },
-          { icon: RotateCw, label: "Reload", run: run("reload") },
+    const act = (id: ActionId, icon: IconName): MenuEntry => ({ id, icon, label: ACTIONS[id] });
+    const extras: Record<string, () => void> = {
+      video: () => this.openPlayer(),
+      screen: () => void this.tab({ type: "toggle-window-fullscreen" }),
+      site: () => this.togglePassthrough(),
+      help: () => this.openHelp(),
+      settings: () => void this.tab({ type: "settings" }),
+    };
+    await this.withOverlays((kit) => {
+      const menu = new MenuLayer(this, kit, {
+        label: "Quick menu",
+        sections: [
           {
-            icon: ZoomIn,
-            label: "Zoom",
-            detail: `‹ ${String(zoom ?? "")} ›`,
-            stays: true,
-            run: () => {},
-            adjust: async (by) => `‹ ${String(await this.tab({ type: "zoom", by }))} ›`,
+            title: document.title || location.hostname,
+            entries: [
+              ...(this.player
+                ? [{ id: "video", icon: "video" as const, label: "Video controls" }]
+                : []),
+              act("site-search", "search"),
+              act("cursor", "cursor"),
+              {
+                id: "zoom",
+                icon: "zoom",
+                label: "Zoom",
+                detail: String(zoom ?? ""),
+                adjust: async (by) => String(await this.tab({ type: "zoom", by })),
+              },
+              act("reload", "reload"),
+              act("forward", "forward"),
+              act("bookmark", "bookmark"),
+            ],
           },
-          { icon: MousePointer2, label: "Free cursor", run: run("cursor") },
-          { icon: Bookmark, label: "Bookmark this page", run: tab({ type: "toggle-bookmark" }) },
-        ],
-      },
-      {
-        title: "Tabs",
-        items: [
-          { icon: Plus, label: "New tab", run: run("new-tab") },
-          { icon: X, label: "Close tab", run: run("close-tab") },
-          { icon: Undo2, label: "Reopen closed tab", run: run("reopen-tab") },
           {
-            icon: Maximize,
-            label: "Fullscreen window",
-            run: tab({ type: "toggle-window-fullscreen" }),
+            title: "Browser",
+            entries: [
+              act("launcher", "address"),
+              act("new-tab", "new-tab"),
+              act("close-tab", "close"),
+              act("reopen-tab", "reopen"),
+              { id: "screen", icon: "fullscreen", label: "Fullscreen" },
+            ],
           },
-        ],
-      },
-      {
-        title: "Pad Mode",
-        items: [
           {
-            icon: Gamepad2,
-            label: "On this site",
-            detail: passthrough[siteMode(location.hostname, this.settings.sites)],
-            run: () => this.togglePassthrough(),
+            title: "Pad Mode",
+            entries: [
+              {
+                id: "site",
+                icon: "pad",
+                label: "On this site",
+                detail: modes[siteMode(location.hostname, this.settings.sites)],
+              },
+              { id: "help", icon: "help", label: "Controls" },
+              { id: "settings", icon: "settings", label: "Settings" },
+            ],
           },
-          { icon: CircleHelp, label: "Controls", run: () => this.openHelp() },
-          { icon: Settings2, label: "Settings", run: tab({ type: "settings" }) },
         ],
-      },
-    ];
-    this.open(new MenuLayer(this, sections));
+        onChoose: (id) => {
+          const action = ACTION_IDS.find((candidate) => candidate === id);
+          if (action) {
+            this.runAction(action);
+          } else {
+            extras[id]?.();
+          }
+        },
+      });
+      this.open(menu);
+    });
   }
 
   private openHelp(): void {
@@ -572,7 +585,13 @@ export class Host implements HostApi {
         label: "Hold both: give the controller to the page, or take it back",
       },
     ];
-    this.open(new HelpLayer(this, rows));
+    void this.withOverlays((kit) => {
+      const drawn = rows.map(({ glyphs, label }) => ({
+        glyphs: glyphs.map((glyph) => this.ui.glyph(glyph)),
+        label,
+      }));
+      this.open(new HelpLayer(this, kit, drawn));
+    });
   }
 
   /** Once open, the remote stays through going in and out of fullscreen, until the user leaves it. */
@@ -701,12 +720,18 @@ export class Host implements HostApi {
         }
         break;
       case "choose": {
-        const items = outcome.options.map((label, index) => ({
-          label,
-          detail: index === outcome.selected ? "✓" : "",
-          run: () => void this.command({ type: "choose", index }),
-        }));
-        this.open(new MenuLayer(this, [{ title: outcome.label, items }], outcome.selected));
+        const { label, options, selected } = outcome;
+        void this.withOverlays((kit) => {
+          const entries = options.map((option, index) => ({ id: String(index), label: option }));
+          this.open(
+            new MenuLayer(this, kit, {
+              label,
+              sections: [{ title: label, entries }],
+              chosen: String(selected),
+              onChoose: (id) => void this.command({ type: "choose", index: Number(id) }),
+            }),
+          );
+        });
         break;
       }
       case "adjust":
@@ -858,6 +883,7 @@ export class Host implements HostApi {
     }
     this.awake = true;
     this.ui.mount();
+    void loadOverlays();
     this.reportedAt = -Infinity;
     this.reportUse();
     // A frame may have gone fullscreen by mouse before the pad was picked up.

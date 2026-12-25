@@ -139,6 +139,25 @@ test("a page's <select> gets a list the pad can use", async ({ openTestPage, con
   await expect(page).toHaveTitle("Large");
 });
 
+test("the menu loops, and a click outside closes it", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(`<!doctype html><title>Menu</title>${links}`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Search this site");
+  await pad.tap("up");
+  expect(await pad.menuFocus()).toBe("Settings");
+  await pad.tap("down");
+  expect(await pad.menuFocus()).toBe("Search this site");
+  // A real keyboard works it too.
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => pad.menuFocus()).toBe("Cursor");
+  await page.mouse.click(60, 300);
+  await expect.poll(() => pad.menuFocus()).toBe("");
+  // And the page was not clicked through it.
+  expect(page.url()).not.toContain("#");
+});
+
 test("the cursor clicks what focus cannot reach, and drags", async ({
   openTestPage,
   connectPad,

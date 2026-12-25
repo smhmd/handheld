@@ -17,11 +17,12 @@ export interface Prompt {
   label: string;
 }
 
-/** How a dialog takes a real keyboard. */
-export interface DialogInput {
-  /** Return true if the key was used. */
-  onKey?: (key: string) => boolean;
-  onInput?: () => void;
+/** A modal layer over the page for one overlay to draw in. */
+export interface OverlayFrame {
+  element: HTMLElement;
+  /** Presses a key on whatever has focus in here. */
+  key: (key: string) => void;
+  close: () => void;
 }
 
 /** Prompts are a reminder, not a fixture. */
@@ -40,7 +41,7 @@ export class Ui {
   private readonly cursor = h("cursor");
   private readonly hold = h("hold");
   private holding = "";
-  private readonly dialogs: { element: HTMLDialogElement; input: DialogInput }[] = [];
+  private readonly dialogs: HTMLDialogElement[] = [];
   private family: PadFamily = "xbox";
   private swapped = false;
   private idle = 0;
@@ -75,7 +76,7 @@ export class Ui {
     this.swapped = swapped;
     this.barEnabled = barEnabled;
     this.host.style.setProperty("--scale", String(scale));
-    for (const element of [this.layer, ...this.dialogs.map((dialog) => dialog.element)]) {
+    for (const element of [this.layer, ...this.dialogs]) {
       element.style.setProperty("--u", `${scale}px`);
     }
     this.lastPrompts = "";
@@ -184,25 +185,33 @@ export class Ui {
   }
 
   /**
-   * Opens a modal dialog, so its fields can take focus even over a fullscreen or modal page. Returns
-   * a function that closes this dialog and no other, since a second one may have opened on top.
+   * A real modal dialog, so what is in it can take focus even over a fullscreen or modal page.
+   * Closing one leaves any other open, since a second may have opened on top.
    */
-  openDialog(content: HTMLElement, input: DialogInput = {}): () => void {
+  openFrame(): OverlayFrame {
     this.mount();
     const element = document.createElement("dialog");
-    element.className = "layer";
+    element.className = `layer ${this.family}`;
     element.style.setProperty("--u", this.layer.style.getPropertyValue("--u"));
-    element.append(content);
+    // Escape is the overlay's to handle.
     element.addEventListener("cancel", (event) => event.preventDefault());
     this.root.append(element);
-    const dialog = { element, input };
-    this.dialogs.push(dialog);
+    this.dialogs.push(element);
     element.showModal();
     this.raise();
-    return () => {
-      this.dialogs.splice(this.dialogs.indexOf(dialog), 1);
-      element.close();
-      element.remove();
+    return {
+      element,
+      key: (key) => {
+        const { activeElement } = this.root;
+        (activeElement ?? element).dispatchEvent(
+          new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }),
+        );
+      },
+      close: () => {
+        this.dialogs.splice(this.dialogs.indexOf(element), 1);
+        element.close();
+        element.remove();
+      },
     };
   }
 
@@ -218,10 +227,13 @@ export class Ui {
     return event.target === this.host;
   }
 
-  /** Typing in our own fields must not trigger the page's shortcuts or focus traps. */
+  /**
+   * Typing in our own fields must not trigger the page's shortcuts, so the page never gets these
+   * events. Our overlays get a copy that stays inside our shadow root. The browser still acts on the
+   * original, which is what puts the character in the field.
+   */
   private isolateKeys(): void {
-    const types = ["keydown", "keypress", "keyup", "beforeinput", "input", "focusin", "focusout"];
-    for (const type of types) {
+    for (const type of ["keydown", "keypress", "keyup", "beforeinput", "input"]) {
       addEventListener(
         type,
         (event) => {
@@ -229,12 +241,16 @@ export class Ui {
             return;
           }
           event.stopImmediatePropagation();
-          const input = this.dialogs.at(-1)?.input;
-          if (event instanceof KeyboardEvent && type === "keydown" && input?.onKey?.(event.key)) {
-            event.preventDefault();
-          }
-          if (type === "input") {
-            input?.onInput?.();
+          const inside = this.root.activeElement;
+          if (event instanceof KeyboardEvent && type === "keydown") {
+            const { key, code, shiftKey, ctrlKey, altKey, metaKey, repeat } = event;
+            const init = { key, code, shiftKey, ctrlKey, altKey, metaKey, repeat };
+            const copy = new KeyboardEvent(type, { ...init, bubbles: true, cancelable: true });
+            if (inside?.dispatchEvent(copy) === false) {
+              event.preventDefault();
+            }
+          } else if (type === "input") {
+            inside?.dispatchEvent(new Event("input", { bubbles: true }));
           }
         },
         true,

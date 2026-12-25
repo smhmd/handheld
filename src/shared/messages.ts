@@ -154,6 +154,7 @@ export interface Requests {
   tab: { request: { action: TabAction }; reply: string | boolean | null };
   library: { request: object; reply: Library };
   find: { request: { query: string }; reply: LibraryItem[] };
+  "load-overlays": { request: object; reply: void };
   "voice-start": { request: { lang: string }; reply: void };
   "voice-stop": { request: object; reply: void };
   "window-focused": { request: object; reply: boolean };
