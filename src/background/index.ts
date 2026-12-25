@@ -10,8 +10,8 @@ import { runTabAction } from "./tabs.ts";
 
 type Sender = chrome.runtime.MessageSender;
 
-/** How long after the last pad use a new page still starts with its focus showing. */
-const RESUME_MS = 90_000;
+/** How long after the last pad use another page still starts with its focus showing. */
+const RESUME_MS = 60_000;
 
 /** Frames that have introduced themselves but not yet been matched to an <iframe>. */
 const announced = new Map<string, { tabId: number; frameId: number }>();
@@ -127,27 +127,42 @@ function isRestricted(url: string): boolean {
 }
 
 async function rescue(action: Parameters<typeof runTabAction>[0]): Promise<void> {
-  const window = await chrome.windows.getLastFocused();
-  if (window.focused) {
-    await runTabAction(action);
+  const window = await chrome.windows.getLastFocused({ populate: true });
+  if (!window.focused) {
+    return;
   }
+  const tab = window.tabs?.find(({ active }) => active);
+  // An empty tab turns into the start page instead of getting one beside it.
+  if (action.type === "new" && tab?.id !== undefined && tab.url?.startsWith("chrome://newtab")) {
+    await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL("start.html") });
+    return;
+  }
+  await runTabAction(action, tab);
 }
 
-async function updateRescue(): Promise<void> {
+async function applyRescue(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const { padId } = await readSession();
-  // Only for people who have used a pad in this browser session.
-  if (tab && padId && isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
+  if (tab && isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
     await acquireOffscreen("rescue", { to: "offscreen", type: "rescue", on: true });
   } else {
     await releaseOffscreen("rescue", { to: "offscreen", type: "rescue", on: false });
   }
 }
 
-chrome.tabs.onActivated.addListener(() => void updateRescue());
-chrome.windows.onFocusChanged.addListener(() => void updateRescue());
+let rescueQueue = Promise.resolve();
+
+/** One at a time, or switching tabs quickly could leave it in the state of an earlier tab. */
+function updateRescue(): void {
+  rescueQueue = rescueQueue.then(applyRescue).catch(() => {});
+}
+
+// Chrome opens on its own new tab page, so this has to work before any website has.
+chrome.runtime.onStartup.addListener(() => updateRescue());
+chrome.runtime.onInstalled.addListener(() => updateRescue());
+chrome.tabs.onActivated.addListener(() => updateRescue());
+chrome.windows.onFocusChanged.addListener(() => updateRescue());
 chrome.tabs.onUpdated.addListener((_tabId, { url }, { active }) => {
   if (url !== undefined && active) {
-    void updateRescue();
+    updateRescue();
   }
 });

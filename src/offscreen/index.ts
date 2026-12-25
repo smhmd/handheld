@@ -67,6 +67,7 @@ function listen(lang: string): void {
 // Rescue
 
 const RESCUE: Partial<Record<Button, TabAction>> = {
+  a: { type: "new" },
   lb: { type: "previous" },
   rb: { type: "next" },
   b: { type: "close" },

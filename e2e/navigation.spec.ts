@@ -192,3 +192,22 @@ test("when the focused element is hidden, focus moves to what took its place", a
   await pad.tap("a");
   await expect.poll(() => active(page)).toBe("following");
 });
+
+test("a labelled field is one row, so none is skipped however far apart they sit", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const row = (label: string, field: string) =>
+    `<label style="display:flex;justify-content:space-between;width:700px;height:50px">${label} ${field}</label>`;
+  const page = await openTestPage(`<!doctype html><title>Settings</title><main>
+    ${row("Speed", '<input id="speed" type="range" style="margin-right:200px">')}
+    ${row("Sounds", '<input id="sounds" type="checkbox">')}
+    ${row("Volume", '<input id="volume" type="range" style="margin-right:200px">')}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  expect(await active(page)).toBe("sounds");
+  await pad.tap("a");
+  await expect(page.locator("#sounds")).toBeChecked();
+  await pad.tap("down");
+  expect(await active(page)).toBe("volume");
+});

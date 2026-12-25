@@ -28,6 +28,7 @@ import { Ui, type Prompt } from "./ui.ts";
 const SCROLL_SPEED = 1500;
 const TRIGGER_SPEED = 4200;
 const FOCUS_CHECK_MS = 400;
+const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
 export const MASK_EVENT = "pad-mode:mask";
 
@@ -178,6 +179,7 @@ export class Host implements HostApi {
     }
     const wasAsleep = !this.awake;
     this.wake();
+    this.reportUse();
     if (wasAsleep && this.layers.length === 0 && (frame.step || frame.pressed.includes("a"))) {
       // The first press only shows where focus is.
       void this.act({ type: "wake" });
@@ -686,7 +688,8 @@ export class Host implements HostApi {
     }
     this.awake = true;
     this.ui.mount();
-    void ask("awake", { awake: true, padId: this.padId });
+    this.reportedAt = -Infinity;
+    this.reportUse();
     // A frame may have gone fullscreen by mouse before the pad was picked up.
     const full = document.fullscreenElement;
     const frameId = full && frameIdOf(full);
@@ -697,6 +700,17 @@ export class Host implements HostApi {
       this.openLauncher();
     }
     this.refresh();
+  }
+
+  private reportedAt = -Infinity;
+
+  /** Lets the next page or tab know that the pad is in use. */
+  private reportUse(): void {
+    const now = performance.now();
+    if (now - this.reportedAt > REPORT_MS) {
+      this.reportedAt = now;
+      void ask("awake", { awake: true, padId: this.padId });
+    }
   }
 
   /** Mouse, touch or keyboard was used: get out of the way at once. */

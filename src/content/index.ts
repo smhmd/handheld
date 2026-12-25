@@ -93,16 +93,23 @@ async function startTopFrame(): Promise<void> {
   }
   onSettingsChange((next) => created.updateSettings(next));
 
-  const session = await ask("hello", {});
-  const resume = (): void => {
-    if (session?.awake && !document.hidden) {
+  /** Carries on from another page or tab, with whichever input was in use there. */
+  const resume = async (): Promise<void> => {
+    if (document.hidden) {
+      return;
+    }
+    const session = await ask("hello", {});
+    if (session?.awake) {
       created.resume(session.padId);
+    } else {
+      created.yieldTo("pointer");
     }
   };
+  document.addEventListener("visibilitychange", () => void resume());
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", resume, { once: true });
+    document.addEventListener("DOMContentLoaded", () => void resume(), { once: true });
   } else {
-    resume();
+    void resume();
   }
 }
 

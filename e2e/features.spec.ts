@@ -150,6 +150,7 @@ test("the cursor clicks what focus cannot reach, and drags", async ({
 test.describe("tabs and going places", () => {
   test("X opens a background tab, the bumpers switch to it, B closes it again", async ({
     context,
+    frontTab,
     openTestPage,
     connectPad,
   }) => {
@@ -164,11 +165,12 @@ test.describe("tabs and going places", () => {
     const second = await opened;
     await expect(second).toHaveTitle("Second");
     await pad.tap("rb");
-    await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe("visible");
+    await expect.poll(frontTab).toBe("Second");
     const secondPad = await connectPad(second);
     const closed = second.waitForEvent("close");
     await secondPad.tap("b");
     await closed;
+    await expect.poll(frontTab).toBe("First");
   });
 
   test("the launcher finds open tabs and goes to typed addresses", async ({
@@ -200,6 +202,7 @@ test.describe("tabs and going places", () => {
 
   test("a new tab opens on the start page and can be left by pad", async ({
     context,
+    frontTab,
     openTestPage,
     connectPad,
   }) => {
@@ -215,7 +218,7 @@ test.describe("tabs and going places", () => {
     const start = await opened;
     await expect(start).toHaveURL(/start\.html$/);
     const startPad = await connectPad(start);
-    await startPad.tap("rb");
-    await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
+    await startPad.tap("lb");
+    await expect.poll(frontTab).toBe("Origin");
   });
 });

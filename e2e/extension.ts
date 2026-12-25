@@ -15,6 +15,11 @@ interface ExtensionFixtures {
   extensionId: string;
   /** Opens a local HTTP page with the given HTML so Chrome injects content scripts cleanly. */
   openTestPage: (html: string | Site) => Promise<Page>;
+  /**
+   * Title of the tab Chrome has in front. Pages cannot answer this: under Playwright every tab
+   * reports itself visible and focused.
+   */
+  frontTab: () => Promise<string | undefined>;
   /** Connects a fake controller to a page. */
   connectPad: (page: Page) => Promise<FakePad>;
 }
@@ -45,6 +50,16 @@ export const test = base.extend<ExtensionFixtures>({
     }
     const id = new URL(serviceWorker.url()).host;
     await provide(id);
+  },
+
+  frontTab: async ({ context, extensionId: _ }, provide) => {
+    await provide(async () => {
+      const [worker] = context.serviceWorkers();
+      return worker?.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        return tab?.title;
+      });
+    });
   },
 
   connectPad: async ({ context }, provide) => {

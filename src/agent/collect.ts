@@ -83,6 +83,32 @@ export function rectOf(element: Element): Rect {
   return child ? toRect(child.getBoundingClientRect()) : rect;
 }
 
+/**
+ * The area focus covers: a field together with its label when they share a row. A small checkbox at
+ * the end of a wide row would otherwise be out of line with its neighbours, and skipped.
+ */
+export function zoneOf(element: Element): Rect {
+  const own = rectOf(element);
+  const label =
+    element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+      ? element.labels?.[0]
+      : null;
+  if (!label || !isVisible(label)) {
+    return own;
+  }
+  const beside = toRect(label.getBoundingClientRect());
+  const shared = Math.min(own.bottom, beside.bottom) - Math.max(own.top, beside.top);
+  const lower = Math.min(own.bottom - own.top, beside.bottom - beside.top);
+  return shared < lower / 2
+    ? own
+    : {
+        left: Math.min(own.left, beside.left),
+        top: Math.min(own.top, beside.top),
+        right: Math.max(own.right, beside.right),
+        bottom: Math.max(own.bottom, beside.bottom),
+      };
+}
+
 function isUsable(element: Element): boolean {
   return (
     !element.matches(`:disabled, [aria-disabled=true], [aria-hidden=true], ${ADVERT}`) &&
@@ -231,9 +257,9 @@ export function collect({ root, pinnedOnly = false, reach = 1.2 }: Scope = {}): 
 
   const known = new Map<Element, Element | null>();
   const targets: Target[] = [];
-  for (const [item, rect] of nearby) {
+  for (const item of nearby.keys()) {
     if (!redundant.has(item)) {
-      targets.push({ item, rect, pinned: pinnedAncestor(item, known) !== null });
+      targets.push({ item, rect: zoneOf(item), pinned: pinnedAncestor(item, known) !== null });
     }
   }
   for (const player of players) {
@@ -245,7 +271,8 @@ export function collect({ root, pinnedOnly = false, reach = 1.2 }: Scope = {}): 
 
 /** Whether a click there would reach the target, or something is covering it. */
 export function isReachable({ item, rect, player }: Target): boolean {
-  const shown = intersection(rect, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+  const own = player ? rect : rectOf(item);
+  const shown = intersection(own, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
   if (area(shown) === 0) {
     return false;
   }
@@ -272,7 +299,7 @@ export function isReachable({ item, rect, player }: Target): boolean {
     return (
       parent !== null &&
       containsDeep(parent, box) &&
-      similarity(toRect(top.getBoundingClientRect()), rect) > 0.7
+      similarity(toRect(top.getBoundingClientRect()), own) > 0.7
     );
   });
 }

@@ -53,7 +53,7 @@ dialog.layer::backdrop { background: #05070cb3; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel {
   position: absolute; background: #12151c; border-radius: calc(20 * var(--u)); padding: calc(18 * var(--u));
-  box-shadow: 0 18px 60px #000c; overflow: auto; scrollbar-width: none;
+  box-shadow: 0 18px 60px #000c; overflow: auto; scrollbar-width: none; outline: 0;
 }
 h2 { font: 700 calc(15 * var(--u))/1.2 system-ui, sans-serif; color: var(--dim); margin: calc(12 * var(--u)) calc(4 * var(--u)) calc(8 * var(--u)); }
 .menu { right: calc(20 * var(--u)); top: calc(20 * var(--u)); bottom: calc(76 * var(--u)); width: min(calc(420 * var(--u)), 90vw); }

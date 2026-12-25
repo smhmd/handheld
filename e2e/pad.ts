@@ -41,8 +41,11 @@ export class FakePad {
       }
     });
     await cdp.send("Runtime.enable");
-    // Presses right after a page appears count as left over from the page before.
-    await page.waitForTimeout(CARRY_OVER_MS + 50);
+    // Presses right after a page appears count as left over from the page before. Timed inside the
+    // page, which can lag behind on a busy machine.
+    await page.waitForLoadState();
+    await pad.evaluate(`new Promise((done) => setTimeout(done, ${CARRY_OVER_MS + 100}))`);
+    await pad.sync();
     return pad;
   }
 

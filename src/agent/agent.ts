@@ -7,7 +7,7 @@ import {
   type AgentReply,
   type FocusInfo,
 } from "../shared/messages.ts";
-import { boxOf, collect, isClipped, isReachable, rectOf, type Target } from "./collect.ts";
+import { boxOf, collect, isClipped, isReachable, rectOf, type Target, zoneOf } from "./collect.ts";
 import {
   activeElement,
   closest,
@@ -66,7 +66,10 @@ function prominent(targets: readonly Target[]): Target | undefined {
   const own = targets.filter(({ item }) => !(item instanceof HTMLIFrameElement));
   const sizes = own.map(({ rect }) => area(rect)).sort((a, b) => a - b);
   const typical = sizes[Math.floor((sizes.length - 1) / 2)] ?? 0;
-  return own.find(({ rect }) => area(rect) >= typical * 0.6);
+  return own.find(
+    ({ item, rect }) =>
+      area(rect) >= typical * 0.6 && (nameOf(item) !== "" || rect.bottom - rect.top > 48),
+  );
 }
 
 function isSlider(element: Element | null): element is HTMLElement {
@@ -261,7 +264,7 @@ export class Agent {
   private focusRect(): Rect {
     const rect = this.player
       ? toRect(this.player.container.getBoundingClientRect())
-      : this.focus && rectOf(this.focus);
+      : this.focus && zoneOf(this.focus);
     // Removed and hidden elements have no box. The last one is where to look for a replacement.
     if (rect && area(rect) > 0) {
       this.lastRect = rect;
@@ -429,7 +432,7 @@ export class Agent {
       if (vertical && scroller && (tooFar || (target.pinned && !this.focusIsPinned()))) {
         break;
       }
-      const raw = { ...target, rect: rectOf(target.item) };
+      const raw = { ...target, rect: zoneOf(target.item) };
       // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
       if (isOnScreen(raw.rect) ? !isReachable(raw) : target.pinned || isClipped(raw)) {
         continue;
@@ -506,7 +509,7 @@ export class Agent {
   private nextRegion(): AgentOutcome {
     const banner = consentBanner();
     const regions = [...(banner ? [banner] : []), ...queryAll(REGIONS)].filter(
-      (region) => isVisible(region) && region.getBoundingClientRect().height > 20,
+      (region) => isVisible(region) && region.getBoundingClientRect().height > 8,
     );
     const { focus } = this;
     // The innermost region around the focus is the last one that contains it.
