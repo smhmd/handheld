@@ -16,7 +16,15 @@ import {
   type AgentReply,
   type FocusInfo,
 } from "../shared/messages.ts";
-import { cardAround, centralCard, findCards, type Card } from "./cards.ts";
+import {
+  cardAround,
+  cardHolds,
+  cardRect,
+  centralCard,
+  findCards,
+  type Card,
+  firstStop,
+} from "./cards.ts";
 import {
   boxOf,
   collect,
@@ -66,7 +74,6 @@ import {
 /** Further than this past the edge of the screen, a vertical move reads on instead of jumping. */
 const JUMP_LIMIT = 0.55;
 const PAGE_STEP = 0.5;
-const MANY_LINKS = 4;
 const SETTLE_MS = 150;
 /** How long after pressing play a starting video still counts as the one asked for. */
 const EXPECT_PLAY_MS = 5000;
@@ -91,23 +98,6 @@ function delta(dir: Direction): { x: number; y: number } {
     x: dir === "left" ? -1 : dir === "right" ? 1 : 0,
     y: dir === "up" ? -1 : dir === "down" ? 1 : 0,
   };
-}
-
-/** The first target of at least typical size, which passes over logos, icons and vote arrows. */
-function prominent(targets: readonly Target[]): Target | undefined {
-  const own = targets.filter(({ item }) => !(item instanceof HTMLIFrameElement));
-  const sizes = own.map(({ rect }) => area(rect)).sort((a, b) => a - b);
-  const typical = sizes[Math.floor((sizes.length - 1) / 2)] ?? 0;
-  return own.find(
-    ({ item, rect }) =>
-      area(rect) >= typical * 0.6 && (nameOf(item) !== "" || rect.bottom - rect.top > 48),
-  );
-}
-
-/** On a page of links, the content is a link. Buttons there are filters and menus. */
-function mainTarget(targets: readonly Target[]): Target | undefined {
-  const links = targets.filter(({ item }) => item.matches("a[href]"));
-  return prominent(links.length >= MANY_LINKS ? links : targets);
 }
 
 function isSlider(element: Element | null): element is HTMLElement {
@@ -155,6 +145,8 @@ export class Agent {
   private readonly scroller = new Scroller(() => this.focus);
   private focus: Element | null = null;
   private player: Player | null = null;
+  /** The card is a stretch of text, which has no main link. */
+  private isText = false;
   /** Set while the user is among a card's own small controls. */
   private inside: Element | null = null;
   /** Where the last move started, for turning back. */
@@ -207,7 +199,8 @@ export class Agent {
     const whole = this.inside ? null : this.card;
     return {
       ...describe(this.focus),
-      more: whole !== null && this.controlsIn(whole).length > 0,
+      ...(this.isText ? { kind: "text-block" as const } : {}),
+      more: whole !== null && !this.isText && this.controlsIn(whole).length > 0,
       inside: this.inside !== null,
     };
   }
@@ -317,7 +310,7 @@ export class Agent {
   private settleOn(target: Target, reveal: boolean): void {
     const card = this.controls
       ? undefined
-      : findCards(this.present()).find(({ element }) => containsDeep(element, target.item));
+      : findCards(this.present()).find(({ element }) => cardHolds(element, target.item));
     this.setFocus(card?.main ?? target, reveal, card ?? null);
   }
 
@@ -384,9 +377,7 @@ export class Agent {
   }
 
   private focusRect(): Rect {
-    const rect = this.card?.isConnected
-      ? toRect(this.card.getBoundingClientRect())
-      : this.controlRect();
+    const rect = this.card?.isConnected ? cardRect(this.card) : this.controlRect();
     // Removed and hidden elements have no box. The last one is where to look for a replacement.
     if (rect && area(rect) > 0) {
       this.lastRect = rect;
@@ -446,10 +437,11 @@ export class Agent {
   private setFocus(target: Target, reveal = true, card: Card | null = null): void {
     const element = target.item;
     this.cameFrom = null;
-    if (this.inside && !containsDeep(this.inside, element)) {
+    if (this.inside && !cardHolds(this.inside, element)) {
       this.inside = null;
     }
-    this.card = card?.element ?? null;
+    this.card = card && !card.isLoose ? card.element : null;
+    this.isText = card?.isText === true;
     this.focus = element;
     this.player = target.player ?? null;
     this.focusedAt = location.href;
@@ -458,8 +450,13 @@ export class Agent {
     if (reveal) {
       this.scroller.reveal(box);
     } else {
-      // Focus appeared here rather than travelling, so travel starts from here.
+      // Focus appeared here rather than travelling, so travel starts from here. Below something wide
+      // people expect the first item, not the one under its middle.
+      const from = this.focusRect();
       this.anchor = center(target.rect);
+      if (from.right - from.left > innerWidth * 0.5) {
+        this.anchor.x = from.left + 20;
+      }
     }
     this.ring.show(box);
     this.focusInPage(element);
@@ -475,9 +472,14 @@ export class Agent {
     this.settling = window.setTimeout(() => {
       const { focus } = this;
       if (focus?.isConnected && this.awake) {
-        this.hover.move(this.player ? null : focus, center(rectOf(focus)));
+        // A stretch of text is not one of its links, so none of them is hovered.
+        this.hover.move(this.player || this.isText ? null : focus, center(rectOf(focus)));
         // Previews can vanish as the pointer leaves what opened them, taking the focus along.
-        this.settling = window.setTimeout(() => this.check(), SETTLE_MS);
+        this.settling = window.setTimeout(() => {
+          this.check();
+          // Or reveal controls that change what can be done here.
+          this.emit({ type: "focus", focus: this.describeFocus() });
+        }, SETTLE_MS);
       }
     }, SETTLE_MS);
   }
@@ -514,19 +516,8 @@ export class Agent {
     if (recalled) {
       return recalled;
     }
-    const byPosition = targets.toSorted(
-      (a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left,
-    );
-    const main = queryAll("main, [role=main], article").find(isVisible);
-    const flowing = byPosition.filter(({ pinned }) => !pinned);
-    const inMain = main ? flowing.filter(({ item }) => containsDeep(main, item)) : [];
-    return (
-      byPosition.find((target) => target.player) ??
-      mainTarget(inMain) ??
-      mainTarget(flowing) ??
-      byPosition[0] ??
-      null
-    );
+    const main = queryAll("main, [role=main]").find(isVisible) ?? null;
+    return firstStop(findCards(targets), main)?.main ?? null;
   }
 
   /** The focused element is gone: take what now sits in its place, or start over on a new page. */
@@ -600,11 +591,14 @@ export class Agent {
       const { inside } = this;
       const within = this.toControl(
         dir,
-        targets.filter(({ item }) => item !== inside && containsDeep(inside, item)),
+        targets.filter(({ item }) => item !== inside && cardHolds(inside, item)),
         null,
       );
       if (within) {
         return within;
+      }
+      if (!vertical) {
+        return this.bump(dir);
       }
       // Past the last control in here is the way out, to whatever lies beyond.
       this.inside = null;
@@ -626,7 +620,10 @@ export class Agent {
     ) {
       return this.page(scroller, y);
     }
-    const moved = this.toStop(dir, targets, scroller);
+    // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
+    const moved =
+      this.toStop(dir, targets, scroller, !vertical) ??
+      (vertical ? null : (this.intoCard(dir, targets) ?? this.toStop(dir, targets, null)));
     if (moved) {
       return moved;
     }
@@ -635,6 +632,22 @@ export class Agent {
       return (this.focusIsPinned() ? this.intoPage() : null) ?? this.page(scroller, y);
     }
     return this.toControl(dir, targets, null) ?? this.bump(dir);
+  }
+
+  /** Sideways from a card with nothing beside it: on to its own controls that way. */
+  private intoCard(dir: Direction, targets: readonly Target[]): AgentOutcome | null {
+    const { focus } = this;
+    const whole = this.card ?? (focus && cardAround(focus));
+    if (!whole) {
+      return null;
+    }
+    const inner = targets.filter(({ item }) => item !== whole && cardHolds(whole, item));
+    // From the main link rather than the card's edge, so that right means right of it.
+    this.card = null;
+    const outcome = this.toControl(dir, inner, null);
+    this.card = outcome ? null : whole;
+    this.inside = outcome ? whole : null;
+    return outcome;
   }
 
   private bump(dir: Direction): AgentOutcome {
@@ -682,7 +695,7 @@ export class Agent {
         })),
       scroller,
     );
-    if (outcome && whole && this.focus && containsDeep(whole, this.focus)) {
+    if (outcome && whole && this.focus && cardHolds(whole, this.focus)) {
       this.inside = whole;
     }
     return outcome;
@@ -692,11 +705,12 @@ export class Agent {
     dir: Direction,
     targets: readonly Target[],
     scroller: Element | null,
+    sameRow = false,
   ): AgentOutcome | null {
     const { focus } = this;
     const stops = findCards(targets);
     const current = stops.find(
-      ({ element }) => element === this.card || (focus && containsDeep(element, focus)),
+      ({ element }) => element === this.card || (focus && cardHolds(element, focus)),
     );
     return this.travel(
       dir,
@@ -709,6 +723,7 @@ export class Agent {
           pinned: stop.main.pinned,
         })),
       scroller,
+      sameRow,
     );
   }
 
@@ -731,13 +746,15 @@ export class Agent {
       return NONE;
     }
     const whole = this.card ?? cardAround(focus);
-    const controls = whole ? this.controlsIn(whole) : [];
-    const first = controls[0];
+    const first = this.isText
+      ? this.present().find(({ item }) => item === focus)
+      : whole && this.controlsIn(whole)[0];
     if (!whole || !first) {
       // Nothing smaller in here. What a right click would do is the next best "more".
       return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
     }
     this.setFocus(first);
+    this.isText = false;
     this.inside = whole;
     this.anchor = center(first.rect);
     return MOVED;
@@ -745,7 +762,7 @@ export class Agent {
 
   /** A card's controls other than the one A already presses, in reading order. */
   private controlsIn(whole: Element): Target[] {
-    const box = toRect(whole.getBoundingClientRect());
+    const box = cardRect(whole);
     return this.present()
       .filter(
         ({ item, rect, twins }) =>
@@ -754,7 +771,7 @@ export class Agent {
           similarity(rect, box) < 0.7 &&
           item !== this.focus &&
           !twins?.some((twin) => twin.item === this.focus) &&
-          containsDeep(whole, item),
+          cardHolds(whole, item),
       )
       .toSorted((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
   }
@@ -799,6 +816,7 @@ export class Agent {
     from: Rect | null,
     options: Candidate<{ target: Target; card: Card | null }>[],
     scroller: Element | null,
+    sameRow = false,
   ): AgentOutcome | null {
     const pinned = this.focusIsPinned();
     const { y } = delta(dir);
@@ -809,6 +827,7 @@ export class Agent {
     const ranked = rankCandidates(this.settled(from ?? this.focusRect(), pinned), dir, options, {
       anchor: vertical ? this.anchor.x : this.anchor.y,
       sourcePinned: pinned,
+      sameRow,
     });
     for (const { item, rect } of ranked.slice(0, 40)) {
       const { target, card } = item;
@@ -912,7 +931,7 @@ export class Agent {
       return { type: "edge" };
     }
     this.anchor.y = center(nearest.rect).y;
-    const card = findCards(onScreen).find(({ element }) => containsDeep(element, nearest.item));
+    const card = findCards(onScreen).find(({ element }) => cardHolds(element, nearest.item));
     return this.arrive(card?.main ?? nearest, card ?? null);
   }
 
@@ -960,6 +979,9 @@ export class Agent {
       return landed === MOVED ? landed : { type: "edge" };
     }
     this.ring.play("press");
+    if (this.isText) {
+      return this.lookInside();
+    }
     if (this.player) {
       return { type: "player" };
     }
@@ -1117,13 +1139,16 @@ export class Agent {
   /** Apps show results without loading a page. Go to them, rather than staying on the search box. */
   private awaitResults(field: Element): void {
     const from = location.href;
-    for (const delay of [500, 1200, 2500]) {
+    const delays = [400, 900, 1600, 2600, 4000];
+    for (const delay of delays) {
       setTimeout(() => {
         if (!this.awake || this.focus !== field || location.href === from) {
           return;
         }
         const first = this.firstTarget();
-        if (first && first.item !== field) {
+        // Until they arrive, the first thing on the page is some button around them.
+        const isResult = first?.item.matches("a[href]") === true && !first.pinned;
+        if (first && first.item !== field && (isResult || delay === delays.at(-1))) {
           this.settleOn(first, false);
           this.emit({ type: "focus", focus: this.describeFocus() });
         }

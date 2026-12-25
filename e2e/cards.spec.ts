@@ -210,3 +210,97 @@ test("a shelf with only two videos still has two cards", async ({ openTestPage, 
   await pad.flick("down");
   expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe("/v2");
 });
+
+test("right from a story goes to its own links, not to the far corner", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<li style="display:flex;gap:12px;padding:6px"><a id="v${i}" href="#v${i}" title="Vote">^</a><a id="s${i}" href="/s${i}">Story number ${i} with a headline</a><a id="d${i}" href="/d${i}">site${i}.com</a></li>`,
+  ).join("");
+  const page = await openTestPage(
+    `<!doctype html><title>List</title><style>ul{list-style:none;padding:0;width:700px}</style><header style="text-align:right"><a id="login" href="/login">Log in</a></header><main><ul>${rows}</ul></main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down", 3);
+  const story = (await active(page))?.slice(1);
+  await pad.tap("right");
+  expect(await active(page)).toBe(`d${story}`);
+  await pad.tap("left");
+  expect(await active(page)).toBe(`s${story}`);
+  await pad.tap("down");
+  expect(await active(page)).toBe(`s${Number(story) + 1}`);
+});
+
+test("a story's separate line of links belongs to it, and can be reached", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `<tr class="story"><td>${i + 1}.</td><td><a id="s${i}" href="/s${i}">Headline number ${i} of the day</a></td></tr><tr><td></td><td class="sub"><span>9 points by <a id="u${i}" href="/u${i}">someone</a> <a id="c${i}" href="/c${i}">12 comments</a></span></td></tr><tr class="gap" style="height:5px"></tr>`,
+  ).join("");
+  const page = await openTestPage(
+    `<!doctype html><title>News</title><style>.sub{font-size:9px}</style><table width="700"><tbody>${rows}</tbody></table>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down", 5);
+  // One press per story.
+  expect(await active(page)).toBe("s4");
+  await pad.tap("x");
+  await pad.tap("right");
+  expect(await active(page)).toBe("c4");
+  await pad.tap("right", 2);
+  expect(await active(page)).toBe("c4");
+  await pad.tap("b");
+  expect(await active(page)).toBe("s4");
+});
+
+test("text is read paragraph by paragraph, and A goes to the links in one", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const words = "Plain words that go on for a while to fill the line. ".repeat(6);
+  const page =
+    await openTestPage(`<!doctype html><title>Article</title><style>main{width:640px;font:16px/1.5 serif}</style>
+    <nav><a href="/">Home</a> <a href="/n">News</a></nav><main><h1>Title</h1>
+    <p>${words} <a id="a1" href="/a1">first</a> and <a id="a2" href="/a2">second</a> ${words}</p>
+    <p>${words} <a id="b1" href="/b1">only</a></p><p>${words}</p><p><a id="c1" href="/c1">x</a> ${words} <a id="c2" href="/c2">y</a></p></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await expect.poll(() => pad.hud()).toContain("Look inside");
+  expect((await pad.ring())?.width).toBeGreaterThan(600);
+  await pad.tap("a");
+  expect(await active(page)).toBe("a1");
+  await pad.tap("right");
+  expect(await active(page)).toBe("a2");
+  await pad.tap("b");
+  await pad.tap("down");
+  expect(await active(page)).toBe("b1");
+  await pad.tap("down");
+  await expect.poll(async () => (await pad.ring())?.width ?? 0).toBeGreaterThan(600);
+});
+
+test("below something wide comes the first item, not the middle one", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    videos.replace(
+      '<div id="grid">',
+      '<p><a id="hero" href="/hero" style="display:block;height:120px;background:#abc">Featured</a></p><div id="grid">',
+    ),
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("up");
+  expect(await active(page)).toBe("hero");
+  await page.reload();
+  await page.waitForTimeout(400);
+  await pad.tap("up");
+  await pad.tap("down");
+  expect(await active(page)).toBe("v0");
+});

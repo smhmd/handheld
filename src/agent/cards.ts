@@ -1,6 +1,6 @@
 import { area, center, type Rect, similarity, toRect } from "../shared/geometry.ts";
 import { type Target } from "./collect.ts";
-import { containsDeep, parentOf } from "./dom.ts";
+import { closest, containsDeep, nameOf, parentOf } from "./dom.ts";
 
 /**
  * Pages repeat themselves: a grid of videos, a feed of posts, a list of results. A card is one of
@@ -13,9 +13,14 @@ export interface Card {
   rect: Rect;
   /** What A does on the card. */
   main: Target;
+  /** Only a control on its own, listed here because it is a stop too. */
+  isLoose?: boolean;
+  /** A stretch of text with several links. A goes in, since no one link is the main one. */
+  isText?: boolean;
 }
 
 const MIN_SIBLINGS = 3;
+const ROW_HEIGHT = 64;
 /** Two alike are enough when they are large and of matching size, as in a shelf of two videos. */
 const PAIR_SCREEN_SHARE = 0.06;
 const MAX_CLIMB = 14;
@@ -111,6 +116,13 @@ export function cardAround(element: Element): Element | null {
   return found?.element ?? null;
 }
 
+/** In a row, what it is about comes first: the file before its last change, the title before its site. */
+function leadingLink(targets: readonly Target[]): Target | undefined {
+  return targets
+    .filter(({ item }) => item.matches("a[href]") && (item.textContent?.trim().length ?? 0) > 1)
+    .toSorted((a, b) => a.rect.left - b.rect.left)[0];
+}
+
 function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target | undefined {
   const bySize = targets.toSorted((a, b) => area(b.rect) - area(a.rect));
   return (
@@ -120,9 +132,78 @@ function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target |
       ({ item }) =>
         item.matches("h1 a, h2 a, h3 a, h4 a, a:has(h1, h2, h3, h4)") && card.contains(item),
     ) ??
+    (rect.bottom - rect.top < ROW_HEIGHT ? leadingLink(targets) : undefined) ??
     bySize.find(({ item }) => item.matches("a[href]")) ??
     bySize[0]
   );
+}
+
+/**
+ * What sits right under a card and belongs to it, though the page made it a separate row: the points
+ * and comments under a story, for example. Kept by card element, which stands for the whole card.
+ */
+const tails = new WeakMap<Element, Element[]>();
+
+function partsOf(card: Element): Element[] {
+  return [card, ...(tails.get(card) ?? []).filter((part) => part.isConnected)];
+}
+
+export function cardHolds(card: Element, element: Element): boolean {
+  return partsOf(card).some((part) => containsDeep(part, element));
+}
+
+export function cardRect(card: Element): Rect {
+  return partsOf(card)
+    .map((part) => toRect(part.getBoundingClientRect()))
+    .filter((rect) => area(rect) > 0)
+    .reduce(
+      (all, rect) => ({
+        left: Math.min(all.left, rect.left),
+        top: Math.min(all.top, rect.top),
+        right: Math.max(all.right, rect.right),
+        bottom: Math.max(all.bottom, rect.bottom),
+      }),
+      { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+    );
+}
+
+const TAIL_GAP = 12;
+
+/** The card this row trails after, if any: a sibling directly above it. */
+function cardAbove(row: Element, cards: ReadonlyMap<Element, unknown>): Element | null {
+  for (
+    let above = row.previousElementSibling, steps = 0;
+    above && steps < 3;
+    above = above.previousElementSibling, steps += 1
+  ) {
+    // Rows trail after rows. A paragraph under a picture is not part of it.
+    if (cards.has(above) && above.localName === row.localName) {
+      const gap = row.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+      return Math.abs(gap) < TAIL_GAP ? above : null;
+    }
+  }
+  return null;
+}
+
+/** The paragraph, cell or line that holds a link in running text. */
+function blockAround(element: Element): Element {
+  let block = element;
+  if (!getComputedStyle(element).display.startsWith("inline")) {
+    return element;
+  }
+  for (let parent = parentOf(element); parent; parent = parentOf(parent)) {
+    block = parent;
+    if (!getComputedStyle(parent).display.startsWith("inline")) {
+      break;
+    }
+  }
+  return block;
+}
+
+/** Whether a block is something to read with links in it, rather than a row of links. */
+function isProse(block: Element, links: readonly Target[]): boolean {
+  const inLinks = links.reduce((sum, { item }) => sum + (item.textContent?.length ?? 0), 0);
+  return links.length > 1 && (block.textContent?.length ?? 0) - inLinks > inLinks;
 }
 
 /** Whether a target is worth stopping at when it belongs to no card. */
@@ -135,39 +216,104 @@ function standsAlone({ item, rect, player, plays }: Target): boolean {
 }
 
 function standalone(target: Target): Card {
-  return { element: target.item, rect: target.rect, main: target };
+  return { element: target.item, rect: target.rect, main: target, isLoose: true };
 }
 
+/** Every stop among some targets. Between them they hold every target, so none is out of reach. */
 export function findCards(targets: readonly Target[]): Card[] {
   const groups = new Map<Element, Target[]>();
-  const loose: Card[] = [];
+  const small: Target[] = [];
+  const cards: Card[] = [];
   for (const target of targets) {
     const element = cardAround(target.item);
     if (element) {
       groups.set(element, [...(groups.get(element) ?? []), target]);
     } else if (standsAlone(target)) {
-      loose.push(standalone(target));
+      cards.push(standalone(target));
+    } else {
+      small.push(target);
     }
   }
-  const cards: Card[] = [];
+  // Small links that are in no card trail after one, or make up a stretch of text.
+  const blocks = new Map<Element, Target[]>();
+  for (const target of small) {
+    const block = blockAround(target.item);
+    const row = [block, parentOf(block), parentOf(parentOf(block) ?? block)].find(
+      (candidate) => candidate !== null && cardAbove(candidate, groups) !== null,
+    );
+    const above = row && cardAbove(row, groups);
+    if (row && above) {
+      tails.set(above, [...new Set([...(tails.get(above) ?? []), row])]);
+      groups.get(above)?.push(target);
+    } else {
+      blocks.set(block, [...(blocks.get(block) ?? []), target]);
+    }
+  }
+  for (const [element, members] of blocks) {
+    const [first] = members;
+    if (!first || !isProse(element, members)) {
+      cards.push(...members.map(standalone));
+    } else {
+      const rect = toRect(element.getBoundingClientRect());
+      cards.push({ element, rect, main: first, isText: true });
+    }
+  }
   for (const [element, members] of groups) {
-    const rect = toRect(element.getBoundingClientRect());
-    const main = mainOf(element, rect, members);
+    const rect = cardRect(element);
+    const own = members.filter(({ item }) => containsDeep(element, item));
+    const main = mainOf(element, rect, own.length > 0 ? own : members);
+    if (!main) {
+      continue;
+    }
     const isText =
-      main &&
       area(rect) > innerWidth * innerHeight * TEXT_BOX.screen &&
       area(main.rect) < area(rect) * TEXT_BOX.main;
     if (isText) {
-      loose.push(...members.filter(standsAlone).map(standalone));
-    } else if (main) {
+      cards.push(...members.map(standalone));
+    } else {
       cards.push({ element, rect: area(rect) > 0 ? rect : main.rect, main });
     }
   }
   // Something large and loose may contain cards, such as a focusable feed. The cards win.
-  return [
-    ...cards,
-    ...loose.filter(({ element }) => !cards.some((card) => containsDeep(element, card.element))),
-  ];
+  return cards.filter(
+    ({ element, isLoose }) =>
+      !isLoose ||
+      !cards.some((card) => card.element !== element && containsDeep(element, card.element)),
+  );
+}
+
+/** Around the content rather than part of it. */
+const FRAME =
+  "nav, header, footer, aside, [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [role=search]";
+
+/** Where to start on a page: the first item of its content, the same on every visit. */
+export function firstStop(stops: readonly Card[], main: Element | null): Card | undefined {
+  const flowing = stops.filter(({ main: { pinned } }) => !pinned);
+  const ordered = (flowing.length > 0 ? flowing : stops).toSorted(
+    (a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left,
+  );
+  const inContent = ordered.filter(({ element }) => {
+    const frame = closest(element, FRAME);
+    return main ? containsDeep(main, element) && !(frame && containsDeep(main, frame)) : !frame;
+  });
+  const named = inContent.filter(({ main: { item, player } }) => player ?? nameOf(item) !== "");
+  const items = named.filter(({ isLoose, isText }) => !isLoose && !isText);
+  // The content is what the page has most of. A sidebar may start higher up, but it is smaller.
+  const families = new Map<string, Card[]>();
+  for (const item of items) {
+    const look = looks(item.element);
+    families.set(look, [...(families.get(look) ?? []), item]);
+  }
+  const weight = (family: readonly Card[]): number =>
+    family.length * family.reduce((sum, { rect }) => sum + area(rect), 0);
+  const [content] = [...families.values()].toSorted((a, b) => weight(b) - weight(a));
+  return (
+    named.find(({ main: { player } }) => player) ??
+    (content && content.length > 1 ? content[0] : undefined) ??
+    named[0] ??
+    inContent[0] ??
+    ordered[0]
+  );
 }
 
 /** The card nearest the middle of the screen, where someone who just scrolled is looking. */

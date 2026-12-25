@@ -269,6 +269,7 @@ test("a frame without an address of its own can be entered too", async ({
   const page =
     await openTestPage(`<!doctype html><title>Srcdoc</title><main><p><a id="before" href="#">Before</a></p>
     <iframe id="frame" srcdoc="<button id=inside>In frame</button>" width="400" height="120"></iframe><p style="height:1500px">Text</p></main>`);
+  await expect(page.frameLocator("#frame").locator("#inside")).toBeVisible();
   const pad = await connectPad(page);
   await pad.tap("down", 2);
   await expect(page.frameLocator("#frame").locator("#inside")).toBeFocused();

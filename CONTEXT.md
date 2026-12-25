@@ -14,7 +14,13 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Target**: something on a page that focus can land on. One card or player is one target, even when built from several links.
 
-**Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike. Its main target is what A does on it. The stick moves by card, the D-pad by target.
+**Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike. Its main target is what A does on it.
+
+**Stop**: where a move can land: a card, or a target that is in no card.
+
+**Inside**: focus is among a card's own small targets, after stepping in with X or sideways.
+
+**Tap** and **hold**: the two things a button can do. Taps act on the page, holds on the browser.
 
 **Focus**: the target the pad points at, marked by the **ring**. Usually, but not always, also the DOM's focused element. _Avoid_: selection.
 
@@ -27,6 +33,8 @@ Browsing any web page with a controller, the way a console or TV interface works
 **Remote**: the layer that turns the pad into a media remote.
 
 **Player**: a video plus the site's controls around it, treated as one target.
+
+**Overlay**: something drawn over the page that takes over the pad and works like a keyboard-driven menu: quick menu, launcher, help.
 
 **Launcher**: the overlay for going somewhere: address, search, tabs, bookmarks.
 

@@ -2,7 +2,16 @@ import { type Direction } from "../pad/buttons.ts";
 
 /** What the ring is on, enough to word the prompts. */
 export interface FocusInfo {
-  kind: "link" | "button" | "text" | "toggle" | "select" | "slider" | "player" | "frame";
+  kind:
+    | "link"
+    | "button"
+    | "text"
+    | "text-block"
+    | "toggle"
+    | "select"
+    | "slider"
+    | "player"
+    | "frame";
   label: string;
   /** Focus is on a whole card that has smaller controls to look at. */
   more: boolean;

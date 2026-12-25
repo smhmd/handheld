@@ -16,23 +16,30 @@ On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad wit
 
 Names are Xbox ones. The prompts on screen follow your controller, and buttons can be changed in settings.
 
-| Input             | On a page                                        | In a video                      | On the keyboard |
-| ----------------- | ------------------------------------------------ | ------------------------------- | --------------- |
-| Left stick        | Jump between items: videos, posts, results       | Seek 10 s                       | Move            |
-| D-pad             | Move to anything, including buttons on an item   | Seek 10 s, up for site controls | Move            |
-| Right stick       | Scroll, then focus what is in the middle         | Volume                          |                 |
-| A                 | Open, select                                     | Play, pause                     | Type            |
-| B                 | Close what is open, else go back                 | Leave                           | Close           |
-| X                 | Open link in background, or right-click          | Captions, or Skip when offered  | Delete          |
-| Y                 | Search, addresses, tabs, bookmarks               | Fullscreen                      | Space           |
-| LB, RB            | Previous, next tab                               | Seek 30 s                       | Move the caret  |
-| LT, RT            | Scroll fast                                      | Scrub                           | Shift, symbols  |
-| LS, RS (press)    | Search this site, free cursor                    |                                 | Caps lock       |
-| View              | Next part of the page                            |                                 | Voice           |
-| Menu              | Quick menu                                       | Quick menu                      | Enter           |
-| View + Menu, held | Give the controller to the page, or take it back |                                 |                 |
+**A tap acts on the page. Holding acts on the browser.**
 
-The stick and D-pad can trade places in settings. A page that is about one video opens the video controls by itself; down goes on to the page below it.
+| Input                | Tap                                 | Hold                                             |
+| -------------------- | ----------------------------------- | ------------------------------------------------ |
+| D-pad, left stick    | Move between items, or controls     | Repeats                                          |
+| Right stick, LT, RT  | Scroll, faster the further you push |                                                  |
+| A                    | Open, select                        |                                                  |
+| B                    | Close what is open, else go back    | Close tab                                        |
+| X                    | Look inside an item, and out again  | Open in new tab                                  |
+| Y                    | Search this site                    | Address and tabs                                 |
+| LB, RB               | Previous, next tab                  |                                                  |
+| View                 | Next part of the page               | New tab                                          |
+| Menu                 | Quick menu                          | Reopen closed tab                                |
+| Left stick, pressed  | Top of the page, and back           |                                                  |
+| Right stick, pressed | Cursor, on and off                  |                                                  |
+| View + Menu          |                                     | Give the controller to the page, or take it back |
+
+Moving goes from item to item: a video, a post, a story. To reach the small buttons on one, press X, or go sideways where nothing else is beside it. If there is no item that way, it takes any link or button that is, so a bump means there is nothing there.
+
+With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
+
+In a video, A plays and pauses, left and right seek, X is captions or Skip, View is fullscreen, and up goes to the site's own buttons. In fullscreen the bumpers seek 30 seconds, the triggers scrub, and the right stick is the volume. A page about one video opens these controls by itself; down goes on to the page.
+
+On the on-screen keyboard, X deletes, Y is space, LB and RB move the caret, LT is shift, RT symbols, View is voice and Menu is enter.
 
 Cloud gaming and games that fill the page get the controller automatically. If a page is judged wrongly, hold View + Menu; the choice is remembered for that site.
 
@@ -50,12 +57,13 @@ Nothing leaves the browser, with one exception: voice typing uses Chrome's speec
 
 - `src/pad/`: reading the controller. Presses, repeats, deadzone, glyphs. No DOM.
 - `src/agent/`: works one frame's document. Finds targets, moves focus, scrolls, clicks, types, drives players.
-- `src/host/`: runs in the top frame. Input loop, layers (keyboard, launcher, menu, player, cursor), HUD.
+- `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD.
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).
 - `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
 - `src/offscreen/`: speech recognition, and reading the pad on browser pages.
-- `src/options/`, `src/popup/`: settings, in React and Tailwind. `start.html` is the pad's new tab page.
+- `src/overlays/`: quick menu, launcher and help, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
+- `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
 - `src/shared/`: settings, messages, spatial scoring.
 - `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
 

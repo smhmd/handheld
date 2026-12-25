@@ -56,6 +56,7 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
   button: "Select",
   text: "Type",
+  "text-block": "Look inside",
   toggle: "Toggle",
   select: "Choose",
   slider: "Adjust",
@@ -599,6 +600,7 @@ export class Host implements HostApi {
     if (this.layers.some((layer) => layer instanceof PlayerLayer)) {
       return;
     }
+    this.remotePage = this.player?.page ?? this.remotePage;
     // Underneath anything the user has open: a video may only now have gone fullscreen.
     this.layers.unshift(new PlayerLayer(this, isPage));
     this.sendScroll(0, 0);

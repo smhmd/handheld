@@ -69,6 +69,22 @@ test("a page that is about a video opens the remote without a press", async ({
   expect(await pad.hud()).not.toContain("Pause");
 });
 
+test("a video its site hides until it plays can still be started", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  // YouTube keeps the element far above its place until then.
+  const page = await openTestPage(
+    site.replace(
+      "<video>",
+      '<video style="position:absolute;top:-900px" onplay="this.style.top=0">',
+    ),
+  );
+  const pad = await connectPad(page);
+  await play(page, pad);
+  await expect.poll(() => pad.hud()).toContain("Pause");
+});
+
 test("fullscreen uses the site's own button, and B leaves it", async ({
   openTestPage,
   connectPad,

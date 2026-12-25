@@ -99,7 +99,7 @@ export function rankCandidates<T>(
   source: Rect,
   dir: Direction,
   candidates: readonly Candidate<T>[],
-  options: { anchor?: number; sourcePinned?: boolean } = {},
+  options: { anchor?: number; sourcePinned?: boolean; sameRow?: boolean } = {},
 ): Candidate<T>[] {
   const vertical = dir === "up" || dir === "down";
   const from = along(source, dir);
@@ -138,6 +138,9 @@ export function rankCandidates<T>(
     const inLine = overlap(from, to) > 1;
     let score = ahead + sideways * (inLine ? IN_LINE_WEIGHT : OFF_LINE_WEIGHT);
     if (!inLine && !vertical) {
+      if (options.sameRow) {
+        continue;
+      }
       score += OFF_ROW_PENALTY;
     }
     if (vertical && candidate.pinned && !options.sourcePinned) {

@@ -133,6 +133,15 @@ for (const seed of SEEDS) {
       await page.waitForTimeout(200);
     }
     expect(await pad.isPlain(), `stuck after ${trail.join(", ")}`).toBe(true);
+    // The menu may have given the controller to the page. Holding both takes it back.
+    const isGivenAway = await pad.evaluate<boolean>(
+      `chrome.storage.local.get("settings").then(({ settings }) => settings?.sites?.[location.hostname] === "off")`,
+    );
+    if (isGivenAway) {
+      await pad.down("view", "menu");
+      await page.waitForTimeout(900);
+      await pad.up("view", "menu");
+    }
     // And the pad still moves focus, once past any long text. Inside the frame, the ring is its own.
     const isFocused = async () =>
       (await pad.ring()) !== null ||

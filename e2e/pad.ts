@@ -211,7 +211,7 @@ export class FakePad {
     // Resolves once this state has been read and acted on, however slow the machine is.
     const seen = `new Promise((done) => {
       let reads = 0;
-      globalThis.padReads.push(() => { reads += 1; if (reads === 3) done(); return reads === 3; });
+      (globalThis.padReads ??= []).push(() => { reads += 1; if (reads === 3) done(); return reads === 3; });
       setTimeout(done, 1500);
     })`;
     try {

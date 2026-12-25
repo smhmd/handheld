@@ -36,7 +36,7 @@ See the table in the README.
 5. Fixed bars are chosen only when the page itself has nothing further that way.
 6. If focus has scrolled off, the next press re-anchors on screen. It never activates something unseen.
 
-7. The stick moves by card and passes over the small controls inside; the D-pad finishes a card's controls before leaving it.
+7. See ADR 0006 for how a move is chosen.
 8. After free scrolling, focus goes to what is in the middle of the screen, preferring videos.
 9. A play button covers its whole poster, since before playing there may be no video element.
 10. An answer that arrives after something else has opened must not open anything itself.
@@ -58,6 +58,15 @@ Tried on Wikipedia, Hacker News, YouTube, BBC, GitHub, MDN, Twitch and DuckDuckG
 - Hover previews cover the card that opened them and vanish when left. Keep the card's other links as stand-ins.
 - Headers that slide away with a transform are still pinned.
 - Players may go fullscreen on an outer wrapper, with their controls faded out.
+
+A playtester who saw only a screenshot and the rules guessed the presses for seven goals on six live sites and was right once. Every fixture was green at the time. Fixed since, each with a test:
+
+- Small links in no card were out of reach: rows trailing a card now belong to it, and a paragraph with links is a stop that A goes into.
+- The start depended on sizes at that moment. It is now the first item of the page's largest family of items.
+- Below something wide, people expect the first item, not the one under its middle.
+- `body` may carry the page's overflow while the window does the scrolling (x.com). Scrolling `body` then does nothing.
+
+Worth repeating after changes to movement. Load at most two sites at once: more, and pages arrive half finished and mislead.
 
 ## Not yet tried
 
