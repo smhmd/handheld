@@ -50,6 +50,13 @@ export function center(rect: Rect): { x: number; y: number } {
   return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
 }
 
+/** The empty space between two boxes, 0 if they touch. */
+export function gap(a: Rect, b: Rect): number {
+  const x = Math.max(0, a.left - b.right, b.left - a.right);
+  const y = Math.max(0, a.top - b.bottom, b.top - a.bottom);
+  return Math.hypot(x, y);
+}
+
 /** A rect seen along the direction of travel: `near` faces the source, `start`/`end` run across. */
 interface Span {
   near: number;
@@ -127,12 +134,12 @@ export function rankCandidates<T>(
     if (!isAhead && !wraps) {
       continue;
     }
-    const gap = wraps ? to.far - from.far : Math.max(0, to.near - from.far);
+    const ahead = wraps ? to.far - from.far : Math.max(0, to.near - from.far);
     const sideways = Math.max(0, to.start - anchor, anchor - to.end);
     const inLine = overlap(from, to) > 1;
-    let score = gap + sideways * (inLine ? IN_LINE_WEIGHT : OFF_LINE_WEIGHT);
+    let score = ahead + sideways * (inLine ? IN_LINE_WEIGHT : OFF_LINE_WEIGHT);
     if (!inLine && !vertical) {
-      if (sideways > gap + OFF_ROW_REACH) {
+      if (sideways > ahead + OFF_ROW_REACH) {
         continue;
       }
       score += OFF_ROW_PENALTY;

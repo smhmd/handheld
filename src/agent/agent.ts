@@ -1,5 +1,5 @@
 import { type Direction } from "../pad/buttons.ts";
-import { area, center, rankCandidates, toRect, type Rect } from "../shared/geometry.ts";
+import { area, center, gap, rankCandidates, toRect, type Rect } from "../shared/geometry.ts";
 import {
   type AgentCommand,
   type AgentEvent,
@@ -318,7 +318,7 @@ export class Agent {
     return collect({
       root,
       pinnedOnly: !root && isPageCovered(),
-      faded: this.controls !== null,
+      controls: this.controls !== null,
       ...(reach === undefined ? {} : { reach }),
     });
   }
@@ -395,8 +395,7 @@ export class Agent {
   /** The focused element is gone: take what now sits in its place, or start over on a new page. */
   private recover(): void {
     const from = this.lastRect;
-    const distance = ({ rect }: Target): number =>
-      from ? Math.hypot(rect.left - from.left, rect.top - from.top) : 0;
+    const distance = ({ rect }: Target): number => (from ? gap(rect, from) : 0);
     const nearest =
       location.href === this.focusedAt
         ? this.targets(0)

@@ -637,7 +637,9 @@ export class Host implements HostApi {
       add("secondary", "New tab");
     }
     add("launcher", "Search");
-    prompts.push({ glyphs: ["lb", "rb"], label: "Tabs" });
+    if (bindings.lb === "previous-tab" && bindings.rb === "next-tab") {
+      prompts.push({ glyphs: ["lb", "rb"], label: "Tabs" });
+    }
     add("menu", "Menu");
     return prompts;
   }

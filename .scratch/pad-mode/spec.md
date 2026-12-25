@@ -1,6 +1,6 @@
 # Pad Mode: spec and plan
 
-Status: ready-for-agent
+Status: ready-for-human
 
 Vocabulary is in `CONTEXT.md`, decisions in `docs/adr/`.
 
@@ -54,6 +54,20 @@ Prior art:
 3. Yielding, frames, tabs, launcher, menu.
 4. Keyboard, voice, player, cursor, feedback.
 5. Settings page, start page, rescue. Then real sites.
+
+## Learned from real sites
+
+Tried on Wikipedia, Hacker News, YouTube, BBC, GitHub, MDN, Twitch and DuckDuckGo. Each rule below has a test.
+
+- Start on the first link of typical size, not the first element: otherwise logos and vote arrows set the column.
+- Focus a field together with its label, or a small checkbox at the end of a row gets skipped.
+- Hover previews cover the card that opened them and vanish when left. Keep the card's other links as stand-ins.
+- Headers that slide away with a transform are still pinned.
+- Players may go fullscreen on an outer wrapper, with their controls faded out.
+
+## Not yet tried
+
+Needs a person with the hardware or an account: a physical controller (rumble, Steam Input, each brand's ids), real speech, xCloud and GeForce Now, Netflix seeking, Plex and Jellyfin. Reddit blocked the test browser.
 
 ## Not possible
 

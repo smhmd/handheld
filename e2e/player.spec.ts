@@ -17,8 +17,8 @@ const media = `<script>
 
 const site = `<!doctype html><title>Video</title><style>body{margin:0}#player{position:relative;width:800px;height:450px;background:#000}
   video{width:100%;height:100%}#bar{position:absolute;bottom:0;left:0;opacity:0}#bar:focus-within{opacity:1}</style>
-  <main><div id="player"><video></video><div id="bar"><button id="quality" onclick="document.title='Quality'">Quality</button>
-  <button id="full" aria-label="Full screen" onclick="document.fullscreenElement?document.exitFullscreen():player.requestFullscreen()">[]</button></div></div>
+  <main><div id="shell"><div id="player"><video></video><div id="bar"><button id="quality" onclick="document.title='Quality'">Quality</button>
+  <button id="full" aria-label="Full screen" onclick="document.fullscreenElement?document.exitFullscreen():shell.requestFullscreen()">[]</button></div></div></div>
   <p><a id="next" href="#n">Next video</a></p></main>${media}`;
 
 const state = (page: Page) =>
@@ -71,7 +71,7 @@ test("fullscreen uses the site's own button, and B leaves it", async ({
   const pad = await connectPad(page);
   await play(page, pad);
   await pad.tap("y");
-  await expect.poll(async () => (await state(page)).full).toBe("player");
+  await expect.poll(async () => (await state(page)).full).toBe("shell");
   expect(await pad.hud()).toContain("Exit fullscreen");
   await pad.tap("b");
   await expect.poll(async () => (await state(page)).full).toBeNull();
@@ -85,6 +85,8 @@ test("down reaches the site's controls and B returns to the remote", async ({
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
+  await pad.tap("y");
+  await expect.poll(async () => (await state(page)).full).toBe("shell");
   await pad.tap("down");
   await expect.poll(() => pad.hud()).toContain("Done");
   // The controls have faded out by now, and focusing one brings them back.

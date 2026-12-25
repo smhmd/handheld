@@ -1,6 +1,7 @@
 import {
   area,
   center,
+  gap,
   intersection,
   similarity,
   toRect,
@@ -153,12 +154,6 @@ function clickableBySight(taken: Set<Element>): Element[] {
   return labelled.filter((element) => ![...taken].some((other) => element.contains(other)));
 }
 
-function gap(a: Rect, b: Rect): number {
-  const x = Math.max(0, a.left - b.right, b.left - a.right);
-  const y = Math.max(0, a.top - b.bottom, b.top - a.bottom);
-  return Math.hypot(x, y);
-}
-
 /** A thumbnail may still carry a little text, such as a video's length. */
 function isPicture(link: Element): boolean {
   const text = link.textContent?.trim() ?? "";
@@ -203,8 +198,8 @@ export interface Scope {
   root?: Element | null;
   /** The page is behind an overlay, so only things on the overlay count. */
   pinnedOnly?: boolean;
-  /** Count controls that have faded out, as players' do. Focusing one brings them back. */
-  faded?: boolean;
+  /** Look among a player's controls, even faded out. Focusing one brings them back. */
+  controls?: boolean;
   /** Include targets this many screens beyond the edges. */
   reach?: number;
 }
@@ -212,7 +207,7 @@ export interface Scope {
 export function collect({
   root,
   pinnedOnly = false,
-  faded = false,
+  controls = false,
   reach = 1.2,
 }: Scope = {}): Target[] {
   const limits: Rect = {
@@ -221,9 +216,10 @@ export function collect({
     top: -innerHeight * reach,
     bottom: innerHeight * (1 + reach),
   };
-  const players = findPlayers().filter(
-    ({ container }) => !root || (root !== container && containsDeep(root, container)),
-  );
+  // Among a player's own controls, the player is no longer one thing.
+  const players = controls
+    ? []
+    : findPlayers().filter(({ container }) => !root || containsDeep(root, container));
   const nearby = new Map<Element, Rect>();
   for (const element of queryAll(INTERACTIVE)) {
     const rect = rectOf(element);
@@ -236,13 +232,13 @@ export function collect({
       rect.right > limits.left &&
       rect.left < limits.right &&
       (!root || containsDeep(root, element)) &&
-      isUsable(element, faded)
+      isUsable(element, controls)
     ) {
       nearby.set(element, rect);
     }
   }
   for (const element of clickableBySight(new Set(nearby.keys()))) {
-    if ((!root || containsDeep(root, element)) && isUsable(element, faded)) {
+    if ((!root || containsDeep(root, element)) && isUsable(element, controls)) {
       nearby.set(element, rectOf(element));
     }
   }
