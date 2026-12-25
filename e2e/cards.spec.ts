@@ -126,3 +126,40 @@ test("the ring glides on the compositor through many positions", async ({
   // Always forwards: no jumping back or overshooting.
   expect(positions).toEqual(positions.toSorted((a, b) => a - b));
 });
+
+test("a table of stories is a list of cards, not one card", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = Array.from(
+    { length: 30 },
+    (_, i) =>
+      `<tr class="story"><td>${i + 1}.</td><td><a id="s${i}" href="/s${i}">A story with a fairly long headline, number ${i}</a></td></tr><tr class="meta"><td></td><td><span>9 points</span> <a href="/u${i}">someone</a></td></tr>`,
+  ).join("");
+  const page =
+    await openTestPage(`<!doctype html><title>News</title><table width="900"><tr><td><a href="/">News</a></td></tr>
+    <tr><td><table width="100%">${rows}</table></td></tr><tr><td><a href="/about">About</a></td></tr></table>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.flick("down", 4);
+  await page.waitForTimeout(300);
+  expect((await pad.ring())?.height).toBeLessThan(60);
+  const at = await page.evaluate(() => document.activeElement?.getBoundingClientRect().top ?? 0);
+  expect(at).toBeGreaterThan(50);
+  expect(at).toBeLessThan(250);
+});
+
+test("a shelf with only two videos still has two cards", async ({ openTestPage, connectPad }) => {
+  const video = (i: number) =>
+    `<div class="video" style="display:flex;height:290px;width:1100px"><a href="/v${i}" id="v${i}" style="width:480px;background:#ccc"><img alt=""></a><div><h3><a href="/v${i}">Video ${i}</a></h3><a href="/c${i}">Channel</a> <button>More</button></div></div>`;
+  const page = await openTestPage(
+    `<!doctype html><title>Shelf</title><main><a href="/first" id="first" style="display:block;height:60px">First</a><section>${video(1)}${video(2)}</section></main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.flick("down");
+  await page.waitForTimeout(300);
+  expect((await pad.ring())?.height).toBeGreaterThan(280);
+  await pad.flick("down");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe("/v2");
+});

@@ -16,16 +16,25 @@ export interface Card {
 }
 
 const MIN_SIBLINGS = 3;
+/** Two alike are enough when they are large and of matching size, as in a shelf of two videos. */
+const PAIR_SCREEN_SHARE = 0.06;
 const MAX_CLIMB = 14;
 const MIN_WIDTH = 40;
 const MIN_HEIGHT = 14;
-/** An ancestor holding repeats this large, relative to itself, is a row or the feed, not a card. */
-const PART_OF_ROW = 0.18;
+/** Something filled to this share with repeats is a row or a list of cards, not a card. */
+const LIST_SHARE = 0.3;
+/** A large box around a small link is a stretch of text, better read than jumped to. */
+const TEXT_BOX = { screen: 0.35, main: 0.2 };
 /** Controls that stand on their own count as stops too, but links in running text do not. */
 const LOOSE_HEIGHT = 26;
 
+/**
+ * What makes siblings alike. Ids count without their digits: "post-1" and "post-2" are repeats, but
+ * "title" and "description" are parts of one thing, even when a framework gives them one class.
+ */
 function looks(element: Element): string {
-  return `${element.localName}.${element.classList[0] ?? ""}#${element.getAttribute("role") ?? ""}`;
+  const id = element.id.replaceAll(/\d+/g, "");
+  return [element.localName, element.classList[0], id, element.getAttribute("role")].join("|");
 }
 
 /** Siblings like this one, itself included, that hold something. */
@@ -38,6 +47,21 @@ function repeats(element: Element): Element[] {
         (sibling) => looks(sibling) === look && sibling.childElementCount > 0,
       )
     : [];
+}
+
+function isRepeated(element: Element): boolean {
+  const family = repeats(element);
+  if (family.length !== 2) {
+    return family.length >= MIN_SIBLINGS;
+  }
+  const [a, b] = family.map((member) => member.getBoundingClientRect());
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    Math.abs(a.width - b.width) < a.width * 0.1 &&
+    Math.abs(a.height - b.height) < Math.max(a.height, b.height) * 0.4 &&
+    Math.min(a.width * a.height, b.width * b.height) > innerWidth * innerHeight * PAIR_SCREEN_SHARE
+  );
 }
 
 function isCardSized(rect: Rect): boolean {
@@ -63,7 +87,7 @@ export function cardAround(element: Element): Element | null {
     if (current === document.body) {
       break;
     }
-    if (current.localName === "p" || repeats(current).length < MIN_SIBLINGS) {
+    if (current.localName === "p" || !isRepeated(current)) {
       continue;
     }
     const rect = toRect(current.getBoundingClientRect());
@@ -73,12 +97,12 @@ export function cardAround(element: Element): Element | null {
   }
   let found: { element: Element; rect: Rect } | null = null;
   for (const candidate of repeating) {
-    const inner: Element | undefined = found?.element;
-    if (inner && found && area(found.rect) > area(candidate.rect) * PART_OF_ROW) {
-      const peers = repeats(inner).filter(
-        (peer) => area(toRect(peer.getBoundingClientRect())) > area(candidate.rect) * PART_OF_ROW,
+    if (found) {
+      const peers = repeats(found.element).map((peer) =>
+        area(toRect(peer.getBoundingClientRect())),
       );
-      if (peers.length > 1) {
+      const filled = peers.reduce((sum, peer) => sum + peer, 0);
+      if (peers.length > 1 && filled > area(candidate.rect) * LIST_SHARE) {
         break;
       }
     }
@@ -110,6 +134,10 @@ function standsAlone({ item, rect, player, plays }: Target): boolean {
   );
 }
 
+function standalone(target: Target): Card {
+  return { element: target.item, rect: target.rect, main: target };
+}
+
 export function findCards(targets: readonly Target[]): Card[] {
   const groups = new Map<Element, Target[]>();
   const loose: Card[] = [];
@@ -118,14 +146,20 @@ export function findCards(targets: readonly Target[]): Card[] {
     if (element) {
       groups.set(element, [...(groups.get(element) ?? []), target]);
     } else if (standsAlone(target)) {
-      loose.push({ element: target.item, rect: target.rect, main: target });
+      loose.push(standalone(target));
     }
   }
   const cards: Card[] = [];
   for (const [element, members] of groups) {
     const rect = toRect(element.getBoundingClientRect());
     const main = mainOf(element, rect, members);
-    if (main) {
+    const isText =
+      main &&
+      area(rect) > innerWidth * innerHeight * TEXT_BOX.screen &&
+      area(main.rect) < area(rect) * TEXT_BOX.main;
+    if (isText) {
+      loose.push(...members.filter(standsAlone).map(standalone));
+    } else if (main) {
       cards.push({ element, rect: area(rect) > 0 ? rect : main.rect, main });
     }
   }
