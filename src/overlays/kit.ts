@@ -1,3 +1,4 @@
+import { type glyphArt } from "../pad/glyph-art.ts";
 import { type IconName } from "../pad/icons.ts";
 import { type LibraryItem } from "../shared/messages.ts";
 
@@ -54,6 +55,8 @@ export interface LauncherOverlay extends Overlay {
 }
 
 export interface OverlayKit {
+  /** Every family's button art, which is as big as the rest of the content script. */
+  glyph: typeof glyphArt;
   menu: (container: HTMLElement, spec: MenuSpec) => Overlay;
   launcher: (container: HTMLElement, spec: LauncherSpec) => LauncherOverlay;
 }

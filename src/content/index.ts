@@ -44,12 +44,14 @@ function onOtherInput(listener: (input: "keyboard" | "pointer") => void): void {
 function startChildFrame(): void {
   let commanded = false;
   const emit = (event: AgentEvent): void => void ask("frame-event", { event });
-  const agent = new Agent(emit);
+  // Set up only once focus comes this way. Most frames are adverts that it never enters.
+  let agent: Agent | null = null;
   onPush((message, _sender, reply) => {
     if (message.type !== "command") {
       return false;
     }
     commanded = message.command.type !== "sleep";
+    agent ??= new Agent(emit);
     void agent.run(message.command).then(reply);
     return true;
   });
@@ -66,7 +68,7 @@ function startChildFrame(): void {
   });
 }
 
-async function startTopFrame(): Promise<void> {
+function startTopFrame(): void {
   let host: Host | null = null;
   let native = false;
   // Listening starts before settings load, or an early report would be missed.
@@ -84,14 +86,20 @@ async function startTopFrame(): Promise<void> {
   });
   onOtherInput((input) => host?.yieldTo(input));
 
-  const settings = await loadSettings();
-  const agent = new Agent((event) => host?.onAgentEvent(0, event));
-  const created = new Host({ agent, settings, startPage: isStartPage });
-  host = created;
-  if (native) {
-    created.onNativePad();
-  }
-  onSettingsChange((next) => created.updateSettings(next));
+  let creating: Promise<Host> | null = null;
+  const create = async (): Promise<Host> => {
+    const settings = await loadSettings();
+    const agent = new Agent((event) => host?.onAgentEvent(0, event));
+    const created = new Host({ agent, settings, startPage: isStartPage });
+    host = created;
+    if (native) {
+      created.onNativePad();
+    }
+    onSettingsChange((next) => created.updateSettings(next));
+    return created;
+  };
+  // Until there is a pad, or one was in use on the page before, there is nothing to set up.
+  addEventListener("gamepadconnected", () => void (creating ??= create()), { once: true });
 
   /** Carries on from another page or tab, with whichever input was in use there. */
   const resume = async (): Promise<void> => {
@@ -100,9 +108,9 @@ async function startTopFrame(): Promise<void> {
     }
     const session = await ask("hello", {});
     if (session?.awake) {
-      created.resume(session.padId);
+      (await (creating ??= create())).resume(session.padId);
     } else {
-      created.yieldTo("pointer");
+      host?.yieldTo("pointer");
     }
   };
   document.addEventListener("visibilitychange", () => void resume());
@@ -115,7 +123,7 @@ async function startTopFrame(): Promise<void> {
 
 connectFrames();
 if (isTop) {
-  void startTopFrame();
+  startTopFrame();
 } else {
   startChildFrame();
 }

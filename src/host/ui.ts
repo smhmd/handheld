@@ -1,5 +1,5 @@
 import { HOST_TAG } from "../agent/dom.ts";
-import { glyphArt } from "../pad/glyph-art.ts";
+import { type glyphArt } from "../pad/glyph-art.ts";
 import { type GlyphName, type PadFamily } from "../pad/glyphs.ts";
 import { HOST_STYLES } from "./styles.ts";
 
@@ -11,6 +11,8 @@ export function h(className: string, ...children: Child[]): HTMLDivElement {
   element.append(...children);
   return element;
 }
+
+export type GlyphArt = typeof glyphArt;
 
 export interface Prompt {
   glyphs: GlyphName[];
@@ -65,7 +67,12 @@ export class Ui {
   private isMessage = false;
   private isFilm = false;
   private barEnabled = true;
-  constructor() {
+  private readonly loadArt: () => Promise<GlyphArt | null>;
+  private art: GlyphArt | null = null;
+  private loading: Promise<void> | null = null;
+
+  constructor(loadArt: () => Promise<GlyphArt | null>) {
+    this.loadArt = loadArt;
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(HOST_STYLES);
     this.root.adoptedStyleSheets = [sheet];
@@ -114,8 +121,24 @@ export class Ui {
     }
   }
 
-  glyph(name: GlyphName): SVGElement {
-    return glyphArt(name, this.family, this.swapped);
+  /** A button's picture. The art loads on first use, and appears here when it has. */
+  glyph(name: GlyphName): HTMLElement {
+    const slot = h("slot");
+    const { family, swapped } = this;
+    if (this.art) {
+      slot.append(this.art(name, family, swapped));
+      return slot;
+    }
+    this.loading ??= this.loadArt().then((art) => {
+      this.art = art;
+      this.loading = null;
+    });
+    void this.loading.then(() => {
+      if (this.art) {
+        slot.replaceChildren(this.art(name, family, swapped));
+      }
+    });
+    return slot;
   }
 
   setPrompts(prompts: Prompt[], isFilm = false): void {

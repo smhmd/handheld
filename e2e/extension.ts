@@ -54,6 +54,10 @@ async function reset(context: BrowserContext): Promise<void> {
   );
   const worker = await serviceWorker(context);
   await worker.evaluate(async () => {
+    // A closing page's last message may still be on its way, and would mark the pad as in use.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 60);
+    });
     await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
   });
 }

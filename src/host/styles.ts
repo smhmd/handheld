@@ -18,6 +18,8 @@ dialog.layer::backdrop { background: #05070c8c; }
 .bar.on { opacity: 1; }
 .prompts { display: flex; gap: calc(13 * var(--u)); align-items: center; white-space: nowrap; font-size: calc(13.5 * var(--u)); }
 .prompt { display: flex; gap: calc(8 * var(--u)); align-items: center; }
+.slot { display: block; flex: none; min-width: calc(23 * var(--u)); height: calc(23 * var(--u)); }
+.key .slot { height: calc(21 * var(--u)); }
 .glyph { display: block; flex: none; height: calc(23 * var(--u)); }
 .button { position: relative; }
 .ring { position: absolute; inset: 50% auto auto 50%; width: calc(35 * var(--u)); height: calc(35 * var(--u)); translate: -50% -50%; rotate: -90deg; fill: none; stroke-width: 4; }

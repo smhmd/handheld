@@ -73,7 +73,7 @@ export interface HostOptions {
 
 /** Runs in the top frame: turns pad input into commands and draws the HUD. */
 export class Host implements HostApi {
-  readonly ui = new Ui();
+  readonly ui = new Ui(async () => (await loadOverlays())?.glyph ?? null);
   settings: Settings;
   player: PlayerState | null = null;
   focusPoint: { x: number; y: number } | null = null;
