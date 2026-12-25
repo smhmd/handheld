@@ -1,1 +1,40 @@
 @import "tailwindcss";
+
+@theme {
+  --color-ground: #0d0f14;
+  --color-panel: #171a22;
+  --color-raised: #262b36;
+  --color-accent: #4c9dff;
+}
+
+:root {
+  color-scheme: dark;
+  background: var(--color-ground);
+  --icon-ground: var(--color-panel);
+}
+
+/* Chrome shrinks text on extension pages. */
+body {
+  font-size: 1rem;
+}
+
+/* A button on the drawn controller. --pressed runs from 0 to 1, as triggers do. */
+.live-button {
+  transform: translate(-50%, -50%) scale(calc(1 - 0.12 * var(--pressed, 0)));
+  filter: brightness(calc(1 + 0.9 * var(--pressed, 0)))
+    drop-shadow(0 0 calc(12px * var(--pressed, 0)) var(--color-accent));
+}
+
+.live-button[data-moving] {
+  filter: drop-shadow(0 0 10px var(--color-accent));
+}
+
+/* The D-pad is four buttons in one place: show only the arm being pressed. */
+.live-button:is(
+  [data-button="up"],
+  [data-button="down"],
+  [data-button="left"],
+  [data-button="right"]
+) {
+  opacity: calc(0.25 + var(--pressed, 0));
+}

@@ -273,3 +273,23 @@ test("a frame without an address of its own can be entered too", async ({
   await pad.tap("down", 2);
   await expect(page.frameLocator("#frame").locator("#inside")).toBeFocused();
 });
+
+test("an opened list keeps focus to itself, even with a sheet over the page", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>List</title><main><button id="open">Pick</button><p><a href="#x">Elsewhere</a></p></main>
+    <script>document.querySelector("#open").addEventListener("mousedown", () => { document.body.insertAdjacentHTML("beforeend",
+    '<div style="position:fixed;inset:0"></div><div role="listbox" style="position:absolute;top:60px;left:20px;background:#fff"><div role="option" tabindex="-1" id="o1">One</div><div role="option" tabindex="-1" id="o2" onclick="document.title=2">Two</div></div>');
+    setTimeout(() => o1.focus()); });</script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect(page.locator("#o1")).toBeFocused();
+  await page.waitForTimeout(500);
+  await pad.tap("down");
+  await expect(page.locator("#o2")).toBeFocused();
+  await pad.tap("a");
+  await expect(page).toHaveTitle("2");
+});

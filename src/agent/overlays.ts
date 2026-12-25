@@ -1,5 +1,5 @@
 import { area, toRect } from "../shared/geometry.ts";
-import { containsDeep, hit, isVisible, nameOf, queryAll } from "./dom.ts";
+import { activeElement, closest, containsDeep, hit, isVisible, nameOf, queryAll } from "./dom.ts";
 import { click } from "./pointer.ts";
 import { pinnedAncestor } from "./scroll.ts";
 import { pressKey } from "./text.ts";
@@ -45,6 +45,13 @@ export function isPageCovered(): boolean {
   });
   const [first] = covers;
   return Boolean(first) && covers.every((cover) => cover !== null && cover === first);
+}
+
+/** A list or menu the page has moved its focus into, with everything around it covered. */
+export function openPopup(): Element | null {
+  const active = activeElement();
+  const popup = active && closest(active, "[role=listbox], [role=menu]");
+  return popup && isPageCovered() ? popup : null;
 }
 
 export function consentBanner(): Element | null {

@@ -40,7 +40,7 @@ import {
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
-import { consentBanner, dismiss, isPageCovered, openModal } from "./overlays.ts";
+import { consentBanner, dismiss, isPageCovered, openModal, openPopup } from "./overlays.ts";
 import {
   findPlayers,
   isFullscreen,
@@ -412,8 +412,13 @@ export class Agent {
     );
   }
 
+  /** What currently has the page's attention, if not the whole page. */
+  private scope(): Element | null {
+    return this.controls ?? openModal() ?? openPopup();
+  }
+
   private isInScope(element: Element): boolean {
-    const scope = this.controls ?? openModal();
+    const scope = this.scope();
     return !scope || containsDeep(scope, element);
   }
 
@@ -429,7 +434,7 @@ export class Agent {
   }
 
   private targets(reach?: number): Target[] {
-    const root = this.controls ?? openModal();
+    const root = this.scope();
     return collect({
       root,
       pinnedOnly: !root && isPageCovered(),
@@ -1009,6 +1014,20 @@ export class Agent {
         forgetRoots();
         this.ring.raise();
         const { focus } = this;
+        // A list or menu that took the page's focus is where the user is going next.
+        const active = activeElement();
+        const popup =
+          active && active !== focus ? closest(active, "[role=listbox], [role=menu]") : null;
+        if (active && popup && !(focus && containsDeep(popup, focus))) {
+          const item = active === popup ? null : active;
+          const inPopup = this.present().filter((target) => containsDeep(popup, target.item));
+          const first = inPopup.find((target) => target.item === item) ?? inPopup[0];
+          if (first) {
+            this.setFocus(first, false);
+            this.emit({ type: "focus", focus: this.describeFocus() });
+            return;
+          }
+        }
         if (focus?.isConnected && !this.isInScope(focus)) {
           const first = this.firstTarget();
           if (first) {

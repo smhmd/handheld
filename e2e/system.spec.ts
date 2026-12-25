@@ -1,3 +1,5 @@
+import { type Locator } from "@playwright/test";
+
 import { expect, test } from "./extension.ts";
 
 const links = `<main><p><a id="one" href="#1">One</a></p><p><a id="two" href="#2">Two</a></p></main>`;
@@ -73,31 +75,59 @@ test("settings can be changed with the pad and apply to open pages", async ({
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   const optionsPad = await connectPad(options);
-  const sounds = options.getByRole("switch", { name: "Sounds" });
-  await sounds.scrollIntoViewIfNeeded();
-  await expect(sounds).not.toBeChecked();
-  for (let press = 0; press < 12; press += 1) {
-    if (await sounds.evaluate((element) => element === document.activeElement)) {
-      break;
+  const focusOn = async (locator: Locator, dir: "up" | "down" | "left" | "right") => {
+    for (let press = 0; press < 12; press += 1) {
+      if (await locator.evaluate((element) => element.contains(document.activeElement))) {
+        return;
+      }
+      await optionsPad.tap(dir);
     }
-    await optionsPad.tap("down");
-    console.log(
-      "DBG",
-      press,
-      await options.evaluate(
-        () =>
-          `${document.activeElement?.tagName} ${document.activeElement?.closest("div")?.textContent?.slice(0, 40)} ${scrollY}`,
-      ),
-    );
-  }
+    throw new Error("The pad could not reach it");
+  };
+
+  // A list: open it, pick PlayStation.
+  const symbols = options.getByRole("combobox", { name: "Button symbols" });
+  await focusOn(symbols, "down");
+  await optionsPad.tap("a");
+  const playstation = options.getByRole("option", { name: "PlayStation" });
+  await expect(playstation).toBeVisible();
+  await options.waitForTimeout(500);
+  await focusOn(playstation, "down");
+  await optionsPad.tap("a");
+  await expect(symbols).toContainText("PlayStation");
+
+  // A switch, on another tab of the settings.
+  await focusOn(options.getByRole("tablist"), "left");
+  await focusOn(options.getByRole("tab", { name: "Controller" }), "up");
+  await focusOn(options.getByRole("tab", { name: "Screen" }), "down");
+  const sounds = options.getByRole("switch", { name: "Sounds" });
+  await expect(sounds).not.toBeChecked();
+  await optionsPad.tap("right");
+  await focusOn(sounds, "down");
   await optionsPad.tap("a");
   await expect(sounds).toBeChecked();
 
-  await options.getByLabel("Button symbols").selectOption("playstation");
   await page.bringToFront();
   const pad = await connectPad(page);
   await pad.tap("down");
   await expect.poll(() => pad.hud()).toContain("✕");
+});
+
+test("a slider in settings moves with the pad", async ({ context, extensionId, connectPad }) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  const pad = await connectPad(options);
+  const slider = options.getByRole("slider", { name: "Scrolling" });
+  const before = Number(await slider.inputValue());
+  for (let press = 0; press < 14; press += 1) {
+    if (await slider.evaluate((element) => element === document.activeElement)) {
+      break;
+    }
+    await pad.tap("down");
+  }
+  await pad.tap("a");
+  await pad.tap("right", 3);
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(before);
 });
 
 test("browser pages, where extensions cannot run, get rescue controls", async ({
