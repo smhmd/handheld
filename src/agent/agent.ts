@@ -48,6 +48,7 @@ import {
   hit,
   isVisible,
   nameOf,
+  parentOf,
   queryAll,
   refreshRoots,
 } from "./dom.ts";
@@ -1027,6 +1028,14 @@ export class Agent {
     if (!list || high - low < ROW_MIN) {
       return null;
     }
+    const colLeft = Math.min(from.left, best.rect.left);
+    const colRight = Math.max(from.right, best.rect.right);
+    const sameColumn = (option: T): boolean => {
+      const node = elementOf(option);
+      const row = parentOf(node);
+      const box = row && row !== list ? toRect(row.getBoundingClientRect()) : option.rect;
+      return box.right > colLeft && box.left < colRight;
+    };
     const between = options.filter(
       (option) =>
         option !== best &&
@@ -1034,6 +1043,7 @@ export class Agent {
         option.rect.top >= low - ROW_SLACK &&
         option.rect.bottom <= high + ROW_SLACK &&
         containsDeep(list, elementOf(option)) &&
+        sameColumn(option) &&
         this.openOption(option.item.target) !== undefined,
     );
     const near = (option: T): number => (dir === "down" ? option.rect.top : -option.rect.bottom);

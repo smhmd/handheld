@@ -145,6 +145,24 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   await pad.tap("down");
   await pad.tap("menu");
   await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect
+    .poll(() =>
+      pad.evaluate<boolean>(`(() => {
+        for (const host of document.querySelectorAll("handheld-ui")) {
+          const root = chrome.dom.openOrClosedShadowRoot(host);
+          const pos = root.querySelector(".menu-pos");
+          const menu = root.querySelector(".menu");
+          if (pos && menu) {
+            const ps = getComputedStyle(pos);
+            const ms = getComputedStyle(menu);
+            const r = menu.getBoundingClientRect();
+            return ps.opacity === "1" && ps.visibility === "visible" && Number(ms.opacity) > 0.9 && r.width > 100 && r.height > 50;
+          }
+        }
+        return false;
+      })()`),
+    )
+    .toBe(true);
   await pad.tap("up");
   expect(await pad.menuFocus()).toBe("Settings");
   await pad.tap("down");
@@ -174,6 +192,24 @@ test("Forward is in the menu only when there is a page to go to, on another site
   await pad.tap("down");
   await pad.tap("menu");
   await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect
+    .poll(() =>
+      pad.evaluate<boolean>(`(() => {
+        for (const host of document.querySelectorAll("handheld-ui")) {
+          const root = chrome.dom.openOrClosedShadowRoot(host);
+          const pos = root.querySelector(".menu-pos");
+          const menu = root.querySelector(".menu");
+          if (pos && menu) {
+            const ps = getComputedStyle(pos);
+            const ms = getComputedStyle(menu);
+            const r = menu.getBoundingClientRect();
+            return ps.opacity === "1" && ps.visibility === "visible" && Number(ms.opacity) > 0.9 && r.width > 100 && r.height > 50;
+          }
+        }
+        return false;
+      })()`),
+    )
+    .toBe(true);
   await pad.tap("b");
   await pad.tap("a");
   await expect(page).toHaveTitle("Second");

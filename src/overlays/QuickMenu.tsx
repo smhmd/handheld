@@ -55,7 +55,7 @@ export function QuickMenu({
       }}
     >
       <Menu.Portal container={container}>
-        <Menu.Positioner style={CORNER}>
+        <Menu.Positioner anchor={container} className="menu-pos" style={CORNER}>
           <Menu.Popup ref={popup} className="menu" aria-label={label}>
             {chosen === undefined ? (
               items

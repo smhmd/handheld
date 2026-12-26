@@ -34,6 +34,7 @@ dialog.layer::backdrop { background: #05070c8c; }
 .cursor.over { background: #4c9dffcc; } .cursor.down { scale: 0.78; }
 .art { display: block; flex: none; width: 1.35em; height: 1.35em; }
 .key { --icon-ground: var(--panel); }
+.menu-pos { position: fixed !important; inset: auto calc(10 * var(--u)) calc(10 * var(--u)) auto !important; transform: none !important; visibility: visible !important; opacity: 1 !important; }
 .menu, .launcher {
   --icon-ground: #14171f; pointer-events: auto; outline: 0; background: #14171ff7; border-radius: calc(16 * var(--u));
   box-shadow: 0 calc(12 * var(--u)) calc(44 * var(--u)) #000a; scrollbar-width: none; overflow: auto;
