@@ -79,8 +79,6 @@ function startTopFrame(): void {
   onPush((message) => {
     if (message.type === "event") {
       host?.onAgentEvent(message.frameId, message.event);
-    } else if (message.type === "voice") {
-      host?.onVoice(message.event);
     }
     return false;
   });

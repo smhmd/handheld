@@ -7,7 +7,7 @@ Pick up the pad and press anything: a focus ring appears and moves like it does 
 ## Install
 
 1. `vp install`, then `vp run build`.
-2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/`.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/chrome/`.
 3. For voice typing, open Pad Mode's settings once and allow the microphone. Chrome's prompt needs touch or a mouse.
 
 On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad with Mouse Trackpad"). In a keyboard-and-mouse layout Chrome never sees a controller.
@@ -72,11 +72,11 @@ Nothing leaves the browser, with one exception: voice typing uses Chrome's speec
 ```bash
 vp install          # Install dependencies
 vp run ready        # Run all checks, unit tests, and E2E tests
-vp run dev          # Watch & rebuild dist/ on changes
+vp run dev          # Watch & rebuild dist/chrome/ on changes
 vp run dev:ui       # Vite dev server with HMR for popup/options UI
-vp run build        # Typecheck + production build into dist/
+vp run build        # Typecheck + production build into dist/chrome/ and dist/firefox/
 vp check            # Format, lint, and typecheck
 vp test --run       # Run unit tests (Vitest + happy-dom)
 vp run test:e2e     # Build + run headless Chromium extension E2E tests
-vp run pack         # Build and zip dist/ into release/
+vp run pack         # Build and zip dist/chrome/ and dist/firefox/ into release/
 ```

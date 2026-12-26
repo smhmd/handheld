@@ -1,70 +1,11 @@
 import { type Button } from "../pad/buttons.ts";
 import { PadReader } from "../pad/reader.ts";
-import {
-  type OffscreenPush,
-  type OffscreenReport,
-  type TabAction,
-  type VoiceEvent,
-} from "../shared/messages.ts";
+import { type OffscreenPush, type OffscreenReport, type TabAction } from "../shared/messages.ts";
 import { DEFAULT_SETTINGS } from "../shared/settings.ts";
 
 function report(message: OffscreenReport): void {
   void chrome.runtime.sendMessage(message);
 }
-
-// Voice
-
-let recognition: SpeechRecognition | null = null;
-
-function send(event: VoiceEvent): void {
-  report({ to: "worker", type: "voice-event", event });
-}
-
-const FAILURES: Partial<Record<string, "permission" | "network" | "silence">> = {
-  "not-allowed": "permission",
-  "service-not-allowed": "permission",
-  "audio-capture": "permission",
-  network: "network",
-  "no-speech": "silence",
-};
-
-function listen(lang: string): void {
-  recognition?.abort();
-  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-  if (!Recognition) {
-    send({ type: "failed", reason: "unavailable" });
-    return;
-  }
-  const session = new Recognition();
-  let failed = false;
-  recognition = session;
-  session.lang = lang;
-  session.interimResults = true;
-  session.addEventListener("start", () => send({ type: "listening" }));
-  session.addEventListener("result", ({ results, resultIndex }) => {
-    for (const result of Array.from(results).slice(resultIndex)) {
-      send({ type: "text", text: result[0]?.transcript.trim() ?? "", final: result.isFinal });
-    }
-  });
-  session.addEventListener("error", ({ error }) => {
-    // Stopping on purpose is not a failure.
-    if (error !== "aborted") {
-      failed = true;
-      send({ type: "failed", reason: FAILURES[error] ?? "unavailable" });
-    }
-  });
-  session.addEventListener("end", () => {
-    if (recognition === session) {
-      recognition = null;
-      if (!failed) {
-        send({ type: "ended" });
-      }
-    }
-  });
-  session.start();
-}
-
-// Rescue
 
 const RESCUE: Partial<Record<Button, TabAction>> = {
   a: { type: "new" },
@@ -102,15 +43,5 @@ chrome.runtime.onMessage.addListener((message: OffscreenPush) => {
   if (message.to !== "offscreen") {
     return;
   }
-  switch (message.type) {
-    case "voice-start":
-      listen(message.lang);
-      break;
-    case "voice-stop":
-      recognition?.stop();
-      break;
-    case "rescue":
-      setRescue(message.on);
-      break;
-  }
+  setRescue(message.on);
 });

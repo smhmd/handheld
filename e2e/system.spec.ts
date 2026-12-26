@@ -4,19 +4,6 @@ import { expect, test } from "./extension.ts";
 
 const links = `<main><p><a id="one" href="#1">One</a></p><p><a id="two" href="#2">Two</a></p></main>`;
 
-test("voice without permission says how to allow it", async ({ openTestPage, connectPad }) => {
-  const page = await openTestPage(
-    `<!doctype html><title>Voice</title><main><input aria-label="Name"></main>`,
-  );
-  const pad = await connectPad(page);
-  await pad.tap("down");
-  await pad.tap("a");
-  await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
-  // View, then: service worker, offscreen document, recogniser, and all the way back.
-  await pad.tap("view");
-  await expect.poll(() => pad.hud()).toContain("Allow the microphone");
-});
-
 test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) => {
   const page = await openTestPage({
     "/": `<!doctype html><title>Arcade</title>${links}<iframe src="/game" width="640" height="400"></iframe>`,

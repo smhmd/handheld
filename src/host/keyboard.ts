@@ -1,7 +1,7 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { iconArt } from "../pad/icons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { ask, type TextOp, type TextState, type VoiceEvent } from "../shared/messages.ts";
+import { type TextOp, type TextState } from "../shared/messages.ts";
 import { FocusList } from "./focus-list.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { h, type Prompt } from "./ui.ts";
@@ -14,20 +14,12 @@ const SHIFT_AT = 0.5;
 const BUTTON_KEYS: Partial<Record<Button, string>> = {
   x: "delete",
   y: "space",
-  view: "voice",
   menu: "enter",
   l3: "shift",
   b: "",
   lb: "",
   rb: "",
   r3: "",
-};
-
-const VOICE_FAILURES: Record<Extract<VoiceEvent, { type: "failed" }>["reason"], string> = {
-  permission: "Allow the microphone in settings",
-  network: "No connection for voice",
-  silence: "Didn't catch that",
-  unavailable: "No voice in this browser",
 };
 
 /** Where typed text goes: a page's field through its agent, or the launcher's own field. */
@@ -50,8 +42,6 @@ export class KeyboardLayer implements Layer {
   private shifted = false;
   private capsLock = false;
   private symbols = false;
-  private listening = false;
-  private interim = "";
 
   constructor(host: HostApi, text: TextState, sink: TextSink) {
     this.host = host;
@@ -96,9 +86,6 @@ export class KeyboardLayer implements Layer {
         this.capsLock = !this.capsLock;
         this.render();
         break;
-      case "view":
-        this.toggleVoice();
-        break;
       case "menu":
         this.submit();
         break;
@@ -129,42 +116,10 @@ export class KeyboardLayer implements Layer {
     }
   }
 
-  voice(event: VoiceEvent): void {
-    this.listening = event.type === "listening" || (event.type === "text" && this.listening);
-    if (event.type === "text") {
-      this.interim = event.final ? "" : event.text;
-      if (event.final) {
-        const { value } = this.text;
-        this.edit({
-          type: "insert",
-          text: value && !/\s$/.test(value) ? ` ${event.text}` : event.text,
-        });
-      }
-    } else if (event.type === "failed") {
-      this.host.ui.say(VOICE_FAILURES[event.reason]);
-    }
-    if (!this.listening) {
-      this.interim = "";
-    }
-    this.render();
-  }
-
   closed(): void {
-    if (this.listening) {
-      void ask("voice-stop", {});
-    }
     this.board.remove();
     void this.host.command({ type: "make-room", bottom: 0 });
     this.sink.closed?.();
-  }
-
-  private toggleVoice(): void {
-    this.host.cue("open");
-    if (this.listening) {
-      void ask("voice-stop", {});
-    } else {
-      void ask("voice-start", { lang: navigator.language });
-    }
   }
 
   /** Shows the key going down, whichever way it was pressed. */
@@ -205,10 +160,6 @@ export class KeyboardLayer implements Layer {
       this.keys.focus(target);
       this.host.cue("move");
     }
-  }
-
-  private listeningLine(): HTMLElement {
-    return h("preview", iconArt("microphone"), h("clip", this.interim || "Listening…"));
   }
 
   private render(): void {
@@ -258,18 +209,11 @@ export class KeyboardLayer implements Layer {
         ),
         key("space", () => this.press("y"), "space", ui.glyph("y"), iconArt("space")),
         key("delete", () => this.press("x"), "wide", ui.glyph("x"), iconArt("delete")),
-        key(
-          "voice",
-          () => this.toggleVoice(),
-          lit(this.listening),
-          ui.glyph("view"),
-          iconArt("microphone"),
-        ),
         key("enter", () => this.submit(), "wide", ui.glyph("menu"), iconArt("enter")),
       ),
     );
     // The text itself shows in the field, which is kept in view above the keyboard.
-    this.board.replaceChildren(...(this.listening ? [this.listeningLine()] : []), ...grid);
+    this.board.replaceChildren(...grid);
     this.keys.set(
       items,
       items.find((item) => item.dataset["key"] === (position ?? "2-4")) ?? items[0],

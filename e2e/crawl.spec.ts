@@ -12,12 +12,11 @@ test("settings: every row gets focus, in order, and nothing is a dead end", asyn
   await pad.tap("down");
   const { deadEnds, stops } = await crawl(page, pad, { steps: 12, sideways: false });
   expect(deadEnds).toEqual([]);
-  expect(stops.slice(0, 11)).toEqual([
+  expect(stops.slice(0, 10)).toEqual([
     "Test vibration",
     "Sounds",
     "Button prompts",
     "On-screen keyboard",
-    "Voice typing",
     "Size",
     "Scroll speed",
     "Cursor speed",

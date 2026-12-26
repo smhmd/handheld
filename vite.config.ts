@@ -4,10 +4,12 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
 
-import { createManifest } from "./src/manifest.ts";
+import { type BrowserTarget, createManifest } from "./src/manifest.ts";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = fileURLToPath(new URL("./src", import.meta.url));
+const target: BrowserTarget = process.env["BROWSER"] === "firefox" ? "firefox" : "chrome";
+const outDir = `dist/${target}`;
 
 function emitExtensionManifest(): Plugin {
   return {
@@ -21,7 +23,7 @@ function emitExtensionManifest(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "manifest.json",
-        source: `${JSON.stringify(createManifest(), null, 2)}\n`,
+        source: `${JSON.stringify(createManifest(target), null, 2)}\n`,
       });
     },
   };
@@ -130,13 +132,15 @@ export default defineConfig({
   environments: {
     client: {
       build: {
-        outDir: "dist",
+        outDir,
         emptyOutDir: true,
         rolldownOptions: {
           input: {
             popup: fileURLToPath(new URL("./popup.html", import.meta.url)),
             options: fileURLToPath(new URL("./options.html", import.meta.url)),
-            offscreen: fileURLToPath(new URL("./offscreen.html", import.meta.url)),
+            ...(target === "chrome"
+              ? { offscreen: fileURLToPath(new URL("./offscreen.html", import.meta.url)) }
+              : {}),
             start: fileURLToPath(new URL("./start.html", import.meta.url)),
           },
         },
@@ -146,7 +150,7 @@ export default defineConfig({
       // Without this, packages are left out of the bundle, as they would be on a server.
       consumer: "client",
       build: {
-        outDir: "dist",
+        outDir,
         emptyOutDir: false,
         copyPublicDir: false,
         minify: true,
@@ -163,7 +167,7 @@ export default defineConfig({
     content: {
       consumer: "client",
       build: {
-        outDir: "dist",
+        outDir,
         emptyOutDir: false,
         copyPublicDir: false,
         minify: true,
@@ -181,7 +185,7 @@ export default defineConfig({
     page: {
       consumer: "client",
       build: {
-        outDir: "dist",
+        outDir,
         emptyOutDir: false,
         copyPublicDir: false,
         minify: true,
@@ -199,7 +203,7 @@ export default defineConfig({
     overlays: {
       consumer: "client",
       build: {
-        outDir: "dist",
+        outDir,
         emptyOutDir: false,
         copyPublicDir: false,
         minify: true,

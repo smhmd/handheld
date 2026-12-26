@@ -135,8 +135,28 @@ export function Launcher({
   );
 }
 
-/** Chrome's own copy of the site's icon, so nothing is fetched from the network. */
+/** Chrome serves its own cached icon; Firefox falls back to the site's /favicon.ico. */
 function SiteIcon({ item }: { item: LibraryItem }) {
-  const query = new URLSearchParams({ pageUrl: item.url, size: "32" }).toString();
-  return <img className="favicon" alt="" src={chrome.runtime.getURL(`/_favicon/?${query}`)} />;
+  const isFirefox = chrome.runtime.getURL("").startsWith("moz-extension:");
+  let src = "";
+  if (isFirefox) {
+    try {
+      src = new URL("/favicon.ico", item.url).href;
+    } catch {
+      return null;
+    }
+  } else {
+    const query = new URLSearchParams({ pageUrl: item.url, size: "32" }).toString();
+    src = chrome.runtime.getURL(`/_favicon/?${query}`);
+  }
+  return (
+    <img
+      className="favicon"
+      alt=""
+      src={src}
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+    />
+  );
 }

@@ -1,7 +1,20 @@
 import pkg from "../package.json" with { type: "json" };
 
-export function createManifest(): chrome.runtime.ManifestV3 {
-  return {
+export type BrowserTarget = "chrome" | "firefox";
+
+const SHARED_PERMISSIONS = [
+  "bookmarks",
+  "history",
+  "scripting",
+  "search",
+  "sessions",
+  "storage",
+  "tabs",
+  "topSites",
+];
+
+export function createManifest(target: BrowserTarget = "chrome"): Record<string, unknown> {
+  const base: Record<string, unknown> = {
     manifest_version: 3,
     name: "Pad Mode",
     version: pkg.version,
@@ -23,22 +36,6 @@ export function createManifest(): chrome.runtime.ManifestV3 {
       page: "options.html",
       open_in_tab: true,
     },
-    background: {
-      service_worker: "background.js",
-      type: "module",
-    },
-    permissions: [
-      "bookmarks",
-      "favicon",
-      "history",
-      "offscreen",
-      "scripting",
-      "search",
-      "sessions",
-      "storage",
-      "tabs",
-      "topSites",
-    ],
     host_permissions: ["<all_urls>"],
     // At document_start, so frames connect and pad use is noticed before page scripts run.
     content_scripts: [
@@ -58,6 +55,32 @@ export function createManifest(): chrome.runtime.ManifestV3 {
         match_origin_as_fallback: true,
       },
     ],
+  };
+
+  if (target === "firefox") {
+    return {
+      ...base,
+      background: {
+        scripts: ["background.js"],
+        type: "module",
+      },
+      permissions: SHARED_PERMISSIONS,
+      browser_specific_settings: {
+        gecko: {
+          id: "pad-mode@padmode.dev",
+          strict_min_version: "128.0",
+        },
+      },
+    };
+  }
+
+  return {
+    ...base,
+    background: {
+      service_worker: "background.js",
+      type: "module",
+    },
+    permissions: [...SHARED_PERMISSIONS, "favicon", "offscreen"],
     web_accessible_resources: [{ resources: ["_favicon/*"], matches: ["<all_urls>"] }],
   };
 }

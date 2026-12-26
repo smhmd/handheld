@@ -70,7 +70,6 @@ dialog.layer::backdrop { background: #05070c8c; }
   width: min(calc(900 * var(--u)), 98vw); padding: calc(12 * var(--u)); border-radius: calc(18 * var(--u));
   background: #12151cfa; box-shadow: 0 -8px 40px #000a; display: grid; gap: calc(6 * var(--u));
 }
-.preview { padding: calc(8 * var(--u)) calc(14 * var(--u)); border-radius: calc(10 * var(--u)); background: var(--panel); font-size: calc(17 * var(--u)); display: flex; align-items: center; gap: 10px; }
 .keys { display: flex; gap: calc(6 * var(--u)); }
 .key { flex: 1; background: var(--panel); cursor: pointer; padding: 0; display: flex; gap: 6px; align-items: center; justify-content: center; height: calc(42 * var(--u)); font-size: calc(19 * var(--u)); border-radius: calc(9 * var(--u)); user-select: none; }
 .key.wide { flex: 1.7; font-size: calc(15 * var(--u)); } .key.space { flex: 4; } .key.lit { box-shadow: inset 0 0 0 2px var(--accent); }

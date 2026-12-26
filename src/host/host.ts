@@ -19,7 +19,6 @@ import {
   type FocusInfo,
   type PlayerState,
   type TabAction,
-  type VoiceEvent,
 } from "../shared/messages.ts";
 import { setSiteMode, type Settings, type SiteMode } from "../shared/settings.ts";
 import { siteMode, usesPadNatively } from "../shared/sites.ts";
@@ -1036,10 +1035,6 @@ export class Host implements HostApi {
         this.refresh();
       }
     }
-  }
-
-  onVoice(event: VoiceEvent): void {
-    this.top()?.voice?.(event);
   }
 
   private swapsConfirm(): boolean {

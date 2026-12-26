@@ -48,10 +48,6 @@ export const ICONS = {
     { cut: "M11 9 17 15M17 9 11 15", width: 2.6 },
   ],
   space: [{ line: "M4 11V16.6H20V11", width: 3.8 }],
-  microphone: [
-    { line: "M12 5V10.6", width: 6.4 },
-    { line: "M5 11.6Q5.6 17.4 12 17.4 18.4 17.4 19 11.6M12 17.6V21", width: 2.8 },
-  ],
   enter: [{ line: "M19.6 5V12.4H10", width: 3.8 }, { fill: "M11.6 5.4V19.4L2.8 12.4Z" }],
   left: [{ line: "M15 5.5 9 12 15 18.5", width: 4 }],
   right: [{ line: "M9 5.5 15 12 9 18.5", width: 4 }],

@@ -1,9 +1,4 @@
-import {
-  type OffscreenReport,
-  type Push,
-  type Request,
-  type VoiceEvent,
-} from "../shared/messages.ts";
+import { type OffscreenReport, type Push, type Request } from "../shared/messages.ts";
 import { find, readLibrary } from "./library.ts";
 import { releaseOffscreen, acquireOffscreen } from "./offscreen.ts";
 import { runTabAction } from "./tabs.ts";
@@ -15,7 +10,6 @@ const RESUME_MS = 60_000;
 
 /** Frames that have introduced themselves but not yet been matched to an <iframe>. */
 const announced = new Map<string, { tabId: number; frameId: number }>();
-let voiceTab: number | null = null;
 
 async function push(tabId: number, frameId: number, message: Push): Promise<unknown> {
   try {
@@ -84,35 +78,14 @@ async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<u
         });
       }
       return null;
-    case "voice-start":
-      voiceTab = tabId ?? null;
-      await acquireOffscreen("voice", { to: "offscreen", type: "voice-start", lang: message.lang });
-      return null;
-    case "voice-stop":
-      await chrome.runtime.sendMessage({ to: "offscreen", type: "voice-stop" });
-      return null;
     default:
       return tab === undefined ? false : (await chrome.windows.get(tab.windowId)).focused;
-  }
-}
-
-async function onVoiceEvent(event: VoiceEvent): Promise<void> {
-  if (voiceTab !== null) {
-    await push(voiceTab, 0, { to: "frame", type: "voice", event });
-  }
-  if (event.type === "ended" || event.type === "failed") {
-    voiceTab = null;
-    await releaseOffscreen("voice", { to: "offscreen", type: "voice-stop" });
   }
 }
 
 chrome.runtime.onMessage.addListener(
   (message: Request | OffscreenReport, sender, reply: (value: unknown) => void) => {
     if (message.to !== "worker") {
-      return false;
-    }
-    if (message.type === "voice-event") {
-      void onVoiceEvent(message.event);
       return false;
     }
     if (message.type === "rescue-action") {
@@ -151,9 +124,9 @@ async function rescue(action: Parameters<typeof runTabAction>[0]): Promise<void>
 async function applyRescue(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (tab && isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
-    await acquireOffscreen("rescue", { to: "offscreen", type: "rescue", on: true });
+    await acquireOffscreen({ to: "offscreen", type: "rescue", on: true });
   } else {
-    await releaseOffscreen("rescue", { to: "offscreen", type: "rescue", on: false });
+    await releaseOffscreen();
   }
 }
 

@@ -4,17 +4,18 @@ import path from "node:path";
 
 import pkg from "../package.json" with { type: "json" };
 
-const distDir = path.resolve("dist");
+const TARGETS = ["chrome", "firefox"] as const;
 const releaseDir = path.resolve("release");
-const archiveName = `${pkg.name}-${pkg.version}.zip`;
-const archivePath = path.join(releaseDir, archiveName);
-
-if (!fs.existsSync(path.join(distDir, "manifest.json"))) {
-  throw new Error("dist/manifest.json not found. Run `vp run build` first.");
-}
-
 fs.mkdirSync(releaseDir, { recursive: true });
-fs.rmSync(archivePath, { force: true });
 
-execFileSync("zip", ["-r", "-q", archivePath, "."], { cwd: distDir });
-console.log(`Packed extension archive: ${path.relative(process.cwd(), archivePath)}`);
+for (const target of TARGETS) {
+  const distDir = path.resolve("dist", target);
+  if (!fs.existsSync(path.join(distDir, "manifest.json"))) {
+    throw new Error(`dist/${target}/manifest.json not found. Run \`vp run build\` first.`);
+  }
+  const archiveName = `${pkg.name}-${pkg.version}-${target}.zip`;
+  const archivePath = path.join(releaseDir, archiveName);
+  fs.rmSync(archivePath, { force: true });
+  execFileSync("zip", ["-r", "-q", archivePath, "."], { cwd: distDir });
+  console.log(`Packed ${target}: ${path.relative(process.cwd(), archivePath)}`);
+}

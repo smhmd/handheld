@@ -8,13 +8,10 @@ import { OptionsApp } from "./App.tsx";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {
-  const [settings, microphone] = await Promise.all([
-    loadSettings(),
-    navigator.permissions.query({ name: "microphone" }),
-  ]);
+  const settings = await loadSettings();
   createRoot(rootEl).render(
     <StrictMode>
-      <OptionsApp initial={settings} microphone={microphone.state} />
+      <OptionsApp initial={settings} />
     </StrictMode>,
   );
 }

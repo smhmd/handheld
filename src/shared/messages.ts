@@ -168,8 +168,6 @@ export interface Requests {
   library: { request: object; reply: Library };
   find: { request: { query: string }; reply: LibraryItem[] };
   "load-overlays": { request: object; reply: void };
-  "voice-start": { request: { lang: string }; reply: void };
-  "voice-stop": { request: object; reply: void };
   "window-focused": { request: object; reply: boolean };
 }
 
@@ -178,26 +176,14 @@ export type Request = {
   [T in RequestType]: { to: "worker"; type: T } & Requests[T]["request"];
 }[RequestType];
 
-export type VoiceEvent =
-  | { type: "listening" }
-  | { type: "text"; text: string; final: boolean }
-  | { type: "ended" }
-  | { type: "failed"; reason: "permission" | "network" | "silence" | "unavailable" };
-
 /** What the service worker sends to a frame. */
 export type Push =
   | { to: "frame"; type: "command"; command: AgentCommand }
-  | { to: "frame"; type: "event"; frameId: number; event: AgentEvent }
-  | { to: "frame"; type: "voice"; event: VoiceEvent };
+  | { to: "frame"; type: "event"; frameId: number; event: AgentEvent };
 
-export type OffscreenPush =
-  | { to: "offscreen"; type: "voice-start"; lang: string }
-  | { to: "offscreen"; type: "voice-stop" }
-  | { to: "offscreen"; type: "rescue"; on: boolean };
+export type OffscreenPush = { to: "offscreen"; type: "rescue"; on: boolean };
 
-export type OffscreenReport =
-  | { to: "worker"; type: "voice-event"; event: VoiceEvent }
-  | { to: "worker"; type: "rescue-action"; action: TabAction };
+export type OffscreenReport = { to: "worker"; type: "rescue-action"; action: TabAction };
 
 /** Resolves to null when the worker is gone, which happens after the extension is reloaded. */
 export async function ask<T extends RequestType>(

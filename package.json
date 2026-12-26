@@ -8,7 +8,7 @@
     "ready": "vp check && vp test --run && vp run test:e2e",
     "dev": "vp build --watch",
     "dev:ui": "vp dev",
-    "build": "tsc -b && vp build",
+    "build": "tsc -b && vp build && BROWSER=firefox vp build",
     "glyphs": "vpx scripts/compile-glyphs.ts",
     "test:e2e": "vp run build && PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-/tmp/pw-browsers} playwright test",
     "test:e2e:install": "TMPDIR=/tmp PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-/tmp/pw-browsers} playwright install chromium",

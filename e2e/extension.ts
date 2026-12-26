@@ -15,7 +15,7 @@ import {
 import { browserPath } from "./browser.ts";
 import { FakePad } from "./pad.ts";
 
-const distDir = path.resolve(fileURLToPath(new URL("../dist", import.meta.url)));
+const distDir = path.resolve(fileURLToPath(new URL("../dist/chrome", import.meta.url)));
 
 interface ExtensionFixtures {
   context: BrowserContext;

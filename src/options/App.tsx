@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 
 import { Icon } from "../overlays/Icon.tsx";
 import { glyphLabel } from "../pad/glyphs.ts";
@@ -10,10 +10,9 @@ import { useSettings } from "./use-settings.ts";
 
 export interface OptionsAppProps {
   initial: Settings;
-  microphone: PermissionState;
 }
 
-export function OptionsApp({ initial, microphone }: OptionsAppProps) {
+export function OptionsApp({ initial }: OptionsAppProps) {
   const [settings, update] = useSettings(initial);
   const family = settings.glyphs === "auto" ? "xbox" : settings.glyphs;
   return (
@@ -36,7 +35,6 @@ export function OptionsApp({ initial, microphone }: OptionsAppProps) {
         value={settings.keyboard}
         onChange={(keyboard) => update({ keyboard })}
       />
-      <Microphone initial={microphone} />
       <Amount
         label="Size"
         min={0.8}
@@ -150,33 +148,6 @@ function VibrationTest() {
         <span ref={icon}>
           <Icon name="vibration" className="size-6" />
         </span>
-      </button>
-    </Row>
-  );
-}
-
-function Microphone({ initial }: { initial: PermissionState }) {
-  const id = useId();
-  const [state, setState] = useState(initial);
-  if (state === "granted") {
-    return null;
-  }
-  const allow = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
-    for (const track of stream?.getTracks() ?? []) {
-      track.stop();
-    }
-    setState((await navigator.permissions.query({ name: "microphone" })).state);
-  };
-  return (
-    <Row label="Voice typing" labelId={id}>
-      <button
-        type="button"
-        className={buttonStyle}
-        aria-labelledby={id}
-        onClick={() => void allow()}
-      >
-        {state === "denied" ? "Blocked by Chrome" : "Allow microphone"}
       </button>
     </Row>
   );

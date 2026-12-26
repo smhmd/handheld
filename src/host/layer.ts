@@ -5,7 +5,6 @@ import {
   type AgentReply,
   type PlayerState,
   type TabAction,
-  type VoiceEvent,
 } from "../shared/messages.ts";
 import { type Settings } from "../shared/settings.ts";
 import { type Cue } from "./feedback.ts";
@@ -25,7 +24,6 @@ export interface Layer {
   step?(dir: Direction, stick: boolean): void;
   /** Every frame, for sticks and triggers. */
   tick?(frame: PadFrame, seconds: number): void;
-  voice?(event: VoiceEvent): void;
   /** Whether this is the topmost layer now. Called when that may have changed. */
   onTop?(isOnTop: boolean): void;
   /** Called once when the layer goes away, however that happens. */

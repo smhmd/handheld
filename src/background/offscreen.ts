@@ -1,9 +1,13 @@
 import { type OffscreenPush } from "../shared/messages.ts";
 
-/** One document serves both voice and rescue, and closes when neither needs it. */
+/** Keeps one offscreen document open while browser-page rescue is active (Chromium only). */
 
-const users = new Set<"voice" | "rescue">();
+let active = false;
 let opening: Promise<void> | null = null;
+
+function supported(): boolean {
+  return "offscreen" in chrome && chrome.offscreen !== undefined;
+}
 
 async function open(): Promise<void> {
   if (await chrome.offscreen.hasDocument()) {
@@ -12,8 +16,8 @@ async function open(): Promise<void> {
   opening ??= chrome.offscreen
     .createDocument({
       url: "offscreen.html",
-      reasons: ["USER_MEDIA"],
-      justification: "Listens for voice typing, and reads the controller on browser pages.",
+      reasons: ["DOM_SCRAPING"],
+      justification: "Reads the controller on browser pages where content scripts cannot run.",
     })
     .finally(() => {
       opening = null;
@@ -21,26 +25,21 @@ async function open(): Promise<void> {
   await opening;
 }
 
-export async function acquireOffscreen(
-  user: "voice" | "rescue",
-  message: OffscreenPush,
-): Promise<void> {
-  users.add(user);
+export async function acquireOffscreen(message: OffscreenPush): Promise<void> {
+  if (!supported()) {
+    return;
+  }
+  active = true;
   await open();
   await chrome.runtime.sendMessage(message);
 }
 
-export async function releaseOffscreen(
-  user: "voice" | "rescue",
-  message: OffscreenPush,
-): Promise<void> {
-  users.delete(user);
-  if (!(await chrome.offscreen.hasDocument())) {
+export async function releaseOffscreen(): Promise<void> {
+  if (!supported()) {
     return;
   }
-  if (users.size === 0) {
+  active = false;
+  if (!active && (await chrome.offscreen.hasDocument())) {
     await chrome.offscreen.closeDocument();
-  } else {
-    await chrome.runtime.sendMessage(message);
   }
 }
