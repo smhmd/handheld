@@ -41,7 +41,8 @@ function containerOf(video: HTMLVideoElement): Element {
     if (
       parent === document.body ||
       parent === document.documentElement ||
-      postAround(parent) === parent
+      postAround(parent) === parent ||
+      parent.matches("a[href], [role=link]")
     ) {
       break;
     }

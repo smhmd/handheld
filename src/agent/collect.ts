@@ -415,7 +415,10 @@ export function collect({
         (player) =>
           containsDeep(player.container, element) ||
           // A focusable wrapper just around it, which would be the same stop twice.
-          (containsDeep(element, player.container) && similarity(rect, player.rect) > 0.8),
+          // Links (such as a quoted post containing a video) have their own destination and stay.
+          (!element.matches("a[href], [role=link]") &&
+            containsDeep(element, player.container) &&
+            similarity(rect, player.rect) > 0.8),
       )
     ) {
       redundant.add(element);
@@ -427,8 +430,10 @@ export function collect({
         continue;
       }
       if (similarity(outer, rect) > 0.8) {
-        // Two elements for one thing: the real control beats a wrapper around it.
-        redundant.add(element.matches(WIDGET) ? parent : element);
+        // Two elements for one thing: a native control beats a custom role wrapper around or inside it.
+        const innerWins =
+          element.matches(NATIVE) || (!parent.matches(NATIVE) && element.matches(WIDGET));
+        redundant.add(innerWins ? parent : element);
       } else if (
         !parent.matches(WIDGET) &&
         area(outer) > innerWidth * innerHeight * 0.5 &&
@@ -485,13 +490,15 @@ export function isReachable({ item, rect, player }: Target): boolean {
     if (containsDeep(box, top) || containsDeep(top, box)) {
       return true;
     }
-    // A decorative layer laid exactly over a card, inside the same card.
-    const parent = parentOf(top);
-    return (
-      parent !== null &&
-      containsDeep(parent, box) &&
-      similarity(toRect(top.getBoundingClientRect()), own) > 0.7
-    );
+    // A decorative ripple or overlay laid over a control inside a shared ancestor.
+    if (similarity(toRect(top.getBoundingClientRect()), own) > 0.7) {
+      for (let p = parentOf(top), steps = 0; p && steps < 4; p = parentOf(p), steps += 1) {
+        if (containsDeep(p, box)) {
+          return true;
+        }
+      }
+    }
+    return false;
   });
 }
 

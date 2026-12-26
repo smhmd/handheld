@@ -727,8 +727,15 @@ export class Agent {
       return moved;
     }
     if (vertical && scroller) {
-      // From a sidebar or a floating button, the way on is into the page beside it.
-      return (this.focusIsPinned() ? this.intoPage() : null) ?? this.page(scroller, y);
+      // A pinned element inside its own scrollable sidebar scrolls that sidebar; a sticky header
+      // or floating button whose scroller is the page itself jumps into the page beside it.
+      const isPageScroller =
+        scroller === document.scrollingElement ||
+        scroller === document.documentElement ||
+        scroller === document.body;
+      return (
+        (this.focusIsPinned() && isPageScroller ? this.intoPage() : null) ?? this.page(scroller, y)
+      );
     }
     return this.toControl(dir, targets, null) ?? this.bump(dir);
   }
@@ -877,10 +884,9 @@ export class Agent {
       return NONE;
     }
     const whole = this.card ?? cardAround(focus);
-    const inside = whole ? this.controlsIn(whole) : [];
     const first = this.isText
       ? this.present().find(({ item }) => item === focus)
-      : (inside.find(({ player, plays }) => player ?? plays) ?? inside[0]);
+      : whole && this.controlsIn(whole)[0];
     if (!whole || !first) {
       // Nothing smaller in here. What a right click would do is the next best "more".
       return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
@@ -906,7 +912,10 @@ export class Agent {
         ({ item, rect, twins, player, plays }) =>
           item !== whole &&
           // A focusable post fills its card: that is the card again, not something in it.
-          (player !== undefined || plays === true || similarity(rect, box) < 0.7) &&
+          (player !== undefined ||
+            plays === true ||
+            item.matches(WIDGET) ||
+            similarity(rect, box) < 0.7) &&
           item !== this.focus &&
           !twins?.some((twin) => twin.item === this.focus) &&
           cardHolds(whole, item),
@@ -1223,9 +1232,16 @@ export class Agent {
       return this.edit(focus);
     }
     const inner = hit(point.x, point.y);
-    // Clicking the innermost element matters to pages that look at the event's target.
-    // In a focusable container such as a post, the middle could be a photo or someone's name.
-    const target = inner && focus.matches(WIDGET) && containsDeep(focus, inner) ? inner : focus;
+    // Clicking the innermost element matters to pages that look at the event's target,
+    // except when the center lands on a nested video or another interactive widget inside a card
+    // (such as a quoted post containing a video).
+    const safeInner =
+      inner &&
+      focus.matches(WIDGET) &&
+      containsDeep(focus, inner) &&
+      !inner.closest("video") &&
+      inner.closest(WIDGET) === focus;
+    const target = safeInner ? inner : focus;
     if (pictureOf(focus)) {
       this.expectPlayUntil = performance.now() + EXPECT_PLAY_MS;
     }

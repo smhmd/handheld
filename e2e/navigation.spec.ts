@@ -398,3 +398,42 @@ test("pressing right past a scrolled card does not yank the page back up to an o
   expect(await active(page)).not.toBe("signin");
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(150);
 });
+
+test("a fixed scrollable sidebar with ripple overlays can be entered and scrolled through", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const entries = Array.from(
+    { length: 24 },
+    (_, i) =>
+      `<div class="entry" style="position:relative;height:44px">
+        <a id="ch${i}" href="#ch${i}" tabindex="-1" style="display:block;height:44px;position:relative">
+          <div role="link" tabindex="0" style="height:44px;line-height:44px">Channel ${i}</div>
+          <div class="interaction" style="position:absolute;inset:0"><div class="ripple" style="position:absolute;inset:0"></div></div>
+        </a>
+      </div>`,
+  ).join("");
+  const videos = Array.from(
+    { length: 9 },
+    (_, i) =>
+      `<div class="card" style="height:220px;background:#eee"><a id="vid${i}" href="#v${i}" style="display:block;height:180px">Video ${i}</a></div>`,
+  ).join("");
+  const page = await openTestPage(`<!doctype html><title>Tube</title><style>
+    body { margin: 0; font: 15px sans-serif; }
+    #guide { position: fixed; left: 0; top: 0; width: 220px; height: 100vh; overflow-y: auto; background: #fafafa; }
+    main { margin-left: 240px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px; }
+  </style><aside id="guide">${entries}</aside><main>${videos}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("vid0");
+  await pad.tap("left");
+  expect(await active(page)).toMatch(/^ch\d+$/);
+  // Keep pressing down inside the fixed sidebar: it must scroll the sidebar, not eject to main.
+  for (let i = 0; i < 18; i += 1) {
+    await pad.tap("down");
+  }
+  expect(await active(page)).toMatch(/^ch\d+$/);
+  expect(
+    await page.evaluate(() => document.querySelector("#guide")?.scrollTop ?? 0),
+  ).toBeGreaterThan(100);
+});

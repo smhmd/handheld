@@ -81,6 +81,9 @@ test("scrolling to a video post focuses the post, and X then A plays it with the
   await pad.sticks({});
   await expect.poll(() => active(page)).toBe("post5");
   await pad.tap("x");
+  for (let press = 0; press < 4 && (await active(page)) !== "play5"; press += 1) {
+    await pad.tap("down");
+  }
   await expect.poll(() => active(page)).toBe("play5");
   await pad.tap("a");
   await expect
@@ -100,10 +103,8 @@ test("inside a post, the poster is reached from anywhere below it", async ({
   await pad.tap("down", 3);
   expect(await active(page)).toBe("post2");
   await pad.tap("x");
-  expect(await active(page)).toBe("play2");
-  await pad.tap("down");
-  for (let press = 0; press < 4 && (await active(page)) !== "reply2"; press += 1) {
-    await pad.tap("left");
+  for (let press = 0; press < 6 && (await active(page)) !== "reply2"; press += 1) {
+    await pad.tap("down");
   }
   expect(await active(page)).toBe("reply2");
   await pad.tap("up");
@@ -481,4 +482,42 @@ test("in a story row, the headline wins over a numeric vote count on its left", 
   expect(await active(page)).toBe("story1");
   await pad.tap("down");
   expect(await active(page)).toBe("story2");
+});
+
+test("activating a quoted post containing a video opens the quoted post instead of playing the video", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Quote</title><style>
+    body { margin: 0; font: 15px sans-serif; }
+    main { width: 600px; margin: 0 auto; }
+    article { padding: 12px; border-bottom: 1px solid #ddd; }
+    .quote { border: 1px solid #ccc; padding: 10px; margin-top: 8px; cursor: pointer; }
+    .media { position: relative; width: 520px; height: 280px; background: #123; }
+    .media button { position: absolute; inset: 0; margin: auto; width: 50px; height: 50px; }
+  </style><main>
+    <article tabindex="0" role="article" id="p1">
+      <a href="#u">Alice</a>
+      <p style="margin:12px 0;height:60px">Look at this quoted video post with commentary above it.</p>
+      <div id="quoted" role="link" tabindex="0" class="quote" onclick="document.title='Opened Quote'">
+        <div>Bob @bob</div>
+        <div class="media">
+          <video muted style="width:100%;height:100%"></video>
+          <button id="play" aria-label="Play this video" onclick="event.stopPropagation();document.title='Played Video'">▶</button>
+        </div>
+      </div>
+    </article>
+    <article tabindex="0" role="article" id="p2"><a href="#u2">Carol</a><div>Second post</div></article>
+    <article tabindex="0" role="article" id="p3"><a href="#u3">Dave</a><div>Third post</div></article>
+  </main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("p1");
+  await pad.tap("x");
+  for (let press = 0; press < 4 && (await active(page)) !== "quoted"; press += 1) {
+    await pad.tap("down");
+  }
+  expect(await active(page)).toBe("quoted");
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Opened Quote");
 });
