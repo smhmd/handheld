@@ -1,8 +1,3 @@
-declare global {
-  /** True in dev/local builds, false in `vp run pack` release archives. */
-  const DEV_LOGS: boolean;
-}
-
 export type LogWeight = 0 | 1 | 2;
 
 export interface LogEntryInput {

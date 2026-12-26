@@ -44,7 +44,16 @@ export function QuickMenu({
     ),
   );
   return (
-    <Menu.Root open loopFocus modal={false} onOpenChange={(open) => !open && onClose()}>
+    <Menu.Root
+      open
+      loopFocus
+      modal={false}
+      onOpenChange={(open, { reason }) => {
+        if (!open && reason === "escape-key") {
+          onClose();
+        }
+      }}
+    >
       <Menu.Portal container={container}>
         <Menu.Positioner style={CORNER}>
           <Menu.Popup ref={popup} className="menu" aria-label={label}>

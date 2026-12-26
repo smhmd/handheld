@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -114,9 +115,6 @@ export default defineConfig({
   devtools: {
     apply: "serve",
   },
-  define: {
-    DEV_LOGS: JSON.stringify(process.env["RELEASE"] !== "1"),
-  },
   resolve: {
     alias: {
       "@": srcDir,
@@ -125,6 +123,7 @@ export default defineConfig({
   plugins: [tailwindcss(), react(), emitExtensionManifest()],
   builder: {
     async buildApp(builder) {
+      fs.rmSync(outDir, { recursive: true, force: true });
       await builder.build(builder.environments.client);
       await builder.build(builder.environments.background);
       await builder.build(builder.environments.content);
@@ -136,7 +135,7 @@ export default defineConfig({
     client: {
       build: {
         outDir,
-        emptyOutDir: true,
+        emptyOutDir: false,
         rolldownOptions: {
           input: {
             popup: fileURLToPath(new URL("./popup.html", import.meta.url)),

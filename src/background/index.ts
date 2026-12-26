@@ -80,15 +80,17 @@ async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<u
       }
       return null;
     case "log-status":
-      return DEV_LOGS ? logStatus() : { recording: false, count: 0 };
+      return import.meta.env.MODE !== "production" ? logStatus() : { recording: false, count: 0 };
     case "log-start":
-      return DEV_LOGS ? startLog() : { recording: false, count: 0 };
+      return import.meta.env.MODE !== "production" ? startLog() : { recording: false, count: 0 };
     case "log-stop":
-      return DEV_LOGS ? stopLog() : { status: { recording: false, count: 0 }, text: "" };
+      return import.meta.env.MODE !== "production"
+        ? stopLog()
+        : { status: { recording: false, count: 0 }, text: "" };
     case "log-copy":
-      return DEV_LOGS ? copyLog() : { text: "" };
+      return import.meta.env.MODE !== "production" ? copyLog() : { text: "" };
     case "log-push":
-      if (DEV_LOGS) {
+      if (import.meta.env.MODE !== "production") {
         await pushLog(message.entry);
       }
       return null;

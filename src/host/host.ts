@@ -764,7 +764,7 @@ export class Host implements HostApi {
 
   tab(action: TabAction): Promise<string | boolean | null> {
     if (
-      DEV_LOGS &&
+      import.meta.env.MODE !== "production" &&
       isLogging() &&
       action.type !== "went" &&
       action.type !== "has-ahead" &&
@@ -778,7 +778,7 @@ export class Host implements HostApi {
   // Layers
 
   open(layer: Layer): void {
-    if (DEV_LOGS && isLogging()) {
+    if (import.meta.env.MODE !== "production" && isLogging()) {
       emitLog({ weight: 1, text: `layer open ${layer.name}` });
     }
     this.layers.push(layer);
@@ -791,7 +791,7 @@ export class Host implements HostApi {
     if (index === -1) {
       return;
     }
-    if (DEV_LOGS && isLogging()) {
+    if (import.meta.env.MODE !== "production" && isLogging()) {
       emitLog({ weight: 1, text: `layer close ${layer.name}` });
     }
     // Whatever was opened on top of it goes too.

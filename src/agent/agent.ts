@@ -211,7 +211,7 @@ export class Agent {
     }
     const isFirst = this.focus === null;
     const outcome = await this.perform(command);
-    if (DEV_LOGS && isLogging()) {
+    if (import.meta.env.MODE !== "production" && isLogging()) {
       this.traceCommand(command, outcome);
     }
     const isStep =

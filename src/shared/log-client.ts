@@ -4,13 +4,13 @@ import { ask } from "./messages.ts";
 let recording = false;
 let watching = false;
 
-/** Zero overhead when recording is off or in release builds. */
+/** Zero overhead when recording is off or in production builds. */
 export function isLogging(): boolean {
-  return DEV_LOGS && recording;
+  return import.meta.env.MODE !== "production" && recording;
 }
 
 export function watchLogRecording(): void {
-  if (!DEV_LOGS || watching) {
+  if (import.meta.env.MODE === "production" || watching) {
     return;
   }
   watching = true;

@@ -1,25 +1,11 @@
-import { Radio } from "@base-ui/react/radio";
-import { RadioGroup } from "@base-ui/react/radio-group";
 import { useState } from "react";
 
-import { useSettings } from "../options/use-settings.ts";
 import { type LogStatus } from "../shared/log.ts";
 import { ask } from "../shared/messages.ts";
-import { type Settings, type SiteMode } from "../shared/settings.ts";
-import { siteMode } from "../shared/sites.ts";
 
 export interface PopupAppProps {
-  initial: Settings;
-  /** null on pages where extensions cannot run. */
-  host: string | null;
   initialLog?: LogStatus;
 }
-
-const MODES: { mode: SiteMode; label: string }[] = [
-  { mode: "auto", label: "Auto" },
-  { mode: "on", label: "Handheld" },
-  { mode: "off", label: "Page" },
-];
 
 const row = "flex h-10 w-full cursor-pointer items-center rounded-lg px-3 text-left";
 
@@ -80,30 +66,14 @@ function LogControls({ initial }: { initial: LogStatus }) {
   );
 }
 
-/** Who gets the controller on this site. */
-export function PopupApp({ initial, host, initialLog }: PopupAppProps) {
-  const [settings, update] = useSettings(initial);
+export function PopupApp({ initialLog }: PopupAppProps) {
   return (
     <main className="w-52 p-2">
       <h1 className="sr-only">Handheld</h1>
-      {host !== null && (
-        <RadioGroup
-          aria-label={`Controller on ${host}`}
-          value={siteMode(host, settings.sites)}
-          onValueChange={(mode: SiteMode) => update({ sites: { ...settings.sites, [host]: mode } })}
-        >
-          {MODES.map(({ mode, label }) => (
-            <label key={mode} className={`${row} has-[[data-checked]]:bg-raised`}>
-              <Radio.Root value={mode} className="sr-only" />
-              {label}
-            </label>
-          ))}
-        </RadioGroup>
-      )}
       <button type="button" className={row} onClick={() => void chrome.runtime.openOptionsPage()}>
         Settings
       </button>
-      {DEV_LOGS && initialLog && <LogControls initial={initialLog} />}
+      {import.meta.env.MODE !== "production" && initialLog && <LogControls initial={initialLog} />}
     </main>
   );
 }
