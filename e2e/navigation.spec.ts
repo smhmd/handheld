@@ -314,3 +314,41 @@ test("a control fixed inside something moved is an ordinary row, and rows are ne
     expect(await active(page)).toBe(id);
   }
 });
+
+test("scrolling from a sticky header hands focus off to the middle of the page", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = Array.from(
+    { length: 20 },
+    (_, i) =>
+      `<div class="card" style="height:120px;padding:12px"><a id="item${i}" href="#${i}">Story ${i}</a></div>`,
+  ).join("");
+  const page = await openTestPage(`<!doctype html><title>Sticky</title><style>
+    body { margin: 0; font: 16px sans-serif; }
+    header { position: sticky; top: 0; height: 50px; background: #eee; }
+  </style><header><a id="brand" href="#top">Brand</a></header><main>${rows}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("up");
+  expect(await active(page)).toBe("brand");
+  await pad.sticks({ ry: 0.9 });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(600);
+  await pad.sticks({});
+  await expect.poll(() => active(page)).toMatch(/^item\d+$/);
+});
+
+test("View steps through headings inside a long article", async ({ openTestPage, connectPad }) => {
+  const page = await openTestPage(`<!doctype html><title>Article</title><main>
+    <h1>Intro</h1><p><a id="a1" href="#1">First link</a></p><div style="height:260px"></div>
+    <h2>Section two</h2><p><a id="a2" href="#2">Second link</a></p><div style="height:260px"></div>
+    <h2>Section three</h2><p><a id="a3" href="#3">Third link</a></p>
+  </main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("a1");
+  await pad.tap("view");
+  expect(await active(page)).toBe("a2");
+  await pad.tap("view");
+  expect(await active(page)).toBe("a3");
+});

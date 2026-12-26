@@ -543,11 +543,7 @@ export class Host implements HostApi {
 
   private openLauncher(): void {
     void this.withOverlays((kit) => {
-      const launcher = new LauncherLayer(this, kit, this.startPage);
-      this.open(launcher);
-      if (!this.startPage) {
-        launcher.type();
-      }
+      this.open(new LauncherLayer(this, kit, this.startPage));
     });
   }
 

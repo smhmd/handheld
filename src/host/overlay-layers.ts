@@ -143,6 +143,7 @@ export class LauncherLayer extends OverlayLayer {
     return [
       { glyphs: ["a"], label: isTab ? "Switch" : "Open" },
       { glyphs: ["x"], label: isTab ? "Close tab" : "In new tab" },
+      { glyphs: ["y"], label: "Type" },
     ];
   }
 

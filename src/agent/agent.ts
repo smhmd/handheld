@@ -1047,10 +1047,13 @@ export class Agent {
     return this.landInMiddle();
   }
 
-  /** Scrolling has stopped. If that left the focus behind, take what is in the middle now. */
+  /** Scrolling has stopped. If that left focus behind, pinned, or near an edge, take the middle. */
   private landInMiddle(): AgentOutcome {
-    if (this.showFocus()) {
-      return DONE;
+    if (this.showFocus() && !this.focusIsPinned()) {
+      const mid = center(this.focusRect()).y;
+      if (mid >= innerHeight * 0.15 && mid <= innerHeight * 0.85) {
+        return DONE;
+      }
     }
     const cards = findCards(this.present().filter(({ pinned }) => !pinned));
     const card = centralCard(cards, this.anchor.x || innerWidth / 2);
@@ -1134,6 +1137,30 @@ export class Agent {
     const { focus } = this;
     // The innermost region around the focus is the last one that contains it.
     const current = focus ? regions.findLastIndex((region) => containsDeep(region, focus)) : -1;
+    const container = current >= 0 ? regions[current] : undefined;
+    // Inside a long main/article section, step heading-to-heading before leaving the section.
+    if (focus && container && container.matches("main, article, [role=main], [role=article]")) {
+      const fromTop = this.focusRect().top;
+      const heading = queryAll("h1, h2, h3").find((node) => {
+        if (!containsDeep(container, node) || containsDeep(node, focus) || !isVisible(node)) {
+          return false;
+        }
+        return node.getBoundingClientRect().top > fromTop + 24;
+      });
+      if (heading) {
+        const headingTop = heading.getBoundingClientRect().top;
+        const target = collect({ root: container, reach: 1000 }).find(
+          (item) =>
+            !isClipped(item) &&
+            item.item !== focus &&
+            (containsDeep(heading, item.item) || item.rect.top >= headingTop - 8),
+        );
+        if (target) {
+          this.anchor = center(target.rect);
+          return this.arrive(target);
+        }
+      }
+    }
     for (let step = 1; step <= regions.length; step += 1) {
       const region = regions[(current + step) % regions.length];
       if (!region || (focus && containsDeep(region, focus))) {

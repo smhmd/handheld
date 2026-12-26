@@ -375,6 +375,10 @@ test.describe("tabs and going places", () => {
     const pad = await connectPad(page);
     await pad.tap("down");
     await pad.hold("y");
+    // Launcher opens browse-first; Y opens the on-screen keyboard.
+    await expect.poll(() => pad.launcherText()).toBe("");
+    expect(await pad.keyboardIsOpen()).toBe(false);
+    await pad.tap("y");
     await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
     await pad.tap("a");
     await pad.tap("right");
