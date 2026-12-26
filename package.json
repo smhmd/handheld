@@ -2,7 +2,7 @@
   "name": "handheld",
   "version": "0.1.0",
   "private": true,
-  "description": "Browse any website with a controller, like a native console.",
+  "description": "Browse the web with a controller, no mouse needed.",
   "type": "module",
   "scripts": {
     "ready": "vp check && vp test --run && vp run test:e2e",
