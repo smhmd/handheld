@@ -877,9 +877,10 @@ export class Agent {
       return NONE;
     }
     const whole = this.card ?? cardAround(focus);
+    const inside = whole ? this.controlsIn(whole) : [];
     const first = this.isText
       ? this.present().find(({ item }) => item === focus)
-      : whole && this.controlsIn(whole)[0];
+      : (inside.find(({ player, plays }) => player ?? plays) ?? inside[0]);
     if (!whole || !first) {
       // Nothing smaller in here. What a right click would do is the next best "more".
       return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
@@ -902,10 +903,10 @@ export class Agent {
       .map((target) => this.usable(target))
       .filter((target) => target !== undefined)
       .filter(
-        ({ item, rect, twins }) =>
+        ({ item, rect, twins, player, plays }) =>
           item !== whole &&
           // A focusable post fills its card: that is the card again, not something in it.
-          similarity(rect, box) < 0.7 &&
+          (player !== undefined || plays === true || similarity(rect, box) < 0.7) &&
           item !== this.focus &&
           !twins?.some((twin) => twin.item === this.focus) &&
           cardHolds(whole, item),

@@ -33,15 +33,20 @@ function isBackdrop(video: HTMLVideoElement): boolean {
 
 /** Climbs while the parent is still about the size of the video, which takes in overlaid controls. */
 function containerOf(video: HTMLVideoElement): Element {
-  const size = area(toRect(video.getBoundingClientRect()));
+  const videoBox = toRect(video.getBoundingClientRect());
+  const size = area(videoBox);
   let container: Element = video;
   for (const parent of ancestors(video)) {
     const rect = toRect(parent.getBoundingClientRect());
-    if (parent === document.body || parent === document.documentElement) {
+    if (
+      parent === document.body ||
+      parent === document.documentElement ||
+      postAround(parent) === parent
+    ) {
       break;
     }
     // Wrappers without a box of their own say nothing about size.
-    if (area(rect) > 0 && area(rect) > size * 1.35) {
+    if (area(rect) > 0 && (area(rect) > size * 1.35 || videoBox.top - rect.top > 24)) {
       break;
     }
     container = parent;

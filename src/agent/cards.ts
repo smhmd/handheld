@@ -142,11 +142,11 @@ function leadingLink(targets: readonly Target[]): Target | undefined {
 function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target | undefined {
   const bySize = targets.toSorted((a, b) => area(b.rect) - area(a.rect));
   return (
-    bySize.find(({ player, plays }) => player ?? plays) ??
     targets.find(
       ({ item, rect: own }) =>
         item === card || postAround(item) === item || similarity(own, rect) > 0.75,
     ) ??
+    bySize.find(({ player, plays }) => player ?? plays) ??
     targets.find(({ item }) => item.matches(HEADING_LINK) && card.contains(item)) ??
     (rect.bottom - rect.top < ROW_HEIGHT ? leadingLink(targets) : undefined) ??
     bySize.find(({ item }) => item.matches("a[href]")) ??

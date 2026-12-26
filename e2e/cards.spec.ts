@@ -66,7 +66,7 @@ const feed = `<!doctype html><title>Feed</title><style>body{margin:0}main{width:
   <script>function play(button) { const box = button.parentElement; setTimeout(() => { box.innerHTML = "<video></video>"; const video = box.firstChild; video.src = document.querySelector("#source").src; video.play(); }, 200); }</script>
   <video id="source" hidden></video>${media.replace('querySelector("video")', 'querySelector("#source")')}`;
 
-test("scrolling to a video in a feed focuses it, and A plays it with the remote", async ({
+test("scrolling to a video post focuses the post, and X then A plays it with the remote", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -79,6 +79,8 @@ test("scrolling to a video in a feed focuses it, and A plays it with the remote"
     return box && box.top < innerHeight * 0.35;
   });
   await pad.sticks({});
+  await expect.poll(() => active(page)).toBe("post5");
+  await pad.tap("x");
   await expect.poll(() => active(page)).toBe("play5");
   await pad.tap("a");
   await expect
@@ -412,8 +414,7 @@ test("on a page like x.com every post is one stop, long ones too, both ways", as
     }
     return visited;
   };
-  // Post 3 is a stop too, but its video is a player, which takes no focus on the page.
-  const posts = [0, 1, 2, 4, 5, 6, 7, 8].map((i) => `post${i}`);
+  const posts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `post${i}`);
   const down = await visit("down", 9);
   expect(down.filter((id) => !id.startsWith("post"))).toEqual([]);
   expect(posts.slice(0, down.length)).toEqual(down);
