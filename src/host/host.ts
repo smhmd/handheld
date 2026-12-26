@@ -29,6 +29,7 @@ import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
 import { AdjustLayer, PlayerLayer } from "./player-layer.ts";
+import { PressTracker } from "./presses.ts";
 import { stickSpeed, triggerSpeed } from "./speed.ts";
 import { Ui, type Prompt } from "./ui.ts";
 
@@ -37,22 +38,8 @@ const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
 export const MASK_EVENT = "handheld:mask";
 
-/** Long enough that a slow tap is never taken for one. */
-const HOLD_MS = 800;
-/** Closing costs something, so it asks for more. */
-const CLOSE_HOLD_MS = 1300;
-const HOLD_SHOWS_MS = 200;
 /** By then a page that is being left has heard of it. */
 const LEAVE_MS = 400;
-
-interface Press {
-  layer: Layer | undefined;
-  since: number;
-  /** The layer took it, and gets the release too. */
-  used: boolean;
-  /** Acted on already, as a tap or a hold. */
-  done: boolean;
-}
 
 const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
@@ -106,8 +93,26 @@ export class Host implements HostApi {
   private readonly reader = new PadReader(0);
   private readonly feedback = new Feedback();
   private readonly layers: Layer[] = [];
-  /** What was on top when each button went down, and whether it used the press. */
-  private readonly presses = new Map<Button, Press>();
+  private readonly presses = new PressTracker({
+    top: () => this.top(),
+    hasLayer: (layer) => this.layers.includes(layer),
+    holdOf: (button) => this.holdOf(button),
+    onTap: (button, layer) => {
+      const used = layer?.press?.(button) === true;
+      if (!used && isBindable(button)) {
+        this.runAction(this.settings.taps[button]);
+      }
+      return used;
+    },
+    onHold: (action) => {
+      this.cue("select");
+      this.runAction(action);
+    },
+    onShowHold: (button, action, durationMs) => {
+      this.ui.showHold(button, ACTIONS[action], durationMs);
+    },
+    onEndHold: (completed) => this.ui.endHold(completed),
+  });
   /** The page whose video already brought up the remote, so that closing it is final. */
   private remotePage = "";
   /** Whether this page was reached through the history, so that others may lie ahead of it. */
@@ -285,12 +290,12 @@ export class Host implements HostApi {
     this.ui.nudge();
     const now = performance.now();
     for (const button of frame.pressed) {
-      this.press(button, now);
+      this.presses.press(button, now);
     }
     for (const button of frame.released) {
-      this.release(button);
+      this.presses.release(button);
     }
-    this.checkHolds(now);
+    this.presses.tick(now);
     if (frame.step) {
       this.step(frame.step);
     }
@@ -301,75 +306,9 @@ export class Host implements HostApi {
     return this.layers.at(-1);
   }
 
-  private press(button: Button, now: number): void {
-    const layer = this.top();
-    const press: Press = { layer, since: now, used: false, done: true };
-    this.presses.set(button, press);
-    // View and Menu wait even without a hold, so the takeover chord does not trigger them.
-    const waits = this.holdOf(button) !== null || button === "view" || button === "menu";
-    if (waits && (!layer || layer.holds)) {
-      press.done = false;
-    } else {
-      this.tap(button, press);
-    }
-  }
-
-  private tap(button: Button, press: Press): void {
-    press.done = true;
-    press.used = press.layer?.press?.(button) === true;
-    if (!press.used && isBindable(button)) {
-      this.runAction(this.settings.taps[button]);
-    }
-  }
-
   private holdOf(button: Button): ActionId | null {
     const action = isBindable(button) ? this.settings.holds[button] : "none";
     return action === "none" ? null : action;
-  }
-
-  /** Fires holds without waiting for release, showing them coming first. */
-  private checkHolds(now: number): void {
-    const waiting = [...this.presses].filter(([, press]) => !press.done);
-    const isChord = ["view", "menu"].every((name) => waiting.some(([button]) => button === name));
-    for (const [button, press] of waiting) {
-      if (isChord || this.top() !== press.layer) {
-        press.done = true;
-        this.ui.endHold(false);
-        continue;
-      }
-      const action = this.holdOf(button);
-      if (!action) {
-        continue;
-      }
-      const limit = action === "close-tab" ? CLOSE_HOLD_MS : HOLD_MS;
-      const held = now - press.since;
-      if (held >= limit) {
-        press.done = true;
-        this.ui.endHold(true);
-        this.cue("select");
-        this.runAction(action);
-      } else if (held >= HOLD_SHOWS_MS) {
-        this.ui.showHold(button, ACTIONS[action], limit - HOLD_SHOWS_MS);
-      }
-    }
-  }
-
-  /** A release belongs to what was on top for the press, and to nothing that opened since. */
-  private release(button: Button): void {
-    const press = this.presses.get(button);
-    this.presses.delete(button);
-    if (!press) {
-      return;
-    }
-    if (!press.done) {
-      this.ui.endHold(false);
-      if (this.top() === press.layer) {
-        this.tap(button, press);
-      }
-    }
-    if (press.used && press.layer && this.layers.includes(press.layer)) {
-      press.layer.release?.(button);
-    }
   }
 
   private step({ dir, repeat, stick }: NonNullable<PadFrame["step"]>): void {
@@ -883,8 +822,9 @@ export class Host implements HostApi {
       this.openPlayer();
     } else if (layer && !player) {
       // Only what belongs to the video. The user may have something else open above it.
-      for (const own of this.layers.filter(({ name }) => name.startsWith("player"))) {
+      for (const own of this.layers.filter(({ name }) => name.startsWith("player")).reverse()) {
         this.layers.splice(this.layers.indexOf(own), 1);
+        own.closed?.();
       }
       this.refresh();
     } else if (this.layers.length === 0 && player?.remote) {

@@ -152,9 +152,15 @@ function startTopFrame(): void {
   }
 }
 
-connectFrames();
-if (isTop) {
-  startTopFrame();
-} else {
-  startChildFrame();
+const CONTENT_GUARD = Symbol.for("handheld:content");
+const contentScope = globalThis as typeof globalThis & Record<symbol, boolean | undefined>;
+
+if (!contentScope[CONTENT_GUARD]) {
+  contentScope[CONTENT_GUARD] = true;
+  connectFrames();
+  if (isTop) {
+    startTopFrame();
+  } else {
+    startChildFrame();
+  }
 }

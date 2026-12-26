@@ -60,36 +60,40 @@ export function applyDeadzone(x: number, y: number, deadzone: number): Stick {
   return { x: x * scale, y: y * scale };
 }
 
+/** Inputs already held right after a page/tab appears are drained until released. */
+type CarryOverState =
+  | { phase: "fresh"; startedAt: number }
+  | { phase: "draining"; buttons: Set<Button>; stick: boolean }
+  | { phase: "ready" };
+
+/** View + Menu takeover chord lifecycle. */
+type ChordState = { phase: "idle" } | { phase: "arming"; since: number } | { phase: "fired" };
+
+/** Directional step repeat lifecycle. */
+type RepeatState =
+  | { phase: "idle" }
+  | { phase: "held"; dir: Direction; nextAt: number; count: number };
+
 export class PadReader {
   private index: number | null = null;
   private readonly down = new Set<Button>();
-  private readonly ignored = new Set<Button>();
-  private stickIgnored = false;
   private stickDir: Direction | null = null;
-  private stepDir: Direction | null = null;
-  private nextRepeat = 0;
-  private repeats = 0;
-  private chordSince: number | null = null;
-  private chordDone = false;
-  private settled = false;
-  private startedAt: number;
+  private carryOver: CarryOverState;
+  private chord: ChordState = { phase: "idle" };
+  private repeat: RepeatState = { phase: "idle" };
 
   constructor(now: number) {
-    this.startedAt = now;
+    this.carryOver = { phase: "fresh", startedAt: now };
   }
 
   /** Call when the page becomes visible or gains focus: held buttons belong to what came before. */
   restart(now: number): void {
-    this.startedAt = now;
-    this.settled = false;
     this.index = null;
     this.down.clear();
-    this.ignored.clear();
-    this.stickIgnored = false;
     this.stickDir = null;
-    this.stepDir = null;
-    this.chordSince = null;
-    this.chordDone = false;
+    this.carryOver = { phase: "fresh", startedAt: now };
+    this.chord = { phase: "idle" };
+    this.repeat = { phase: "idle" };
   }
 
   read(pads: readonly (PadState | null)[], now: number, options: ReaderOptions): PadFrame | null {
@@ -103,23 +107,7 @@ export class PadReader {
     const left = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, options.deadzone);
     const right = applyDeadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0, options.deadzone);
 
-    if (!this.settled) {
-      this.settled = true;
-      if (now - this.startedAt < CARRY_OVER_MS) {
-        for (const button of held) {
-          this.ignored.add(button);
-        }
-        this.stickIgnored = left.x !== 0 || left.y !== 0;
-      }
-    }
-    for (const button of this.ignored) {
-      if (!held.delete(button)) {
-        this.ignored.delete(button);
-      }
-    }
-    if (this.stickIgnored && left.x === 0 && left.y === 0) {
-      this.stickIgnored = false;
-    }
+    const { usableLeft, ltIgnored, rtIgnored } = this.filterCarryOver(held, left, now);
 
     let pressed = [...held].filter((button) => !this.down.has(button));
     let released = [...this.down].filter((button) => !held.has(button));
@@ -128,20 +116,19 @@ export class PadReader {
       this.down.add(button);
     }
 
-    const chord = this.readChord(held, now);
-    if (this.chordDone) {
+    const chord = this.advanceChord(held, now);
+    if (this.chord.phase === "fired") {
       // Until both are up again, they belong to the chord and are not buttons of their own.
       const isOther = (button: Button): boolean => button !== "view" && button !== "menu";
       pressed = pressed.filter(isOther);
       released = released.filter(isOther);
       if (!held.has("view") && !held.has("menu")) {
-        this.chordDone = false;
+        this.chord = { phase: "idle" };
       }
     }
 
-    const lt = this.ignored.has("lt") ? 0 : (pad.buttons[6]?.value ?? 0);
-    const rt = this.ignored.has("rt") ? 0 : (pad.buttons[7]?.value ?? 0);
-    const usableLeft = this.stickIgnored ? { x: 0, y: 0 } : left;
+    const lt = ltIgnored ? 0 : (pad.buttons[6]?.value ?? 0);
+    const rt = rtIgnored ? 0 : (pad.buttons[7]?.value ?? 0);
     const step = this.readStep(held, usableLeft, now);
 
     return {
@@ -165,6 +152,40 @@ export class PadReader {
         lt > TRIGGER_REST ||
         rt > TRIGGER_REST,
     };
+  }
+
+  private filterCarryOver(
+    held: Set<Button>,
+    left: Stick,
+    now: number,
+  ): { usableLeft: Stick; ltIgnored: boolean; rtIgnored: boolean } {
+    if (this.carryOver.phase === "fresh") {
+      const stickHeld = left.x !== 0 || left.y !== 0;
+      if (now - this.carryOver.startedAt < CARRY_OVER_MS && (held.size > 0 || stickHeld)) {
+        this.carryOver = { phase: "draining", buttons: new Set(held), stick: stickHeld };
+      } else {
+        this.carryOver = { phase: "ready" };
+      }
+    }
+    if (this.carryOver.phase !== "draining") {
+      return { usableLeft: left, ltIgnored: false, rtIgnored: false };
+    }
+    const { buttons } = this.carryOver;
+    for (const button of buttons) {
+      if (!held.delete(button)) {
+        buttons.delete(button);
+      }
+    }
+    if (this.carryOver.stick && left.x === 0 && left.y === 0) {
+      this.carryOver.stick = false;
+    }
+    const ltIgnored = buttons.has("lt");
+    const rtIgnored = buttons.has("rt");
+    const usableLeft = this.carryOver.stick ? { x: 0, y: 0 } : left;
+    if (buttons.size === 0 && !this.carryOver.stick) {
+      this.carryOver = { phase: "ready" };
+    }
+    return { usableLeft, ltIgnored, rtIgnored };
   }
 
   /** Stays with the pad in use until another one has a button pressed. */
@@ -194,16 +215,22 @@ export class PadReader {
     return held;
   }
 
-  private readChord(held: Set<Button>, now: number): boolean {
+  private advanceChord(held: Set<Button>, now: number): boolean {
+    if (this.chord.phase === "fired") {
+      return false;
+    }
     if (!held.has("view") || !held.has("menu")) {
-      this.chordSince = null;
+      this.chord = { phase: "idle" };
       return false;
     }
-    this.chordSince ??= now;
-    if (this.chordDone || now - this.chordSince < CHORD_MS) {
+    if (this.chord.phase === "idle") {
+      this.chord = { phase: "arming", since: now };
       return false;
     }
-    this.chordDone = true;
+    if (now - this.chord.since < CHORD_MS) {
+      return false;
+    }
+    this.chord = { phase: "fired" };
     return true;
   }
 
@@ -212,20 +239,19 @@ export class PadReader {
     const dir = pressed ?? this.readStickDirection(left);
     const stick = pressed === undefined;
     if (!dir) {
-      this.stepDir = null;
+      this.repeat = { phase: "idle" };
       return null;
     }
-    if (dir !== this.stepDir) {
-      this.stepDir = dir;
-      this.repeats = 0;
-      this.nextRepeat = now + REPEAT_DELAY_MS;
+    if (this.repeat.phase === "idle" || this.repeat.dir !== dir) {
+      this.repeat = { phase: "held", dir, nextAt: now + REPEAT_DELAY_MS, count: 0 };
       return { dir, repeat: false, stick };
     }
-    if (now < this.nextRepeat) {
+    if (now < this.repeat.nextAt) {
       return null;
     }
-    this.repeats += 1;
-    this.nextRepeat = now + (this.repeats < REPEATS_UNTIL_FAST ? REPEAT_SLOW_MS : REPEAT_FAST_MS);
+    const count = this.repeat.count + 1;
+    const delay = count < REPEATS_UNTIL_FAST ? REPEAT_SLOW_MS : REPEAT_FAST_MS;
+    this.repeat = { phase: "held", dir, nextAt: now + delay, count };
     return { dir, repeat: true, stick };
   }
 

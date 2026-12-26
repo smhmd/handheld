@@ -50,6 +50,12 @@ function ring(): SVGElement {
   return svg;
 }
 
+/** What the corner bar is currently showing. */
+type BarState =
+  | { mode: "prompts" }
+  | { mode: "message" }
+  | { mode: "holding"; button: GlyphName; circle: SVGElement };
+
 /** Everything Handheld draws in the top frame except the focus ring. */
 export class Ui {
   readonly layer = h("layer");
@@ -58,13 +64,12 @@ export class Ui {
   private readonly bar = h("bar");
   private readonly prompts = h("prompts");
   private readonly cursor = h("cursor");
-  private holding: { button: GlyphName; circle: SVGElement } | null = null;
+  private barState: BarState = { mode: "prompts" };
   private readonly dialogs: HTMLDialogElement[] = [];
   private family: PadFamily = "xbox";
   private swapped = false;
   private idle = 0;
   private shown: Prompt[] = [];
-  private isMessage = false;
   private isFilm = false;
   private barEnabled = true;
   private readonly loadArt: () => Promise<GlyphArt | null>;
@@ -100,7 +105,9 @@ export class Ui {
     for (const element of [this.layer, ...this.dialogs]) {
       element.style.setProperty("--u", `${scale}px`);
     }
-    this.draw();
+    if (this.barState.mode === "prompts") {
+      this.draw();
+    }
   }
 
   mount(): void {
@@ -145,14 +152,13 @@ export class Ui {
       return;
     }
     this.shown = prompts;
-    if (!this.isMessage && !this.holding) {
+    if (this.barState.mode === "prompts") {
       this.draw();
       this.show();
     }
   }
 
   private draw(prompts = this.shown): void {
-    this.isMessage = false;
     this.prompts.replaceChildren(
       ...prompts.map(({ glyphs, label }) =>
         h("prompt", ...glyphs.map((glyph) => h("button", this.glyph(glyph))), label),
@@ -162,19 +168,21 @@ export class Ui {
 
   /** The pad was used. */
   nudge(): void {
-    if (!this.isMessage) {
+    if (this.barState.mode === "prompts") {
       this.show();
     }
   }
 
   private show(ms = this.isFilm ? FILM_IDLE_MS : IDLE_MS): void {
-    const isOn = this.prompts.childElementCount > 0 && (this.barEnabled || this.isMessage);
+    const isOn =
+      this.prompts.childElementCount > 0 && (this.barEnabled || this.barState.mode === "message");
     this.bar.classList.toggle("on", isOn);
     clearTimeout(this.idle);
     if (isOn) {
       this.mount();
       this.idle = window.setTimeout(() => {
         this.bar.classList.remove("on");
+        this.barState = { mode: "prompts" };
         this.draw();
       }, ms);
     }
@@ -183,13 +191,13 @@ export class Ui {
   /** The few things worth saying take the place of the prompts for a moment. */
   say(...content: Child[]): void {
     this.prompts.replaceChildren(h("prompt", ...content));
-    this.isMessage = true;
+    this.barState = { mode: "message" };
     this.show(MESSAGE_MS);
   }
 
   /** The button's own prompt says what holding it does, and a ring fills around it until it does. */
   showHold(button: GlyphName, label: string, ms: number): void {
-    if (this.holding) {
+    if (this.barState.mode === "holding") {
       return;
     }
     const at = this.shown.findIndex(({ glyphs }) => glyphs.includes(button));
@@ -203,20 +211,20 @@ export class Ui {
       duration: ms,
       fill: "forwards",
     });
-    this.holding = { button, circle };
+    this.barState = { mode: "holding", button, circle };
     this.mount();
     clearTimeout(this.idle);
     this.bar.classList.add("on");
   }
 
   endHold(isDone: boolean): void {
-    if (!this.holding) {
+    if (this.barState.mode !== "holding") {
       return;
     }
-    const { circle } = this.holding;
-    this.holding = null;
+    const { circle } = this.barState;
+    this.barState = { mode: "prompts" };
     const finish = (): void => {
-      if (!this.holding && !this.isMessage) {
+      if (this.barState.mode === "prompts") {
         this.draw();
       }
     };
@@ -280,7 +288,7 @@ export class Ui {
     this.shown = [];
     this.endHold(false);
     this.hideCursor();
-    if (!this.isMessage) {
+    if (this.barState.mode === "prompts") {
       this.draw();
       this.show();
     }

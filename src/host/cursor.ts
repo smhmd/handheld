@@ -20,6 +20,17 @@ interface Point {
 }
 
 /**
+ * How the cursor is currently driven:
+ * - `attached`: parked on the D-pad-focused element (`A` activates focus directly).
+ * - `gliding`: smoothly moving to the newly D-pad-focused element (`A` still activates focus).
+ * - `free`: driven by the left stick (`A` sends synthetic pointer down/up).
+ */
+type TrackState =
+  | { mode: "attached" }
+  | { mode: "gliding"; goal: Point }
+  | { mode: "free"; moving: boolean; down: boolean; over: boolean; pull: Point | null };
+
+/**
  * A free cursor that shares the page with focus. The stick moves the cursor; the D-pad moves focus,
  * and takes the cursor along to whatever it lands on.
  */
@@ -30,14 +41,7 @@ export class CursorLayer implements Layer {
   private readonly host: HostApi;
   private x: number;
   private y: number;
-  /** Where the cursor is gliding to, after the D-pad moved focus. */
-  private goal: Point | null = null;
-  /** The cursor is on the focused element, put there by the D-pad. */
-  private onFocus: boolean;
-  private over = false;
-  private down = false;
-  private moving = false;
-  private pull: Point | null = null;
+  private track: TrackState;
   private lastHover = 0;
   private scrolling = false;
   private covered = false;
@@ -45,7 +49,9 @@ export class CursorLayer implements Layer {
   constructor(host: HostApi) {
     this.host = host;
     const { focusPoint } = host;
-    this.onFocus = focusPoint !== null;
+    this.track = focusPoint
+      ? { mode: "attached" }
+      : { mode: "free", moving: false, down: false, over: false, pull: null };
     this.x = focusPoint?.x ?? innerWidth / 2;
     this.y = focusPoint?.y ?? innerHeight / 2;
     this.draw();
@@ -62,11 +68,11 @@ export class CursorLayer implements Layer {
     switch (button) {
       case "a":
         this.host.cue("select");
-        if (this.onFocus) {
+        if (this.track.mode !== "free") {
           void this.host.act({ type: "activate" });
           break;
         }
-        this.down = true;
+        this.track.down = true;
         this.point("down");
         break;
       case "x":
@@ -84,8 +90,8 @@ export class CursorLayer implements Layer {
   }
 
   release(button: Button): void {
-    if (button === "a" && this.down) {
-      this.down = false;
+    if (button === "a" && this.track.mode === "free" && this.track.down) {
+      this.track.down = false;
       void this.host.act(this.command("up"));
       this.draw();
     }
@@ -99,30 +105,34 @@ export class CursorLayer implements Layer {
 
   tick(frame: PadFrame, seconds: number): void {
     const { x, y } = frame.left;
-    const wasMoving = this.moving;
-    this.moving = x !== 0 || y !== 0;
-    if (this.moving) {
-      this.takeOver();
+    const moving = x !== 0 || y !== 0;
+    if (moving) {
+      const free = this.toFree();
+      free.moving = true;
       const length = Math.hypot(x, y);
-      const friction = this.over && !this.down ? FRICTION : 1;
+      const friction = free.over && !free.down ? FRICTION : 1;
       const speed = SPEED * length ** (CURVE - 1) * this.host.settings.cursorSpeed * friction;
       this.x = Math.min(innerWidth - 1, Math.max(0, this.x + x * speed * seconds));
       this.y = Math.min(innerHeight - 1, Math.max(0, this.y + y * speed * seconds));
       this.draw();
       this.hover();
-    } else if (wasMoving && this.pull && !this.down) {
-      // Let go near a target: settle on it.
-      this.x += this.pull.x;
-      this.y += this.pull.y;
-      this.pull = null;
-      this.draw();
-      this.point("move");
-    } else if (this.goal) {
-      this.glide(this.goal, seconds);
+    } else if (this.track.mode === "free") {
+      const wasMoving = this.track.moving;
+      this.track.moving = false;
+      if (wasMoving && this.track.pull && !this.track.down) {
+        // Let go near a target: settle on it.
+        this.x += this.track.pull.x;
+        this.y += this.track.pull.y;
+        this.track.pull = null;
+        this.draw();
+        this.point("move");
+      }
+    } else if (this.track.mode === "gliding") {
+      this.glide(this.track.goal, seconds);
     }
     if (frame.right.y !== 0 || frame.lt > 0 || frame.rt > 0) {
       // What was under the cursor is scrolling away.
-      this.takeOver();
+      this.toFree();
     }
     this.pushEdges(x, y);
   }
@@ -134,29 +144,32 @@ export class CursorLayer implements Layer {
 
   closed(): void {
     this.covered = true;
-    if (this.down) {
+    if (this.track.mode === "free" && this.track.down) {
+      this.track.down = false;
       this.point("up");
     }
     this.host.ui.hideCursor();
   }
 
   /** The stick or a scroll has parted the cursor from focus. */
-  private takeOver(): void {
-    this.onFocus = false;
-    this.goal = null;
+  private toFree(): Extract<TrackState, { mode: "free" }> {
+    if (this.track.mode !== "free") {
+      this.track = { mode: "free", moving: false, down: false, over: false, pull: null };
+    }
+    return this.track;
   }
 
   private async moveFocus(dir: Direction): Promise<void> {
-    if (!this.onFocus) {
+    if (this.track.mode === "free") {
       // Focus carries on from where the cursor is pointing.
       await this.host.command({ type: "focus-at", x: this.x, y: this.y });
     }
     await this.host.act({ type: "move", dir });
-    if (this.moving) {
+    if (this.track.mode === "free" && this.track.moving) {
       return;
     }
-    this.onFocus = true;
-    this.goal = this.host.focusPoint;
+    const goal = this.host.focusPoint;
+    this.track = goal ? { mode: "gliding", goal } : { mode: "attached" };
   }
 
   private glide(goal: Point, seconds: number): void {
@@ -166,7 +179,7 @@ export class CursorLayer implements Layer {
     if (Math.hypot(goal.x - this.x, goal.y - this.y) < 1) {
       this.x = goal.x;
       this.y = goal.y;
-      this.goal = null;
+      this.track = { mode: "attached" };
     }
     this.draw();
   }
@@ -174,7 +187,7 @@ export class CursorLayer implements Layer {
   private leave(): void {
     this.host.cue("back");
     this.host.close(this);
-    if (!this.onFocus) {
+    if (this.track.mode === "free") {
       void this.host.act({ type: "focus-at", x: this.x, y: this.y });
     }
   }
@@ -211,9 +224,9 @@ export class CursorLayer implements Layer {
 
   private point(phase: "move" | "down" | "up" | "context"): void {
     void this.host.command(this.command(phase)).then((reply) => {
-      if (reply?.outcome.type === "pointed") {
-        this.over = reply.outcome.over;
-        this.pull = reply.outcome.pull;
+      if (reply?.outcome.type === "pointed" && this.track.mode === "free") {
+        this.track.over = reply.outcome.over;
+        this.track.pull = reply.outcome.pull;
         this.draw();
       }
     });
@@ -225,6 +238,8 @@ export class CursorLayer implements Layer {
       this.host.ui.hideCursor();
       return;
     }
-    this.host.ui.moveCursor(this.x, this.y, { over: this.over || this.onFocus, down: this.down });
+    const over = this.track.mode !== "free" || this.track.over;
+    const down = this.track.mode === "free" && this.track.down;
+    this.host.ui.moveCursor(this.x, this.y, { over, down });
   }
 }
