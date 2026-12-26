@@ -120,7 +120,7 @@ export type AgentEvent =
   | { type: "focus"; focus: FocusInfo | null };
 
 export interface LibraryItem {
-  kind: "tab" | "bookmark" | "history" | "top";
+  kind: "tab" | "bookmark" | "top";
   title: string;
   url: string;
   tabId?: number;

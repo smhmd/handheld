@@ -4,7 +4,6 @@ export type BrowserTarget = "chrome" | "firefox";
 
 const SHARED_PERMISSIONS = [
   "bookmarks",
-  "history",
   "scripting",
   "search",
   "sessions",

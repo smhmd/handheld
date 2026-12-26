@@ -41,7 +41,7 @@ export async function readLibrary(windowId?: number): Promise<Library> {
   };
 }
 
-/** Open tabs first, then bookmarks, then history, each page once. */
+/** Open tabs first, then bookmarks, each page once. */
 export function mergeResults(groups: LibraryItem[][]): LibraryItem[] {
   const seen = new Set<string>();
   return groups
@@ -55,10 +55,9 @@ export function mergeResults(groups: LibraryItem[][]): LibraryItem[] {
 }
 
 export async function find(query: string): Promise<LibraryItem[]> {
-  const [tabs, bookmarks, history] = await Promise.all([
+  const [tabs, bookmarks] = await Promise.all([
     chrome.tabs.query({}),
     chrome.bookmarks.search(query),
-    chrome.history.search({ text: query, maxResults: MAX_RESULTS, startTime: 0 }),
   ]);
   const words = query.toLowerCase().split(/\s+/);
   const matches = ({ title, url }: LibraryItem): boolean =>
@@ -67,9 +66,6 @@ export async function find(query: string): Promise<LibraryItem[]> {
     tabs.map(tabItem).filter(present).filter(matches),
     bookmarks.flatMap(({ title, url }) =>
       isWeb(url) ? [{ kind: "bookmark" as const, title, url }] : [],
-    ),
-    history.flatMap(({ title, url }) =>
-      isWeb(url) ? [{ kind: "history" as const, title: title ?? "", url }] : [],
     ),
   ]);
 }
