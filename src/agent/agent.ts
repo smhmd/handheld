@@ -979,17 +979,25 @@ export class Agent {
     if (this.state.mode !== "inside") {
       return NONE;
     }
-    const { card: inside, outside } = this.state;
+    const { card: inside, element, outside, player } = this.state;
     const targets = this.present();
-    const card = findCards(targets).find(({ element }) => element === inside);
-    if (!card) {
-      this.state = { mode: "none" };
-      return NONE;
-    }
     // Hovering may have covered the main link meanwhile, and then another would pass for it.
     const before = targets.find(({ item, twins }) =>
       [item, ...(twins ?? []).map((twin) => twin.item)].includes(outside),
     );
+    const card = findCards(targets).find(({ element: candidate }) => candidate === inside);
+    if (!card) {
+      if (before) {
+        this.setFocus(before, false);
+        return MOVED;
+      }
+      if (element.isConnected) {
+        this.state = { mode: "control", element, player };
+      } else {
+        this.drop();
+      }
+      return NONE;
+    }
     const main = before ?? (outside.isConnected ? { ...card.main, item: outside } : card.main);
     this.setFocus(main, false, card);
     return MOVED;
