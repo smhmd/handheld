@@ -1,4 +1,5 @@
 import { type Direction } from "../pad/buttons.ts";
+import { type LogEntryInput, type LogStatus } from "./log.ts";
 
 /** What the ring is on, enough to word the prompts. */
 export interface FocusInfo {
@@ -169,6 +170,11 @@ export interface Requests {
   find: { request: { query: string }; reply: LibraryItem[] };
   "load-overlays": { request: object; reply: void };
   "window-focused": { request: object; reply: boolean };
+  "log-status": { request: object; reply: LogStatus };
+  "log-start": { request: object; reply: LogStatus };
+  "log-stop": { request: object; reply: { status: LogStatus; text: string } };
+  "log-copy": { request: object; reply: { text: string } };
+  "log-push": { request: { entry: LogEntryInput }; reply: void };
 }
 
 export type RequestType = keyof Requests;

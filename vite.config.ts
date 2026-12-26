@@ -114,6 +114,9 @@ export default defineConfig({
   devtools: {
     apply: "serve",
   },
+  define: {
+    DEV_LOGS: JSON.stringify(process.env["RELEASE"] !== "1"),
+  },
   resolve: {
     alias: {
       "@": srcDir,

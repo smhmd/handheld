@@ -11,6 +11,7 @@ import {
   isBindable,
   type ActionId,
 } from "../shared/actions.ts";
+import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   ask,
   type AgentCommand,
@@ -139,6 +140,7 @@ export class Host implements HostApi {
     this.settings = settings;
     this.startPage = startPage;
     this.nativePad = !startPage && usesPadNatively(location.host + location.pathname);
+    watchLogRecording();
     this.restyle();
     this.applyMask();
     addEventListener("gamepadconnected", () => this.startPolling());
@@ -761,12 +763,24 @@ export class Host implements HostApi {
   }
 
   tab(action: TabAction): Promise<string | boolean | null> {
+    if (
+      DEV_LOGS &&
+      isLogging() &&
+      action.type !== "went" &&
+      action.type !== "has-ahead" &&
+      action.type !== "zoom"
+    ) {
+      emitLog({ weight: 1, text: `tab ${action.type}` });
+    }
     return ask("tab", { action });
   }
 
   // Layers
 
   open(layer: Layer): void {
+    if (DEV_LOGS && isLogging()) {
+      emitLog({ weight: 1, text: `layer open ${layer.name}` });
+    }
     this.layers.push(layer);
     this.sendScroll(0, 0);
     this.refresh();
@@ -776,6 +790,9 @@ export class Host implements HostApi {
     const index = this.layers.indexOf(layer);
     if (index === -1) {
       return;
+    }
+    if (DEV_LOGS && isLogging()) {
+      emitLog({ weight: 1, text: `layer close ${layer.name}` });
     }
     // Whatever was opened on top of it goes too.
     for (const closed of this.layers.splice(index).reverse()) {

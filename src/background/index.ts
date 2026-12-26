@@ -1,5 +1,6 @@
 import { type OffscreenReport, type Push, type Request } from "../shared/messages.ts";
 import { find, readLibrary } from "./library.ts";
+import { copyLog, logStatus, pushLog, startLog, stopLog } from "./log.ts";
 import { releaseOffscreen, acquireOffscreen } from "./offscreen.ts";
 import { runTabAction } from "./tabs.ts";
 
@@ -76,6 +77,19 @@ async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<u
           target: { tabId, frameIds: [0] },
           files: ["overlays.js"],
         });
+      }
+      return null;
+    case "log-status":
+      return DEV_LOGS ? logStatus() : { recording: false, count: 0 };
+    case "log-start":
+      return DEV_LOGS ? startLog() : { recording: false, count: 0 };
+    case "log-stop":
+      return DEV_LOGS ? stopLog() : { status: { recording: false, count: 0 }, text: "" };
+    case "log-copy":
+      return DEV_LOGS ? copyLog() : { text: "" };
+    case "log-push":
+      if (DEV_LOGS) {
+        await pushLog(message.entry);
       }
       return null;
     default:

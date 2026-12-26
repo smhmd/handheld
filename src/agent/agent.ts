@@ -9,6 +9,7 @@ import {
   type Rect,
   similarity,
 } from "../shared/geometry.ts";
+import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   type AgentCommand,
   type AgentEvent,
@@ -36,6 +37,7 @@ import {
   WIDGET,
   zoneOf,
 } from "./collect.ts";
+import { describeElement, diagnoseDeadEnd } from "./diagnose.ts";
 import {
   activeElement,
   ancestors,
@@ -187,6 +189,7 @@ export class Agent {
 
   constructor(emit: (event: AgentEvent) => void) {
     this.emit = emit;
+    watchLogRecording();
     addEventListener("pagehide", () => this.save());
     // Whatever enters the top layer covers the ring, so raise it again.
     for (const type of ["toggle", "fullscreenchange"]) {
@@ -208,6 +211,9 @@ export class Agent {
     }
     const isFirst = this.focus === null;
     const outcome = await this.perform(command);
+    if (DEV_LOGS && isLogging()) {
+      this.traceCommand(command, outcome);
+    }
     const isStep =
       command.type === "move" || command.type === "scroll" || command.type === "pointer";
     // Finding players is a walk through the page, too much for every step or scroll.
@@ -1557,5 +1563,77 @@ export class Agent {
     this.anchor = center(nearest.rect);
     this.setFocus(nearest, false);
     return MOVED;
+  }
+
+  private traceCommand(command: AgentCommand, outcome: AgentOutcome): void {
+    if (
+      command.type === "pointer" ||
+      command.type === "sleep" ||
+      command.type === "make-room" ||
+      command.type === "focus-at"
+    ) {
+      return;
+    }
+    if (command.type === "scroll") {
+      if (command.x === 0 && command.y === 0) {
+        return;
+      }
+      const dir =
+        Math.abs(command.y) >= Math.abs(command.x)
+          ? command.y > 0
+            ? "down"
+            : "up"
+          : command.x > 0
+            ? "right"
+            : "left";
+      emitLog({
+        weight: 0,
+        text: `scroll ${dir}`,
+        foldKey: `scroll:${dir}`,
+      });
+      return;
+    }
+
+    const focusDesc = this.focus
+      ? `${this.inside ? "inside " : this.card ? "card " : ""}${describeElement(this.focus, this.focusRect())}`
+      : "none";
+
+    if (command.type === "move") {
+      if (outcome.type === "edge" || outcome.type === "none") {
+        const from = this.focus ? this.focusRect() : { left: 0, top: 0, right: 0, bottom: 0 };
+        const { x, y } = delta(command.dir);
+        const targets = this.targets(undefined, this.scope());
+        const cards = findCards(targets);
+        const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
+        emitLog({
+          weight: 2,
+          text: `!move ${command.dir} -> ${outcome.type} from=${focusDesc}`,
+          details: diagnoseDeadEnd(command.dir, from, this.focus, targets, cards, scroller),
+          foldKey: `edge:${command.dir}:${focusDesc}`,
+        });
+        return;
+      }
+      emitLog({
+        weight: 0,
+        text: `move ${command.dir} -> ${outcome.type} ${focusDesc}`,
+      });
+      return;
+    }
+
+    const bad =
+      outcome.type === "none" &&
+      (command.type === "activate" ||
+        command.type === "look-inside" ||
+        command.type === "site-search");
+    const cmd =
+      command.type === "player"
+        ? `player:${command.op.type}`
+        : command.type === "text"
+          ? `text:${command.op.type}`
+          : command.type;
+    emitLog({
+      weight: bad ? 2 : 1,
+      text: `${bad ? "!" : ""}${cmd} -> ${outcome.type} ${focusDesc}`,
+    });
   }
 }
