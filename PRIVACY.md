@@ -24,4 +24,4 @@ All extension functionality runs strictly locally in your browser:
 
 ## Contact
 
-If you have questions about this privacy policy, please open an issue at [github.com/smhmd/handheld](https://github.com/smhmd/handheld).
+If you have questions about this privacy policy, email [hello@smhmd.dev](mailto:hello@smhmd.dev) or open an issue at [github.com/smhmd/handheld](https://github.com/smhmd/handheld).

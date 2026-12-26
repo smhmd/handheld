@@ -66,7 +66,7 @@ export function createManifest(target: BrowserTarget = "chrome"): Record<string,
       permissions: SHARED_PERMISSIONS,
       browser_specific_settings: {
         gecko: {
-          id: "handheld@handheld.dev",
+          id: "handheld@smhmd.dev",
           strict_min_version: "128.0",
         },
       },

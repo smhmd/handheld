@@ -2,7 +2,7 @@
   "name": "handheld",
   "version": "0.1.0",
   "private": true,
-  "description": "Navigate the web with a controller, built for handhelds and gamepads.",
+  "description": "Browse any website with a controller, like a native console.",
   "type": "module",
   "scripts": {
     "ready": "vp check && vp test --run && vp run test:e2e",
