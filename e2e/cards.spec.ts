@@ -521,3 +521,31 @@ test("activating a quoted post containing a video opens the quoted post instead 
   await pad.tap("a");
   await expect(page).toHaveTitle("Opened Quote");
 });
+
+test("repeating shelves with heading links yield to their inner video cards", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const shelf = (s: number) =>
+    `<section class="shelf" style="margin-bottom:24px">
+      <h2><a id="shelf${s}" href="#s${s}">Shelf ${s}</a></h2>
+      <div style="display:grid;grid-template-columns:repeat(3,240px);gap:16px">
+        ${[0, 1, 2]
+          .map(
+            (v) =>
+              `<div class="vid" style="height:160px;background:#eee"><a id="s${s}v${v}" href="#s${s}v${v}" style="display:block;height:120px">Video ${s}-${v}</a><button>More</button></div>`,
+          )
+          .join("")}
+      </div>
+    </section>`;
+  const page = await openTestPage(
+    `<!doctype html><title>Shelves</title><main>${[0, 1, 2].map(shelf).join("")}</main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("s0v0");
+  await pad.tap("right");
+  expect(await active(page)).toBe("s0v1");
+  await pad.tap("down");
+  expect(await active(page)).toBe("s1v1");
+});

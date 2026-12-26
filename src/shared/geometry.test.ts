@@ -102,3 +102,10 @@ test("down goes to what is below, not to something beside that reaches a little 
   const sidebar = box("sidebar", 16, 778, 254, 24);
   expect(best(story.rect, "down", [sidebar, next], { anchor: 276 })).toBe("next");
 });
+
+test("sideways moves ignore candidates vertically outside the viewport", () => {
+  const view = { left: 0, top: 0, right: 1280, bottom: 720 };
+  const card = box("card", 200, 300, 400, 120).rect;
+  const offscreenHeader = box("signin", 900, -400, 100, 40);
+  expect(best(card, "right", [offscreenHeader], { viewport: view })).toBeUndefined();
+});

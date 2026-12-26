@@ -28,6 +28,7 @@ import {
 } from "./cards.ts";
 import {
   boxOf,
+  clickTargetFor,
   collect,
   isClipped,
   pictureOf,
@@ -51,6 +52,7 @@ import {
   parentOf,
   queryAll,
   refreshRoots,
+  viewport,
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
@@ -68,7 +70,7 @@ import {
 import { click, contextMenu, Hover, press, release } from "./pointer.ts";
 import { recall, remember } from "./recall.ts";
 import { Ring } from "./ring.ts";
-import { isOnScreen, pinnedAncestor, Scroller, scrollerFor } from "./scroll.ts";
+import { isOnScreen, isPageScroller, pinnedAncestor, Scroller, scrollerFor } from "./scroll.ts";
 import {
   editField,
   isTextField,
@@ -152,6 +154,17 @@ function isPassing(command: AgentCommand, outcome: AgentOutcome): boolean {
   );
 }
 
+/**
+ * Exclusive focus modes. Encoding them as a union makes invalid combinations (such as being both
+ * on a whole card and inside one, or keeping stale card state while in player controls) impossible.
+ */
+type FocusState =
+  | { mode: "none" }
+  | { mode: "control"; element: Element; player: Player | null }
+  | { mode: "card"; card: Element; element: Element; player: Player | null; isText: boolean }
+  | { mode: "inside"; card: Element; element: Element; outside: Element; player: Player | null }
+  | { mode: "player-controls"; container: Element; element: Element; owner: Player };
+
 /** Works one frame's document on the host's behalf. */
 export class Agent {
   private readonly emit: (event: AgentEvent) => void;
@@ -164,29 +177,44 @@ export class Agent {
   private readonly hover = new Hover();
   private readonly ring = new Ring(() => (this.focus ? this.focusRect() : null));
   private readonly scroller = new Scroller(() => this.focus);
-  private focus: Element | null = null;
-  private player: Player | null = null;
-  /** The card is a stretch of text, which has no main link. */
-  private isText = false;
-  /** Set while the user is among a card's own small controls. */
-  private inside: Element | null = null;
-  /** What had focus before going inside. Coming out returns to it, whatever has changed since. */
-  private outside: Element | null = null;
+  private state: FocusState = { mode: "none" };
   /** What opened the list or dialog that focus is in. */
   private opener: Element | null = null;
   /** Where the last move started, for turning back. */
   private cameFrom: { item: Element; card: Element | null; dir: Direction } | null = null;
-  /** Set while focus is on a whole card. `focus` is then what A does on it. */
-  private card: Element | null = null;
   /** Where the user is travelling, so a column survives passing through wider items. */
   private anchor = { x: 0, y: 0 };
-  /** Set while the user is among a player's own controls. */
-  private controls: Element | null = null;
   private editing: TextField | null = null;
   private dragging: Element | null = null;
   private awake = false;
   private watch = 0;
   private settling = 0;
+
+  private get focus(): Element | null {
+    return this.state.mode === "none" ? null : this.state.element;
+  }
+
+  private get card(): Element | null {
+    return this.state.mode === "card" ? this.state.card : null;
+  }
+
+  private get inside(): Element | null {
+    return this.state.mode === "inside" ? this.state.card : null;
+  }
+
+  private get player(): Player | null {
+    return this.state.mode === "none" || this.state.mode === "player-controls"
+      ? null
+      : this.state.player;
+  }
+
+  private get controls(): Element | null {
+    return this.state.mode === "player-controls" ? this.state.container : null;
+  }
+
+  private get isText(): boolean {
+    return this.state.mode === "card" && this.state.isText;
+  }
 
   constructor(emit: (event: AgentEvent) => void) {
     this.emit = emit;
@@ -273,7 +301,7 @@ export class Agent {
 
   private focusPoint(): { x: number; y: number } | null {
     const rect = this.ring.isShown() ? this.controlRect() : null;
-    return rect && center(this.settled(rect, this.focusIsPinned()));
+    return rect && center(this.settled(rect, this.focus));
   }
 
   private async perform(command: AgentCommand): Promise<AgentOutcome> {
@@ -389,11 +417,10 @@ export class Agent {
     this.scroller.stop();
     this.scroller.bottomInset = 0;
     this.hover.move(null, { x: 0, y: 0 });
-    this.controls = null;
     if (forget) {
-      this.card = null;
-      this.focus = null;
-      this.player = null;
+      this.state = { mode: "none" };
+    } else if (this.state.mode === "player-controls") {
+      this.state = { mode: "control", element: this.state.owner.video, player: this.state.owner };
     }
   }
 
@@ -475,11 +502,17 @@ export class Agent {
   }
 
   private ringElement(): Element {
-    return (
-      this.card ??
-      this.player?.container ??
-      (this.focus ? boxOf(this.focus) : document.documentElement)
-    );
+    switch (this.state.mode) {
+      case "card":
+        return this.state.card;
+      case "control":
+      case "inside":
+        return this.state.player?.container ?? boxOf(this.state.element);
+      case "player-controls":
+        return boxOf(this.state.element);
+      default:
+        return document.documentElement;
+    }
   }
 
   private focusIsUsable(scope = this.scope()): boolean {
@@ -487,7 +520,7 @@ export class Agent {
       this.focus !== null &&
       this.focus.isConnected &&
       isVisible(boxOf(this.focus)) &&
-      isOnScreen(this.settled(this.focusRect(), false), this.scroller.bottomInset) &&
+      isOnScreen(this.settled(this.focusRect(), this.focus), this.scroller.bottomInset) &&
       this.isInScope(this.focus, scope)
     );
   }
@@ -502,8 +535,8 @@ export class Agent {
   }
 
   /** Where a rect will be once scrolling settles. */
-  private settled(rect: Rect, pinned: boolean): Rect {
-    const { x, y } = pinned ? { x: 0, y: 0 } : this.scroller.pending();
+  private settled(rect: Rect, element: Element | null = this.focus): Rect {
+    const { x, y } = this.scroller.pendingFor(element);
     return {
       left: rect.left - x,
       right: rect.right - x,
@@ -521,16 +554,52 @@ export class Agent {
     });
   }
 
-  private setFocus(target: Target, reveal = true, card: Card | null = null): void {
+  private setFocus(
+    target: Target,
+    reveal = true,
+    card: Card | null = null,
+    inside?: { card: Element; outside: Element },
+  ): void {
     const element = target.item;
     this.cameFrom = null;
-    if (this.inside && !cardHolds(this.inside, element)) {
-      this.inside = null;
+    if (this.state.mode === "player-controls") {
+      this.state = {
+        mode: "player-controls",
+        container: this.state.container,
+        element,
+        owner: this.state.owner,
+      };
+    } else if (inside) {
+      this.state = {
+        mode: "inside",
+        card: inside.card,
+        element,
+        outside: inside.outside,
+        player: target.player ?? null,
+      };
+    } else if (card && !card.isLoose) {
+      this.state = {
+        mode: "card",
+        card: card.element,
+        element,
+        player: target.player ?? null,
+        isText: card.isText === true,
+      };
+    } else if (this.state.mode === "inside" && cardHolds(this.state.card, element)) {
+      this.state = {
+        mode: "inside",
+        card: this.state.card,
+        element,
+        outside: this.state.outside,
+        player: target.player ?? null,
+      };
+    } else {
+      this.state = {
+        mode: "control",
+        element,
+        player: target.player ?? null,
+      };
     }
-    this.card = card && !card.isLoose ? card.element : null;
-    this.isText = card?.isText === true;
-    this.focus = element;
-    this.player = target.player ?? null;
     this.focusedAt = location.href;
     this.focusRect();
     const box = this.ringElement();
@@ -651,11 +720,7 @@ export class Agent {
   }
 
   private drop(): void {
-    this.focus = null;
-    this.card = null;
-    this.inside = null;
-    this.player = null;
-    this.controls = null;
+    this.state = { mode: "none" };
     this.ring.hide();
   }
 
@@ -687,8 +752,8 @@ export class Agent {
     if (this.controls) {
       return this.toControl(dir, targets, null) ?? this.bump(dir);
     }
-    if (this.inside) {
-      const { inside } = this;
+    if (this.state.mode === "inside") {
+      const { card: inside, element, player } = this.state;
       const within = this.toControl(
         dir,
         targets.filter(({ item }) => item !== inside && cardHolds(inside, item)),
@@ -698,18 +763,17 @@ export class Agent {
         return within;
       }
       // Past the last control in here is the way out, to whatever lies beyond.
-      this.inside = null;
-      this.card = inside;
       if (!vertical) {
         return this.sidewaysOut(dir, targets, inside);
       }
+      this.state = { mode: "card", card: inside, element, player, isText: false };
     }
     const back = this.retrace(dir, targets);
     if (back) {
       return back;
     }
     // Something taller than the screen is read through before moving on.
-    const { top, bottom } = this.settled(this.focusRect(), this.focusIsPinned());
+    const { top, bottom } = this.settled(this.focusRect(), this.focus);
     const rest = y > 0 ? bottom - innerHeight + this.scroller.bottomInset : -top;
     if (
       vertical &&
@@ -730,12 +794,9 @@ export class Agent {
     if (vertical && scroller) {
       // A pinned element inside its own scrollable sidebar scrolls that sidebar; a sticky header
       // or floating button whose scroller is the page itself jumps into the page beside it.
-      const isPageScroller =
-        scroller === document.scrollingElement ||
-        scroller === document.documentElement ||
-        scroller === document.body;
       return (
-        (this.focusIsPinned() && isPageScroller ? this.intoPage() : null) ?? this.page(scroller, y)
+        (this.focusIsPinned() && isPageScroller(scroller) ? this.intoPage() : null) ??
+        this.page(scroller, y)
       );
     }
     return this.toControl(dir, targets, null) ?? this.bump(dir);
@@ -745,9 +806,9 @@ export class Agent {
   private sidewaysOut(dir: Direction, targets: readonly Target[], left: Element): AgentOutcome {
     const beyond = targets.filter(({ item }) => !cardHolds(left, item));
     const moved =
-      this.toStop(dir, targets, null, true) ??
-      this.toStop(dir, targets, null) ??
-      this.toControl(dir, beyond, null);
+      this.toStop(dir, targets, null, true, left) ??
+      this.toStop(dir, targets, null, false, left) ??
+      this.toControl(dir, beyond, null, cardRect(left));
     if (moved) {
       return moved;
     }
@@ -759,8 +820,6 @@ export class Agent {
     if (open && isThatWay) {
       return this.arrive(open, whole);
     }
-    this.inside = left;
-    this.card = null;
     return this.bump(dir);
   }
 
@@ -768,17 +827,12 @@ export class Agent {
   private intoCard(dir: Direction, targets: readonly Target[]): AgentOutcome | null {
     const { focus } = this;
     const whole = this.card ?? (focus && cardAround(focus));
-    if (!whole) {
+    if (!whole || !focus) {
       return null;
     }
     const inner = targets.filter(({ item }) => item !== whole && cardHolds(whole, item));
     // From the main link rather than the card's edge, so that right means right of it.
-    this.card = null;
-    const outcome = this.toControl(dir, inner, null);
-    this.card = outcome ? null : whole;
-    this.inside = outcome ? whole : null;
-    this.outside = outcome ? focus : null;
-    return outcome;
+    return this.toControl(dir, inner, null, this.controlRect(), { card: whole, outside: focus });
   }
 
   private bump(dir: Direction): AgentOutcome {
@@ -798,7 +852,7 @@ export class Agent {
       ? findCards(targets).find(({ element }) => element === cameFrom.card)
       : null;
     const open = target && this.openOption(target);
-    if (!open || !isOnScreen(this.settled(target.rect, target.pinned))) {
+    if (!open || !isOnScreen(this.settled(target.rect, target.item))) {
       return null;
     }
     const outcome = this.arrive(open, card ?? null);
@@ -810,13 +864,14 @@ export class Agent {
     dir: Direction,
     targets: readonly Target[],
     scroller: Element | null,
+    from: Rect | null = this.card ? this.focusRect() : this.controlRect(),
+    enterCard?: { card: Element; outside: Element },
   ): AgentOutcome | null {
     const { focus } = this;
-    const whole = this.card;
+    const whole = enterCard?.card ?? this.card;
     const outcome = this.travel(
       dir,
-      // From a whole card, "right" means into it, so start from its edge and not its main link.
-      whole ? this.focusRect() : this.controlRect(),
+      from,
       targets
         .filter(({ item, twins }) => item !== focus && !twins?.some((twin) => twin.item === focus))
         .map((target) => ({
@@ -826,9 +881,14 @@ export class Agent {
         })),
       scroller,
     );
-    if (outcome && whole && this.focus && cardHolds(whole, this.focus)) {
-      this.inside = whole;
-      this.outside = focus;
+    if (outcome && whole && focus && this.focus && cardHolds(whole, this.focus)) {
+      this.state = {
+        mode: "inside",
+        card: whole,
+        element: this.focus,
+        outside: enterCard?.outside ?? focus,
+        player: this.player,
+      };
     }
     return outcome;
   }
@@ -838,22 +898,16 @@ export class Agent {
     targets: readonly Target[],
     scroller: Element | null,
     sameRow = false,
+    fromCard: Element | null = this.card,
   ): AgentOutcome | null {
     const { focus } = this;
     const stops = findCards(targets);
     const current =
-      (this.card ? stops.find(({ element }) => element === this.card) : undefined) ??
-      (focus
-        ? stops.find(({ element, main }) => element === focus || main.item === focus)
-        : undefined) ??
-      (focus
-        ? stops
-            .filter(({ element }) => cardHolds(element, focus))
-            .toSorted((a, b) => area(a.rect) - area(b.rect))[0]
-        : undefined);
+      (fromCard ? stops.find(({ element }) => element === fromCard) : undefined) ??
+      (focus ? stops.find(({ element }) => cardHolds(element, focus)) : undefined);
     return this.travel(
       dir,
-      current?.rect ?? this.controlRect(),
+      current?.rect ?? (fromCard ? cardRect(fromCard) : this.controlRect()),
       stops
         .filter((stop) => stop !== current)
         .map((stop) => ({
@@ -892,10 +946,7 @@ export class Agent {
       // Nothing smaller in here. What a right click would do is the next best "more".
       return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
     }
-    this.setFocus(first);
-    this.isText = false;
-    this.inside = whole;
-    this.outside = focus;
+    this.setFocus(first, true, null, { card: whole, outside: focus });
     this.anchor = center(first.rect);
     return MOVED;
   }
@@ -925,19 +976,21 @@ export class Agent {
   }
 
   private stepOut(): AgentOutcome {
-    const { inside } = this;
-    this.inside = null;
+    if (this.state.mode !== "inside") {
+      return NONE;
+    }
+    const { card: inside, outside } = this.state;
     const targets = this.present();
     const card = findCards(targets).find(({ element }) => element === inside);
     if (!card) {
+      this.state = { mode: "none" };
       return NONE;
     }
     // Hovering may have covered the main link meanwhile, and then another would pass for it.
     const before = targets.find(({ item, twins }) =>
-      [item, ...(twins ?? []).map((twin) => twin.item)].includes(this.outside ?? card.element),
+      [item, ...(twins ?? []).map((twin) => twin.item)].includes(outside),
     );
-    const main =
-      before ?? (this.outside?.isConnected ? { ...card.main, item: this.outside } : card.main);
+    const main = before ?? (outside.isConnected ? { ...card.main, item: outside } : card.main);
     this.setFocus(main, false, card);
     return MOVED;
   }
@@ -977,20 +1030,23 @@ export class Agent {
     const { y } = delta(dir);
     const vertical = y !== 0;
     for (const option of options) {
-      option.rect = this.settled(option.rect, option.pinned === true);
+      option.rect = this.settled(option.rect, option.item.target.item);
     }
-    const ranked = rankCandidates(this.settled(from ?? this.focusRect(), pinned), dir, options, {
-      anchor: vertical ? this.anchor.x : this.anchor.y,
-      sourcePinned: pinned,
-      sameRow,
-    });
+    const ranked = rankCandidates(
+      this.settled(from ?? this.focusRect(), this.focus),
+      dir,
+      options,
+      {
+        anchor: vertical ? this.anchor.x : this.anchor.y,
+        sourcePinned: pinned,
+        sameRow,
+        viewport: viewport(),
+      },
+    );
     const start = this.card ?? this.focus;
     for (const best of ranked.slice(0, 40)) {
       const { item, rect } = (vertical && start && this.nextRow(start, best, ranked, dir)) || best;
       const { target, card } = item;
-      if (!vertical && (rect.bottom <= 0 || rect.top >= innerHeight)) {
-        continue;
-      }
       const beyond = y > 0 ? rect.top - innerHeight : -rect.bottom;
       const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
       if (vertical && scroller && (tooFar || (target.pinned && !pinned))) {
@@ -1022,7 +1078,7 @@ export class Agent {
   ): T | null {
     const elementOf = ({ item }: T): Element => item.card?.element ?? item.target.item;
     const list = [...ancestors(start)].find((parent) => containsDeep(parent, elementOf(best)));
-    const from = this.settled(this.focusRect(), this.focusIsPinned());
+    const from = this.settled(this.focusRect(), this.focus);
     const [low, high] =
       dir === "down" ? [from.bottom, best.rect.top] : [best.rect.bottom, from.top];
     if (!list || high - low < ROW_MIN) {
@@ -1141,8 +1197,7 @@ export class Agent {
   }
 
   private enter(dir: Direction): AgentOutcome {
-    this.card = null;
-    this.focus = null;
+    this.state = { mode: "none" };
     this.anchor = { x: innerWidth / 2, y: innerHeight / 2 };
     const targets = this.present();
     const { x, y } = delta(dir);
@@ -1241,17 +1296,7 @@ export class Agent {
       click(focus, point);
       return this.edit(focus);
     }
-    const inner = hit(point.x, point.y);
-    // Clicking the innermost element matters to pages that look at the event's target,
-    // except when the center lands on a nested video or another interactive widget inside a card
-    // (such as a quoted post containing a video).
-    const safeInner =
-      inner &&
-      focus.matches(WIDGET) &&
-      containsDeep(focus, inner) &&
-      !inner.closest("video") &&
-      inner.closest(WIDGET) === focus;
-    const target = safeInner ? inner : focus;
+    const target = clickTargetFor(focus, point);
     if (pictureOf(focus)) {
       this.expectPlayUntil = performance.now() + EXPECT_PLAY_MS;
     }
@@ -1305,10 +1350,7 @@ export class Agent {
   }
 
   private adopt(element: Element): void {
-    this.card = null;
-    this.inside = null;
-    this.focus = element;
-    this.player = null;
+    this.state = { mode: "control", element, player: null };
     this.ring.show(element);
   }
 
@@ -1338,12 +1380,9 @@ export class Agent {
   }
 
   private async back(): Promise<AgentOutcome> {
-    if (this.controls) {
-      this.controls = null;
-      const player = this.currentPlayer();
-      if (player) {
-        this.focusPlayer(player);
-      }
+    if (this.state.mode === "player-controls") {
+      const { owner } = this.state;
+      this.focusPlayer(this.currentPlayer() ?? owner);
       return { type: "player" };
     }
     if (document.fullscreenElement) {
@@ -1468,10 +1507,7 @@ export class Agent {
   }
 
   private focusPlayer(player: Player): void {
-    this.card = null;
-    this.inside = null;
-    this.focus = player.video;
-    this.player = player;
+    this.state = { mode: "control", element: player.video, player };
     this.anchor = center(toRect(player.container.getBoundingClientRect()));
     // While the pad is a remote there is nothing to point at, and a frame around a film distracts.
     this.ring.hide();
@@ -1487,7 +1523,7 @@ export class Agent {
     }
     if (op.type === "controls") {
       this.focusPlayer(player);
-      this.controls = document.fullscreenElement ?? player.container;
+      const container = document.fullscreenElement ?? player.container;
       // One event can look like the mouse arriving; players react once it moves.
       for (let step = 0; step < 3; step += 1) {
         this.keepControlsShown();
@@ -1496,14 +1532,14 @@ export class Agent {
         });
       }
       const surface = area(toRect(player.container.getBoundingClientRect()));
-      const bottom = this.present()
+      const bottom = collect({ root: container, controls: true, reach: 0 })
         // The picture itself is often clickable, but it is not one of the controls.
         .filter((target) => area(target.rect) < surface / 4)
         .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left)[0];
       if (!bottom) {
-        this.controls = null;
         return NONE;
       }
+      this.state = { mode: "player-controls", container, element: bottom.item, owner: player };
       this.setFocus(bottom, false);
       return MOVED;
     }
@@ -1656,17 +1692,20 @@ export class Agent {
   }
 
   private describeFocusForLog(): string {
-    if (!this.focus) {
-      return "none";
+    switch (this.state.mode) {
+      case "inside":
+        return `inside ${describeElement(this.state.element, this.focusRect())}`;
+      case "card": {
+        const prefix =
+          this.state.card !== this.state.element ? `card(${tagOf(this.state.card)}) ` : "card ";
+        return `${prefix}${describeElement(this.state.element, this.focusRect())}`;
+      }
+      case "control":
+      case "player-controls":
+        return describeElement(this.state.element, this.focusRect());
+      default:
+        return "none";
     }
-    const prefix = this.inside
-      ? "inside "
-      : this.card
-        ? this.card !== this.focus
-          ? `card(${tagOf(this.card)}) `
-          : "card "
-        : "";
-    return `${prefix}${describeElement(this.focus, this.focusRect())}`;
   }
 
   private traceCommand(

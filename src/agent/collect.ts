@@ -12,6 +12,7 @@ import {
   allRoots,
   ancestors,
   childrenOf,
+  closest,
   containsDeep,
   hit,
   HOST_TAG,
@@ -491,7 +492,7 @@ export function isReachable({ item, rect, player }: Target): boolean {
       return true;
     }
     // A decorative ripple or overlay laid over a control inside a shared ancestor.
-    if (similarity(toRect(top.getBoundingClientRect()), own) > 0.7) {
+    if (!top.matches(WIDGET) && similarity(toRect(top.getBoundingClientRect()), own) > 0.7) {
       for (let p = parentOf(top), steps = 0; p && steps < 4; p = parentOf(p), steps += 1) {
         if (containsDeep(p, box)) {
           return true;
@@ -500,6 +501,27 @@ export function isReachable({ item, rect, player }: Target): boolean {
     }
     return false;
   });
+}
+
+/**
+ * The element to dispatch a click on when activating `focus` at `point`: prefers the innermost
+ * hit element inside `focus` (for pages that inspect `event.target`), unless that point lands on
+ * a nested video or another interactive widget inside `focus`.
+ */
+export function clickTargetFor(focus: Element, point: { x: number; y: number }): Element {
+  if (!focus.matches(WIDGET)) {
+    return focus;
+  }
+  const inner = hit(point.x, point.y);
+  if (
+    inner &&
+    containsDeep(focus, inner) &&
+    !inner.closest("video") &&
+    closest(inner, WIDGET) === focus
+  ) {
+    return inner;
+  }
+  return focus;
 }
 
 /** The target, or a twin of it, that a click would reach now. */

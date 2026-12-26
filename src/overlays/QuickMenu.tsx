@@ -1,5 +1,4 @@
-import { Menu } from "@base-ui/react/menu";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { Icon } from "./Icon.tsx";
 import { type MenuEntry, type MenuSpec } from "./kit.ts";
@@ -8,103 +7,138 @@ interface QuickMenuProps extends MenuSpec {
   container: HTMLElement;
 }
 
-/** In the corner where the Menu prompt is. Placing it by measuring made it jump on scrolled pages. */
-const CORNER = { position: "fixed", inset: "auto 10px 10px auto", transform: "none" } as const;
+export function QuickMenu({ label, entries, chosen, onChoose, onClose }: QuickMenuProps) {
+  const initial = Math.max(
+    0,
+    chosen === undefined ? 0 : entries.findIndex((entry) => entry.id === chosen),
+  );
+  const [active, setActive] = useState(initial);
+  const [details, setDetails] = useState<Record<string, string | undefined>>(() =>
+    Object.fromEntries(entries.map((entry) => [entry.id, entry.detail])),
+  );
+  const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-export function QuickMenu({
-  container,
-  label,
-  entries,
-  chosen,
-  onChoose,
-  onClose,
-}: QuickMenuProps) {
-  const popup = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // Start on something, so the first press already moves.
-    const frame = requestAnimationFrame(() => {
-      const first = popup.current?.querySelector<HTMLElement>(
-        "[aria-checked=true], [role^=menuitem]",
-      );
-      const current = popup.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? first;
-      current?.focus();
+  useEffect(() => {
+    itemRefs.current[active]?.focus();
+  }, [active]);
+
+  const adjustEntry = (entry: MenuEntry, by: -1 | 1) => {
+    void entry.adjust?.(by).then((next) => {
+      setDetails((prev) => ({ ...prev, [entry.id]: next }));
     });
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  const items = entries.map((entry) =>
-    chosen === undefined ? (
-      <Entry key={entry.id} entry={entry} onChoose={onChoose} />
-    ) : (
-      <Menu.RadioItem key={entry.id} value={entry.id} className="item" closeOnClick>
-        <span className="label">{entry.label}</span>
-        <Menu.RadioItemIndicator>
-          <Icon name="check" />
-        </Menu.RadioItemIndicator>
-      </Menu.RadioItem>
-    ),
-  );
-  return (
-    <Menu.Root
-      open
-      loopFocus
-      modal={false}
-      onOpenChange={(open, { reason }) => {
-        if (!open && reason === "escape-key") {
-          onClose();
-        }
-      }}
-    >
-      <Menu.Portal container={container}>
-        <Menu.Positioner anchor={container} className="menu-pos" style={CORNER}>
-          <Menu.Popup ref={popup} className="menu" aria-label={label}>
-            {chosen === undefined ? (
-              items
-            ) : (
-              <Menu.RadioGroup value={chosen} onValueChange={(id: string) => onChoose(id)}>
-                {items}
-              </Menu.RadioGroup>
-            )}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
+  };
 
-function Entry({ entry, onChoose }: { entry: MenuEntry; onChoose: (id: string) => void }) {
-  const { id, label, icon, adjust } = entry;
-  const [detail, setDetail] = useState(entry.detail);
-  const change = (by: -1 | 1) => void adjust?.(by).then(setDetail);
-  return (
-    <Menu.Item
-      className="item"
-      closeOnClick={!adjust}
-      onClick={() => {
-        if (!adjust) {
-          onChoose(id);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (adjust && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const count = entries.length;
+    if (count === 0) {
+      return;
+    }
+    const current = entries[active];
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActive((index) => (index + 1) % count);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActive((index) => (index - 1 + count) % count);
+        break;
+      case "Home":
+        event.preventDefault();
+        setActive(0);
+        break;
+      case "End":
+        event.preventDefault();
+        setActive(count - 1);
+        break;
+      case "ArrowLeft":
+      case "ArrowRight":
+        if (current?.adjust) {
           event.preventDefault();
-          event.stopPropagation();
-          change(event.key === "ArrowLeft" ? -1 : 1);
+          adjustEntry(current, event.key === "ArrowLeft" ? -1 : 1);
         }
-      }}
-    >
-      {icon && <Icon name={icon} />}
-      <span className="label">{label}</span>
-      {adjust && (
-        <button type="button" tabIndex={-1} aria-label={`${label} down`} onClick={() => change(-1)}>
-          <Icon name="left" />
-        </button>
-      )}
-      {detail && <span className="detail">{detail}</span>}
-      {adjust && (
-        <button type="button" tabIndex={-1} aria-label={`${label} up`} onClick={() => change(1)}>
-          <Icon name="right" />
-        </button>
-      )}
-    </Menu.Item>
+        break;
+      case "Enter":
+      case " ":
+        if (current && !current.adjust) {
+          event.preventDefault();
+          onChoose(current.id);
+        }
+        break;
+      case "Escape":
+        event.preventDefault();
+        onClose();
+        break;
+      default:
+        break;
+    }
+  };
+
+  return (
+    <div className="menu-pos">
+      <div className="menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
+        {entries.map((entry, index) => {
+          const isRadio = chosen !== undefined;
+          const isChecked = isRadio && entry.id === chosen;
+          const isHighlighted = index === active;
+          const detail = details[entry.id];
+          return (
+            <div
+              key={entry.id}
+              ref={(node) => {
+                itemRefs.current[index] = node;
+              }}
+              role={isRadio ? "menuitemradio" : "menuitem"}
+              aria-checked={isRadio ? isChecked : undefined}
+              tabIndex={isHighlighted ? 0 : -1}
+              data-highlighted={isHighlighted ? "" : undefined}
+              className="item"
+              onMouseEnter={() => setActive(index)}
+              onClick={() => {
+                if (!entry.adjust) {
+                  onChoose(entry.id);
+                }
+              }}
+            >
+              {!isRadio && entry.icon && <Icon name={entry.icon} />}
+              <span className="label">{entry.label}</span>
+              {isRadio ? (
+                isChecked && <Icon name="check" />
+              ) : (
+                <>
+                  {entry.adjust && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`${entry.label} down`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        adjustEntry(entry, -1);
+                      }}
+                    >
+                      <Icon name="left" />
+                    </button>
+                  )}
+                  {detail && <span className="detail">{detail}</span>}
+                  {entry.adjust && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`${entry.label} up`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        adjustEntry(entry, 1);
+                      }}
+                    >
+                      <Icon name="right" />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

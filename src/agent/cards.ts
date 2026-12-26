@@ -296,11 +296,33 @@ export function findCards(targets: readonly Target[]): Card[] {
       cards.push({ element, rect: area(rect) > 0 ? rect : main.rect, main });
     }
   }
-  // Something large and loose may contain cards, such as a focusable feed. The cards win.
-  return cards.filter(
-    ({ element, isLoose }) =>
-      !isLoose ||
-      !cards.some((card) => card.element !== element && containsDeep(element, card.element)),
+  // Enforce a flat, non-nested set of top-level stops:
+  // 1. Loose wrappers (such as a focusable feed) yield to the cards inside them.
+  // 2. A card that mostly consists of multiple inner cards is a container (such as a shelf), not a card.
+  // 3. Any remaining card inside another card (such as a quoted post or toolbar buttons) is reached
+  //    by looking inside the outer card, never as a competing top-level stop.
+  const withoutContainers = cards.filter(({ element, rect, isLoose }) => {
+    const inner = cards.filter(
+      (other) => other.element !== element && containsDeep(element, other.element),
+    );
+    if (inner.length === 0) {
+      return true;
+    }
+    if (isLoose) {
+      return false;
+    }
+    const innerCards = inner.filter((other) => !other.isLoose && !other.isText);
+    if (innerCards.length < 2) {
+      return true;
+    }
+    const filled = innerCards.reduce((sum, other) => sum + area(other.rect), 0);
+    return filled <= area(rect) * LIST_SHARE;
+  });
+  return withoutContainers.filter(
+    ({ element }) =>
+      !withoutContainers.some(
+        (other) => other.element !== element && containsDeep(other.element, element),
+      ),
   );
 }
 

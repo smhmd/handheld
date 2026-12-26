@@ -100,7 +100,7 @@ export function rankCandidates<T>(
   source: Rect,
   dir: Direction,
   candidates: readonly Candidate<T>[],
-  options: { anchor?: number; sourcePinned?: boolean; sameRow?: boolean } = {},
+  options: { anchor?: number; sourcePinned?: boolean; sameRow?: boolean; viewport?: Rect } = {},
 ): Candidate<T>[] {
   const vertical = dir === "up" || dir === "down";
   const from = along(source, dir);
@@ -113,6 +113,14 @@ export function rankCandidates<T>(
   let hasRowNeighbour = false;
 
   for (const candidate of candidates) {
+    if (
+      !vertical &&
+      options.viewport &&
+      (candidate.rect.bottom <= options.viewport.top ||
+        candidate.rect.top >= options.viewport.bottom)
+    ) {
+      continue;
+    }
     const to = along(candidate.rect, dir);
     if (contains(source, candidate.rect) && area(candidate.rect) < area(source) * 0.95) {
       inside.push(candidate);

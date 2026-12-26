@@ -20,6 +20,11 @@ function isRoot(element: Element): boolean {
   return element === rootScroller() || element === document.documentElement;
 }
 
+/** Whether scrolling this element scrolls the whole page rather than a panel or sidebar. */
+export function isPageScroller(element: Element): boolean {
+  return isRoot(element) || element === document.body;
+}
+
 function scrolls(value: string): boolean {
   return value === "auto" || value === "scroll" || value === "overlay";
 }
@@ -184,6 +189,36 @@ export class Scroller {
     return glide ? { x: glide.x - root.scrollLeft, y: glide.y - root.scrollTop } : { x: 0, y: 0 };
   }
 
+  /**
+   * Distance an element's own scroll containers have still to travel. Stops at a fixed or stuck
+   * ancestor so a scrollable sidebar predicts its own scroll, not the page behind it.
+   */
+  pendingFor(element: Element | null): { x: number; y: number } {
+    if (this.glides.size === 0) {
+      return { x: 0, y: 0 };
+    }
+    if (!element) {
+      return this.pending();
+    }
+    let x = 0;
+    let y = 0;
+    for (let current: Element | null = element; current; current = parentOf(current)) {
+      const glide = this.glides.get(current);
+      if (glide) {
+        x += glide.x - current.scrollLeft;
+        y += glide.y - current.scrollTop;
+      }
+      const { position, top } = getComputedStyle(current);
+      if (
+        (position === "fixed" && !isHeld(current)) ||
+        (position === "sticky" && isStuck(current, Number.parseFloat(top)))
+      ) {
+        break;
+      }
+    }
+    return { x, y };
+  }
+
   /** In pixels per second. Zero stops. */
   setVelocity(x: number, y: number): void {
     if (x !== 0 || y !== 0) {
@@ -208,7 +243,7 @@ export class Scroller {
 
   /** Brings an element comfortably into view, in every container it is inside. */
   reveal(element: Element): void {
-    const pending = this.pending();
+    const pending = this.pendingFor(element);
     const raw = toRect(element.getBoundingClientRect());
     let rect: Rect = {
       left: raw.left - pending.x,
