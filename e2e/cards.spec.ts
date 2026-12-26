@@ -98,11 +98,14 @@ test("inside a post, the poster is reached from anywhere below it", async ({
   const page = await openTestPage(feed);
   const pad = await connectPad(page);
   await pad.tap("down", 3);
-  expect(await active(page)).toBe("play2");
+  expect(await active(page)).toBe("post2");
   await pad.tap("x");
-  for (let press = 0; press < 6 && (await active(page)) !== "reply2"; press += 1) {
-    await pad.tap("down");
+  expect(await active(page)).toBe("play2");
+  await pad.tap("down");
+  for (let press = 0; press < 4 && (await active(page)) !== "reply2"; press += 1) {
+    await pad.tap("left");
   }
+  expect(await active(page)).toBe("reply2");
   await pad.tap("up");
   expect(await active(page)).toBe("play2");
 });
