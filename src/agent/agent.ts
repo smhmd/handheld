@@ -1087,7 +1087,8 @@ export class Agent {
     if (!this.focus) {
       const first = this.firstTarget();
       if (first) {
-        this.settleOn(first, true);
+        const alreadyShown = isOnScreen(first.rect, this.scroller.bottomInset);
+        this.settleOn(first, !alreadyShown);
         this.anchor = center(this.focusRect());
         const frameId = this.focus && frameIdOf(this.focus);
         return frameId === null ? MOVED : { type: "enter", frameId };

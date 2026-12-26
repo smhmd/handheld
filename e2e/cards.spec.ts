@@ -461,3 +461,21 @@ test("down from a nested control inside a compose box moves on to the feed inste
   expect(seen).toContain("post1");
   expect(seen).toContain("post2");
 });
+
+test("in a story row, the headline wins over a numeric vote count on its left", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const rows = [1, 2, 3, 4]
+    .map(
+      (i) =>
+        `<div class="story" style="display:flex;gap:12px;height:44px;align-items:center"><a id="vote${i}" href="#v${i}">${i * 17}</a><a id="story${i}" href="#s${i}">Story headline ${i}</a><a href="#c${i}">5 comments</a></div>`,
+    )
+    .join("");
+  const page = await openTestPage(`<!doctype html><title>Stories</title><main>${rows}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("story1");
+  await pad.tap("down");
+  expect(await active(page)).toBe("story2");
+});

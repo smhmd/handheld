@@ -156,10 +156,24 @@ export function zoneOf(element: Element): Rect {
       };
 }
 
+/** Screen-reader-only links (like "Skip to main content") are clipped away until focused. */
+function isVisuallyHidden(element: Element): boolean {
+  if (element instanceof HTMLInputElement) {
+    return false;
+  }
+  const { clipPath, clip } = getComputedStyle(element);
+  return (
+    clipPath === "inset(50%)" ||
+    clip === "rect(0px, 0px, 0px, 0px)" ||
+    clip === "rect(1px, 1px, 1px, 1px)"
+  );
+}
+
 function isUsable(element: Element, faded: boolean): boolean {
   return (
     !element.matches(`:disabled, [aria-disabled=true], [aria-hidden=true], ${ADVERT}`) &&
     element.closest(`[inert], ${HOST_TAG}`) === null &&
+    !isVisuallyHidden(element) &&
     (faded ? element.checkVisibility({ visibilityProperty: true }) : isVisible(boxOf(element)))
   );
 }

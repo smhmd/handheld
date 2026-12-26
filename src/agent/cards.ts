@@ -135,7 +135,10 @@ export function cardAround(element: Element, families: Families = new Map()): El
 /** In a row, what it is about comes first: the file before its last change, the title before its site. */
 function leadingLink(targets: readonly Target[]): Target | undefined {
   return targets
-    .filter(({ item }) => item.matches("a[href]") && (item.textContent?.trim().length ?? 0) > 1)
+    .filter(({ item }) => {
+      const text = item.textContent?.trim() ?? "";
+      return item.matches("a[href]") && text.length > 1 && !/^\d+$/.test(text);
+    })
     .toSorted((a, b) => a.rect.left - b.rect.left)[0];
 }
 
@@ -326,9 +329,10 @@ export function firstStop(stops: readonly Card[], main: Element | null): Card | 
   const weight = (family: readonly Card[]): number =>
     family.length * family.reduce((sum, { rect }) => sum + area(rect), 0);
   const [content] = [...families.values()].toSorted((a, b) => weight(b) - weight(a));
+  const contentStart = content && content.length > 1 ? content[0] : undefined;
   return (
     named.find(({ main: { player } }) => player) ??
-    (content && content.length > 1 ? content[0] : undefined) ??
+    (contentStart && contentStart.rect.top < innerHeight * 0.7 ? contentStart : undefined) ??
     named[0] ??
     inContent[0] ??
     ordered[0]

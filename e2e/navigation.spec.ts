@@ -352,3 +352,25 @@ test("View steps through headings inside a long article", async ({ openTestPage,
   await pad.tap("view");
   expect(await active(page)).toBe("a3");
 });
+
+test("visually-hidden skip links do not hijack focus above the header", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Skip</title><style>
+    .sr { position: absolute; top: 0; left: 0; width: 100%; height: 40px; clip-path: inset(50%); }
+    .sr:focus { clip-path: none; }
+    header { display: flex; gap: 16px; padding: 12px; }
+  </style>
+  <a id="skip" class="sr" href="#main">Skip to main content</a>
+  <header><a id="home" href="#home">Home</a><a id="docs" href="#docs">Docs</a></header>
+  <main id="main"><p><a id="first" href="#first">First item</a></p></main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("first");
+  await pad.tap("up");
+  expect(await active(page)).toBe("home");
+  await pad.tap("up");
+  // Should not jump onto the visually-hidden skip link.
+  expect(await active(page)).toBe("home");
+});
