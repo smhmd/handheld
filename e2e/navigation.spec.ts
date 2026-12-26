@@ -374,3 +374,27 @@ test("visually-hidden skip links do not hijack focus above the header", async ({
   // Should not jump onto the visually-hidden skip link.
   expect(await active(page)).toBe("home");
 });
+
+test("pressing right past a scrolled card does not yank the page back up to an off-screen header", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const cards = Array.from(
+    { length: 10 },
+    (_, i) =>
+      `<article class="repo" style="display:flex;justify-content:space-between;align-items:center;height:140px;padding:12px"><a id="repo${i}" href="#r${i}">Repo ${i}</a><button id="star${i}">Star</button></article>`,
+  ).join("");
+  const page = await openTestPage(`<!doctype html><title>Repos</title><style>
+    body { margin: 0; font: 15px sans-serif; }
+    header { display: flex; justify-content: flex-end; padding: 12px 20px; height: 40px; }
+    main { width: 800px; margin: 0 auto; }
+  </style><header><a id="signin" href="#in">Sign in</a></header><main>${cards}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 6);
+  const scrolled = await page.evaluate(() => scrollY);
+  expect(scrolled).toBeGreaterThan(200);
+  await pad.tap("x");
+  await pad.tap("right", 2);
+  expect(await active(page)).not.toBe("signin");
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(150);
+});

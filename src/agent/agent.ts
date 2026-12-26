@@ -978,6 +978,9 @@ export class Agent {
     for (const best of ranked.slice(0, 40)) {
       const { item, rect } = (vertical && start && this.nextRow(start, best, ranked, dir)) || best;
       const { target, card } = item;
+      if (!vertical && (rect.bottom <= 0 || rect.top >= innerHeight)) {
+        continue;
+      }
       const beyond = y > 0 ? rect.top - innerHeight : -rect.bottom;
       const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
       if (vertical && scroller && (tooFar || (target.pinned && !pinned))) {
@@ -1143,7 +1146,12 @@ export class Agent {
     if (focus && container && container.matches("main, article, [role=main], [role=article]")) {
       const fromTop = this.focusRect().top;
       const heading = queryAll("h1, h2, h3").find((node) => {
-        if (!containsDeep(container, node) || containsDeep(node, focus) || !isVisible(node)) {
+        if (
+          !containsDeep(container, node) ||
+          containsDeep(node, focus) ||
+          !isVisible(node) ||
+          cardAround(node) !== null
+        ) {
           return false;
         }
         return node.getBoundingClientRect().top > fromTop + 24;
