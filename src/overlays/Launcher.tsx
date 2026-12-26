@@ -29,6 +29,7 @@ export function Launcher({
   const highlighted = useRef<LibraryItem | null>(null);
   const [query, setQuery] = useState("");
   const [groups, setGroups] = useState<LauncherGroup[]>([]);
+  const [section, setSection] = useState("");
   const [isTyping, setTyping] = useState(false);
 
   useEffect(() => {
@@ -51,6 +52,26 @@ export function Launcher({
 
   const typed = query.trim();
   const address = toAddress(typed);
+  const isBrowsing = typed === "" && groups.some((group) => group.title !== "");
+  const activeIndex = isBrowsing
+    ? Math.max(
+        0,
+        groups.findIndex((group) => group.title === section),
+      )
+    : 0;
+  const visibleGroups = isBrowsing ? groups.slice(activeIndex, activeIndex + 1) : groups;
+
+  const selectSection = (index: number) => {
+    const target = groups[index];
+    if (!target) {
+      return;
+    }
+    setSection(target.title);
+    highlighted.current = null;
+    onHighlight(null);
+    field.current?.focus();
+  };
+
   return (
     <Dialog.Root
       open
@@ -64,7 +85,7 @@ export function Launcher({
       <Dialog.Portal container={container}>
         <Dialog.Popup
           className={isTyping ? "launcher typing" : "launcher"}
-          aria-label="Search, tabs and bookmarks"
+          aria-label="Launcher"
           initialFocus={field}
         >
           <Autocomplete.Root
@@ -73,7 +94,7 @@ export function Launcher({
             loopFocus
             mode="none"
             filter={null}
-            items={groups}
+            items={visibleGroups}
             value={query}
             onValueChange={(value, { reason }) => {
               // Choosing an item goes there. It does not fill in the field.
@@ -91,11 +112,22 @@ export function Launcher({
               <Icon name={address ? "address" : "search"} />
               <Autocomplete.Input
                 ref={field}
-                placeholder="Search or address"
-                aria-label="Search or address"
+                placeholder="Search or enter address"
+                aria-label="Search or enter address"
                 spellCheck={false}
                 onClick={onType}
                 onKeyDown={(event) => {
+                  if (
+                    isBrowsing &&
+                    !isTyping &&
+                    groups.length > 1 &&
+                    (event.key === "ArrowLeft" || event.key === "ArrowRight")
+                  ) {
+                    event.preventDefault();
+                    const delta = event.key === "ArrowRight" ? 1 : -1;
+                    selectSection((activeIndex + delta + groups.length) % groups.length);
+                    return;
+                  }
                   if (event.key === "Enter" && !highlighted.current && typed) {
                     event.preventDefault();
                     onSubmit(typed);
@@ -103,14 +135,27 @@ export function Launcher({
                 }}
               />
             </label>
+            {isBrowsing && (
+              <div className="launcher-tabs" role="tablist" aria-label="Launcher sections">
+                {groups.map((group, index) => (
+                  <button
+                    key={group.title}
+                    type="button"
+                    role="tab"
+                    tabIndex={-1}
+                    aria-selected={index === activeIndex}
+                    className="launcher-tab"
+                    onClick={() => selectSection(index)}
+                  >
+                    <span>{group.title}</span>
+                    <span className="count">{group.items.length}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <Autocomplete.List className="results">
               {(group: LauncherGroup) => (
                 <Autocomplete.Group key={group.title} items={group.items}>
-                  {group.title && (
-                    <Autocomplete.GroupLabel className="group">
-                      {group.title}
-                    </Autocomplete.GroupLabel>
-                  )}
                   <Autocomplete.Collection>
                     {(item: LibraryItem) => (
                       <Autocomplete.Item
@@ -121,6 +166,7 @@ export function Launcher({
                       >
                         <SiteIcon item={item} />
                         <span className="label">{item.title || shortAddress(item.url)}</span>
+                        {item.active && <span className="active-dot" aria-label="Current tab" />}
                         <span className="detail">{shortAddress(item.url)}</span>
                       </Autocomplete.Item>
                     )}

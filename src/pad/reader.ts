@@ -71,6 +71,7 @@ export class PadReader {
   private repeats = 0;
   private chordSince: number | null = null;
   private chordDone = false;
+  private settled = false;
   private startedAt: number;
 
   constructor(now: number) {
@@ -80,6 +81,7 @@ export class PadReader {
   /** Call when the page becomes visible or gains focus: held buttons belong to what came before. */
   restart(now: number): void {
     this.startedAt = now;
+    this.settled = false;
     this.index = null;
     this.down.clear();
     this.ignored.clear();
@@ -101,13 +103,14 @@ export class PadReader {
     const left = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, options.deadzone);
     const right = applyDeadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0, options.deadzone);
 
-    if (now - this.startedAt < CARRY_OVER_MS) {
-      for (const button of held) {
-        if (!this.down.has(button)) {
+    if (!this.settled) {
+      this.settled = true;
+      if (now - this.startedAt < CARRY_OVER_MS) {
+        for (const button of held) {
           this.ignored.add(button);
         }
+        this.stickIgnored = left.x !== 0 || left.y !== 0;
       }
-      this.stickIgnored ||= left.x !== 0 || left.y !== 0;
     }
     for (const button of this.ignored) {
       if (!held.delete(button)) {

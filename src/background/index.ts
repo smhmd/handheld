@@ -153,9 +153,33 @@ function updateRescue(): void {
   rescueQueue = rescueQueue.then(applyRescue).catch(() => {});
 }
 
+/** Re-injects content scripts into already-open tabs after an install or extension reload. */
+async function reinjectOpenTabs(): Promise<void> {
+  const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+  await Promise.allSettled(
+    tabs.map(async (tab) => {
+      if (tab.id === undefined || isRestricted(tab.url ?? "")) {
+        return;
+      }
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        files: ["page.js"],
+        world: "MAIN",
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        files: ["content.js"],
+      });
+    }),
+  );
+}
+
 // Chrome opens on its own new tab page, so this has to work before any website has.
 chrome.runtime.onStartup.addListener(() => updateRescue());
-chrome.runtime.onInstalled.addListener(() => updateRescue());
+chrome.runtime.onInstalled.addListener(() => {
+  updateRescue();
+  void reinjectOpenTabs();
+});
 chrome.tabs.onActivated.addListener(() => updateRescue());
 chrome.windows.onFocusChanged.addListener(() => updateRescue());
 chrome.tabs.onUpdated.addListener((_tabId, { url }, { active }) => {

@@ -41,6 +41,13 @@ describe("presses", () => {
     expect(reader.read([pad(["rb"])], 920, options)?.pressed).toEqual(["rb"]);
   });
 
+  test("a quick fresh press right after a page change is not swallowed", () => {
+    const reader = new PadReader(0);
+    expect(reader.read([pad(["rb"])], 20, options)?.pressed).toEqual([]);
+    expect(reader.read([pad()], 50, options)?.released).toEqual([]);
+    expect(reader.read([pad(["rb"])], 100, options)?.pressed).toEqual(["rb"]);
+  });
+
   test("swapped pads confirm with the right-hand button", () => {
     const reader = settled();
     const frame = reader.read([pad(["b"])], 1010, { ...options, swapConfirm: true });

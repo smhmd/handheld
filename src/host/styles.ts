@@ -62,6 +62,15 @@ dialog.layer::backdrop { background: #05070c8c; }
 .launcher.typing { max-height: calc(100vh - 320 * var(--u)); }
 .field { display: flex; flex: none; align-items: center; gap: calc(13 * var(--u)); padding: 0 calc(20 * var(--u)); border-bottom: 1px solid #ffffff14; font-size: calc(20 * var(--u)); }
 .field input { flex: 1; min-width: 0; padding: calc(16 * var(--u)) 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.launcher-tabs { display: flex; flex: none; gap: calc(6 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)); border-bottom: 1px solid #ffffff0d; }
+.launcher-tab {
+  display: inline-flex; align-items: center; gap: calc(7 * var(--u)); padding: calc(6 * var(--u)) calc(13 * var(--u)); border: 0; border-radius: 999px;
+  background: transparent; color: var(--dim); font: inherit; font-size: calc(14 * var(--u)); font-weight: 600; cursor: pointer; user-select: none;
+}
+.launcher-tab:hover { color: var(--ink); background: #ffffff0e; }
+.launcher-tab[aria-selected="true"] { background: #f4f6fb; color: #0d1017; }
+.launcher-tab .count { font-size: calc(12 * var(--u)); opacity: 0.72; font-variant-numeric: tabular-nums; }
+.active-dot { width: calc(7 * var(--u)); height: calc(7 * var(--u)); border-radius: 50%; background: var(--accent); flex: none; }
 .results { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: calc(7 * var(--u)); scroll-padding: calc(30 * var(--u)); outline: 0; }
 .results:empty { display: none; }
 .favicon { width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: calc(5 * var(--u)); flex: none; }

@@ -252,8 +252,8 @@ async function load(query: string) {
   return library
     ? [
         { title: "Tabs", items: library.tabs },
-        { title: "Often", items: library.top.slice(0, 8) },
         { title: "Bookmarks", items: library.bookmarks },
+        { title: "Often", items: library.top.slice(0, 8) },
       ].filter(({ items }) => items.length > 0)
     : [];
 }

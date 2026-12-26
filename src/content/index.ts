@@ -112,7 +112,22 @@ function startTopFrame(): void {
     }
   };
   // Until there is a pad, or one was in use on the page before, there is nothing to set up.
-  addEventListener("gamepadconnected", () => void ensureHost(), { once: true });
+  addEventListener(
+    "gamepadconnected",
+    (event) => {
+      const gamepad = "gamepad" in event ? event.gamepad : null;
+      const wasActive =
+        gamepad !== null &&
+        (gamepad.buttons.some((button) => button.pressed) ||
+          gamepad.axes.some((axis) => Math.abs(axis) > 0.5));
+      void ensureHost().then((created) => {
+        if (wasActive && !document.hidden) {
+          created.onPadConnected(gamepad.id);
+        }
+      });
+    },
+    { once: true },
+  );
 
   /** Carries on from another page or tab, with whichever input was in use there. */
   const resume = async (): Promise<void> => {

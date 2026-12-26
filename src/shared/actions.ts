@@ -11,7 +11,7 @@ export const ACTIONS = {
   cursor: "Cursor",
   menu: "Menu",
   background: "New tab from link",
-  launcher: "Address and tabs",
+  launcher: "Launcher",
   "previous-tab": "Tab left",
   "next-tab": "Tab right",
   "new-tab": "New tab",

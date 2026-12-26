@@ -24,7 +24,9 @@ export function QuickMenu({ label, entries, chosen, onChoose, onClose }: QuickMe
 
   const adjustEntry = (entry: MenuEntry, by: -1 | 1) => {
     void entry.adjust?.(by).then((next) => {
-      setDetails((prev) => ({ ...prev, [entry.id]: next }));
+      if (next !== undefined) {
+        setDetails((prev) => ({ ...prev, [entry.id]: next }));
+      }
     });
   };
 

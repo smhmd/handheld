@@ -170,10 +170,33 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   // A real keyboard works it too.
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => pad.menuFocus()).toBe("Zoom");
+  await expect.poll(() => pad.hud()).toContain("100%");
+  expect(await pad.hud()).not.toContain("null");
+  await pad.tap("right");
+  await expect.poll(() => pad.hud()).toContain("110%");
+  await pad.tap("left");
+  await expect.poll(() => pad.hud()).toContain("100%");
   await page.mouse.click(60, 300);
   await expect.poll(() => pad.menuFocus()).toBe("");
   // And the page was not clicked through it.
   expect(page.url()).not.toContain("#");
+});
+
+test("Settings in the menu opens the options page", async ({
+  context,
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Menu</title>${links}`);
+  const pad = await connectPad(page);
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await pad.tap("up");
+  await expect.poll(() => pad.menuFocus()).toBe("Settings");
+  const opened = context.waitForEvent("page");
+  await pad.tap("a");
+  const settings = await opened;
+  await expect(settings).toHaveURL(/options\.html$/);
 });
 
 test("Forward is in the menu only when there is a page to go to, on another site too", async ({
@@ -404,6 +427,34 @@ test.describe("tabs and going places", () => {
     expect(await page.evaluate("keys")).toBe(0);
     await page.keyboard.press("Enter");
     await expect(page).toHaveTitle("Arrived");
+  });
+
+  test("the launcher switches straight to Bookmarks with Left/Right", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage({
+      "/": `<!doctype html><title>Home</title>${links}`,
+      "/saved": `<!doctype html><title>Saved Bookmark</title>`,
+    });
+    const savedUrl = `${page.url()}saved`;
+    const [worker] = context.serviceWorkers();
+    await worker?.evaluate(
+      (url) => chrome.bookmarks.create({ title: "Saved Bookmark", url }),
+      savedUrl,
+    );
+    const pad = await connectPad(page);
+    await pad.hold("y");
+    await expect.poll(() => pad.hud()).toContain("Tabs");
+    await expect.poll(() => pad.hud()).toContain("Bookmarks");
+    // Tabs is active first; Bookmarks is one press of Right away.
+    expect(await pad.hud()).not.toContain("Saved Bookmark");
+    await pad.tap("right");
+    await expect.poll(() => pad.hud()).toContain("Saved Bookmark");
+    await pad.tap("down");
+    await pad.tap("a");
+    await expect(page).toHaveTitle("Saved Bookmark");
   });
 
   test("an address can be typed with the pad alone", async ({ openTestPage, connectPad }) => {

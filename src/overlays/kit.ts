@@ -14,7 +14,7 @@ export interface MenuEntry {
   icon?: IconName;
   detail?: string;
   /** Left and right change its value. Resolves to the new detail. */
-  adjust?: (by: -1 | 1) => Promise<string>;
+  adjust?: (by: -1 | 1) => Promise<string | undefined>;
 }
 
 export interface MenuSpec {

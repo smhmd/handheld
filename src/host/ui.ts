@@ -286,6 +286,15 @@ export class Ui {
     }
   }
 
+  destroy(): void {
+    clearTimeout(this.idle);
+    for (const dialog of this.dialogs.splice(0)) {
+      dialog.close();
+      dialog.remove();
+    }
+    this.host.remove();
+  }
+
   owns(event: Event): boolean {
     return event.target === this.host;
   }

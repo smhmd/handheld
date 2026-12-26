@@ -8,8 +8,15 @@ async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
 }
 
 async function switchBy(tab: chrome.tabs.Tab, by: -1 | 1): Promise<void> {
-  const tabs = await chrome.tabs.query({ windowId: tab.windowId });
-  const next = tabs[(tab.index + by + tabs.length) % tabs.length];
+  const tabs = (await chrome.tabs.query({ windowId: tab.windowId })).toSorted(
+    (a, b) => a.index - b.index,
+  );
+  if (tabs.length < 2) {
+    return;
+  }
+  const at = tabs.findIndex((candidate) => candidate.id === tab.id);
+  const current = at === -1 ? tab.index : at;
+  const next = tabs[(current + by + tabs.length) % tabs.length];
   if (next?.id !== undefined && next.id !== tab.id) {
     await chrome.tabs.update(next.id, { active: true });
   }
@@ -145,9 +152,18 @@ export async function runTabAction(
       });
       break;
     }
-    case "settings":
-      await chrome.runtime.openOptionsPage();
+    case "settings": {
+      const url = chrome.runtime.getURL("options.html");
+      const existing = (await chrome.tabs.query({ windowId: tab.windowId })).find(
+        (candidate) => candidate.url === url,
+      );
+      if (existing?.id !== undefined) {
+        await chrome.tabs.update(existing.id, { active: true });
+      } else {
+        await chrome.tabs.create({ url, openerTabId: tab.id, index: tab.index + 1 });
+      }
       break;
+    }
   }
   return null;
 }

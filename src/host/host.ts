@@ -103,7 +103,7 @@ export class Host implements HostApi {
 
   private readonly agent: Agent;
   private readonly startPage: boolean;
-  private readonly reader = new PadReader(performance.now());
+  private readonly reader = new PadReader(0);
   private readonly feedback = new Feedback();
   private readonly layers: Layer[] = [];
   /** What was on top when each button went down, and whether it used the press. */
@@ -168,13 +168,34 @@ export class Host implements HostApi {
         }
       });
     }
+    this.refreshWindowFocus();
     this.startPolling();
   }
 
   // Input
 
+  /** Called when gamepadconnected first reveals a pad on a visible page. */
+  onPadConnected(padId: string): void {
+    if (!this.awake && !this.isPassthrough()) {
+      this.resume(padId);
+    }
+    this.startPolling();
+  }
+
+  private refreshWindowFocus(): void {
+    if (document.hasFocus()) {
+      this.windowFocused = true;
+      return;
+    }
+    this.checkedFocusAt = performance.now();
+    void ask("window-focused", {}).then((focused) => {
+      this.windowFocused = focused === true;
+    });
+  }
+
   private restartInput(): void {
     this.reader.restart(performance.now());
+    this.refreshWindowFocus();
     this.startPolling();
   }
 
@@ -188,6 +209,14 @@ export class Host implements HostApi {
 
   private poll(now: number): void {
     this.polling = 0;
+    if (!chrome.runtime?.id) {
+      // The extension was reloaded or disabled; tear down this orphaned HUD.
+      if (this.awake) {
+        this.sleep();
+      }
+      this.ui.destroy();
+      return;
+    }
     const seconds = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     let frame: PadFrame | null = null;
@@ -572,8 +601,11 @@ export class Host implements HostApi {
             id: "zoom",
             icon: "zoom",
             label: "Zoom",
-            detail: String(zoom ?? ""),
-            adjust: async (by) => String(await this.tab({ type: "zoom", by })),
+            detail: typeof zoom === "string" && zoom ? zoom : undefined,
+            adjust: async (by) => {
+              const next = await this.tab({ type: "zoom", by });
+              return typeof next === "string" && next ? next : undefined;
+            },
           },
           {
             id: "site",
