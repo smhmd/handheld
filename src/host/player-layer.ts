@@ -96,7 +96,7 @@ export class PlayerLayer implements Layer {
         return;
       }
       if (this.host.isTop(this)) {
-        this.host.open(new PlayerControlsLayer(this.host));
+        this.host.open(new PlayerControlsLayer(this.host, this));
       } else {
         // Something else was opened while the controls were appearing.
         void this.host.command({ type: "back" });
@@ -140,9 +140,11 @@ export class PlayerLayer implements Layer {
 export class PlayerControlsLayer implements Layer {
   readonly name = "player-controls";
   private readonly host: HostApi;
+  private readonly player: PlayerLayer;
 
-  constructor(host: HostApi) {
+  constructor(host: HostApi, player: PlayerLayer) {
     this.host = host;
+    this.player = player;
   }
 
   prompts(): Prompt[] {
@@ -165,7 +167,21 @@ export class PlayerControlsLayer implements Layer {
   }
 
   step(dir: Direction): void {
-    void this.host.act({ type: "move", dir });
+    void this.host.command({ type: "move", dir }).then((reply) => {
+      if (reply?.outcome.type === "edge" && !this.host.player?.fullscreen) {
+        // Walked past the player's controls on a normal page: leave the player and carry on.
+        void this.host.command({ type: "back" });
+        this.host.close(this.player);
+        void this.host.act({ type: "move", dir });
+        return;
+      }
+      if (reply?.outcome.type === "moved" || reply?.outcome.type === "scrolled") {
+        this.host.cue("move");
+      } else if (reply?.outcome.type === "edge") {
+        this.host.cue("edge");
+      }
+      this.host.refresh();
+    });
   }
 }
 

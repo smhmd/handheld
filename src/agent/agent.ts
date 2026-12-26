@@ -196,6 +196,17 @@ export class Agent {
       document.addEventListener(type, () => this.ring.raise(), true);
     }
     document.addEventListener("fullscreenchange", () => this.reportPlayer());
+    for (const type of ["play", "pause"]) {
+      document.addEventListener(
+        type,
+        () => {
+          if (this.awake) {
+            this.reportPlayer();
+          }
+        },
+        true,
+      );
+    }
     addEventListener("popstate", () => {
       this.drop();
       this.returnUntil = performance.now() + RETURN_MS;
@@ -220,14 +231,14 @@ export class Agent {
           }
         : null;
     const outcome = await this.perform(command);
-    if (import.meta.env.MODE !== "production" && isLogging()) {
-      this.traceCommand(command, outcome, before);
-    }
     const isStep =
       command.type === "move" || command.type === "scroll" || command.type === "pointer";
     // Finding players is a walk through the page, too much for every step or scroll.
     if (!isStep || this.arrivedOnPlayer || (isFirst && this.focus)) {
       this.playerState = this.readPlayer();
+    }
+    if (import.meta.env.MODE !== "production" && isLogging()) {
+      this.traceCommand(command, outcome, before);
     }
     return {
       outcome,
@@ -1681,9 +1692,13 @@ export class Agent {
         : command.type === "text"
           ? `text:${command.op.type}`
           : command.type;
+    const playerTag =
+      (command.type === "player" || outcome.type === "player") && this.playerState
+        ? ` (${this.playerState.paused ? "paused" : "playing"}${this.playerState.fullscreen ? ",fs" : ""})`
+        : "";
     emitLog({
       weight: bad ? 2 : 1,
-      text: `${bad ? "!" : ""}${cmd} -> ${outcome.type} ${focusDesc}`,
+      text: `${bad ? "!" : ""}${cmd} -> ${outcome.type}${playerTag} ${focusDesc}`,
     });
   }
 }

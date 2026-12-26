@@ -42,6 +42,7 @@ test("the player is one target, with play and seek on the pad", async ({
   await expect.poll(async () => (await state(page)).time).toBeLessThan(18);
   await pad.tap("a");
   await expect.poll(async () => (await state(page)).paused).toBe(true);
+  await expect.poll(() => pad.hud()).toContain("Play");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
@@ -177,4 +178,21 @@ test("down from a video leads to what is below it, not beside it", async ({
   await expect.poll(() => pad.hud()).toContain("Fullscreen");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
+});
+
+test("walking past non-fullscreen player controls leaves the player and moves onto the page", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(site);
+  const pad = await connectPad(page);
+  await play(page, pad);
+  // Up enters the player's own controls (#quality / #full).
+  await pad.tap("up");
+  await expect.poll(() => pad.hud()).toContain("Done");
+  await expect(page.locator("#quality")).toBeFocused();
+  // Down past the bottom of the controls exits the player and moves to #next below.
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
+  await expect.poll(() => pad.hud()).not.toContain("Done");
 });
