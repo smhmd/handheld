@@ -39,4 +39,4 @@ const kit: OverlayKit = {
   },
 };
 
-globalThis.padModeOverlays = kit;
+globalThis.handheldOverlays = kit;

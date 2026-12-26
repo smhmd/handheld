@@ -8,7 +8,7 @@ test("content script injects on HTTP pages", async ({ openTestPage }) => {
 test("popup renders", async ({ context, extensionId }) => {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(page.getByRole("heading", { name: "Pad Mode" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Handheld" })).toBeVisible();
 });
 
 test("options page renders", async ({ context, extensionId }) => {

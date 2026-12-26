@@ -206,7 +206,7 @@ test("the menu stays where it appears, on a scrolled page too", async ({
     const seen = new Set();
     const end = performance.now() + 1200;
     const look = () => {
-      for (const host of document.querySelectorAll("pad-mode-ui")) {
+      for (const host of document.querySelectorAll("handheld-ui")) {
         const menu = chrome.dom.openOrClosedShadowRoot(host).querySelector(".menu");
         const { x, y, width, height } = menu?.getBoundingClientRect() ?? {};
         if (menu) seen.add([x, y, width, height].map(Math.round).join());

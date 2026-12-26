@@ -24,10 +24,10 @@ let loading: Promise<OverlayKit | null> | null = null;
 /** Loads the overlay bundle once. Asked for early, so that opening a menu never waits. */
 export function loadOverlays(): Promise<OverlayKit | null> {
   loading ??= (async () => {
-    if (!globalThis.padModeOverlays) {
+    if (!globalThis.handheldOverlays) {
       await ask("load-overlays", {});
     }
-    const kit = globalThis.padModeOverlays ?? null;
+    const kit = globalThis.handheldOverlays ?? null;
     if (!kit) {
       loading = null;
     }

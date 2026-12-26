@@ -1,4 +1,4 @@
-# Pad Mode
+# Handheld
 
 See [README.md](README.md) for the repo layout and commands.
 

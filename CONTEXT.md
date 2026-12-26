@@ -1,4 +1,4 @@
-# Pad Mode
+# Handheld
 
 Browsing any web page with a controller, the way a console or TV interface works.
 
@@ -22,17 +22,17 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Dead end**: a press that does nothing although something clickable is visible that way. Always a bug.
 
-**Bar**: the prompts in the corner. Everything Pad Mode has to say, a hold filling up included, happens there.
+**Bar**: the prompts in the corner. Everything Handheld has to say, a hold filling up included, happens there.
 
 **Tap** and **hold**: the two things a button can do. Taps act on the page, holds on the browser.
 
 **Focus**: the target the pad points at, marked by the **ring**. Usually, but not always, also the DOM's focused element. _Avoid_: selection.
 
-**Dormant**: Pad Mode shows nothing because mouse, touch or keyboard was used last. Any pad input wakes it.
+**Dormant**: Handheld shows nothing because mouse, touch or keyboard was used last. Any pad input wakes it.
 
-**Passthrough**: the page itself uses the pad, so Pad Mode only listens for the takeover chord. _Avoid_: paused, disabled.
+**Passthrough**: the page itself uses the pad, so Handheld only listens for the takeover chord. _Avoid_: paused, disabled.
 
-**Masking**: hiding the pad from a page that would otherwise react to it while Pad Mode is in charge.
+**Masking**: hiding the pad from a page that would otherwise react to it while Handheld is in charge.
 
 **Remote**: the layer that turns the pad into a media remote. It opens by itself on a page that is about one video, playing or not, and on moving to that video.
 

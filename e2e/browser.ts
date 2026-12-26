@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
-const CACHE = fileURLToPath(new URL("../node_modules/.cache/pad-mode/", import.meta.url));
+const CACHE = fileURLToPath(new URL("../node_modules/.cache/handheld/", import.meta.url));
 
 /** The full Chromium build. The headless shell cannot load extensions. */
 const installed = chromium.executablePath();

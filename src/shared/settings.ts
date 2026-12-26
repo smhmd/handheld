@@ -8,7 +8,7 @@ import {
 } from "./actions.ts";
 
 /**
- * auto: yield when the page uses the pad itself. on: always Pad Mode, masking the pad from the
+ * auto: yield when the page uses the pad itself. on: always Handheld, masking the pad from the
  * page. off: always passthrough.
  */
 export type SiteMode = "auto" | "on" | "off";

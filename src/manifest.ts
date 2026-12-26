@@ -16,7 +16,7 @@ const SHARED_PERMISSIONS = [
 export function createManifest(target: BrowserTarget = "chrome"): Record<string, unknown> {
   const base: Record<string, unknown> = {
     manifest_version: 3,
-    name: "Pad Mode",
+    name: "Handheld",
     version: pkg.version,
     description: pkg.description,
     icons: {
@@ -25,7 +25,7 @@ export function createManifest(target: BrowserTarget = "chrome"): Record<string,
       128: "icons/icon-128.png",
     },
     action: {
-      default_title: "Pad Mode",
+      default_title: "Handheld",
       default_popup: "popup.html",
       default_icon: {
         16: "icons/icon-16.png",
@@ -67,7 +67,7 @@ export function createManifest(target: BrowserTarget = "chrome"): Record<string,
       permissions: SHARED_PERMISSIONS,
       browser_specific_settings: {
         gecko: {
-          id: "pad-mode@padmode.dev",
+          id: "handheld@handheld.dev",
           strict_min_version: "128.0",
         },
       },

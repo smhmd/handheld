@@ -13,7 +13,7 @@ const outDir = `dist/${target}`;
 
 function emitExtensionManifest(): Plugin {
   return {
-    name: "pad-mode:emit-manifest",
+    name: "handheld:emit-manifest",
     apply: "build",
     generateBundle() {
       if (this.environment.name !== "client") {
@@ -175,7 +175,7 @@ export default defineConfig({
           input: fileURLToPath(new URL("./src/content/index.ts", import.meta.url)),
           output: {
             format: "iife",
-            name: "PadModeContent",
+            name: "HandheldContent",
             entryFileNames: "content.js",
             codeSplitting: false,
           },
@@ -193,7 +193,7 @@ export default defineConfig({
           input: fileURLToPath(new URL("./src/page/index.ts", import.meta.url)),
           output: {
             format: "iife",
-            name: "PadModePage",
+            name: "HandheldPage",
             entryFileNames: "page.js",
             codeSplitting: false,
           },
@@ -211,7 +211,7 @@ export default defineConfig({
           input: fileURLToPath(new URL("./src/overlays/index.tsx", import.meta.url)),
           output: {
             format: "iife",
-            name: "PadModeOverlays",
+            name: "HandheldOverlays",
             entryFileNames: "overlays.js",
             codeSplitting: false,
           },

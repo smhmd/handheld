@@ -11,7 +11,7 @@ export interface Box {
 }
 
 const RING = `() => {
-  const ring = [...document.querySelectorAll("pad-mode-ui")]
+  const ring = [...document.querySelectorAll("handheld-ui")]
     .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".ring.on")).find(Boolean);
   if (!ring) return null;
   const { x, y, width, height } = ring.getBoundingClientRect();
@@ -41,7 +41,7 @@ export class FakePad {
     const { frameTree } = await cdp.send("Page.getFrameTree");
     cdp.on("Runtime.executionContextCreated", ({ context: world }) => {
       const isOurs =
-        world.name === "Pad Mode" ||
+        world.name === "Handheld" ||
         (world.origin.startsWith("chrome-extension:") && world.auxData?.["type"] === "default");
       if (isOurs && world.auxData?.["frameId"] === frameTree.frame.id) {
         pad.world = world.id;
@@ -127,39 +127,39 @@ export class FakePad {
     await this.sync();
   }
 
-  /** Text of everything Pad Mode currently draws, with buttons by the name printed on them. */
+  /** Text of everything Handheld currently draws, with buttons by the name printed on them. */
   hud(): Promise<string> {
-    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+    return this.evaluate(`[...document.querySelectorAll("handheld-ui")]
       .flatMap((host) => [...chrome.dom.openOrClosedShadowRoot(host).querySelectorAll(".bar.on, .keyboard, dialog[open]")])
       .map((element) => [element.innerText, ...[...element.querySelectorAll("svg.glyph")].map((glyph) => glyph.getAttribute("aria-label"))].join("\\n")).join("\\n")`);
   }
 
   holdShown(): Promise<string> {
-    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+    return this.evaluate(`[...document.querySelectorAll("handheld-ui")]
       .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".bar.on .prompt:has(.ring)")?.innerText ?? "").join("")`);
   }
 
   keyboardIsOpen(): Promise<boolean> {
-    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+    return this.evaluate(`[...document.querySelectorAll("handheld-ui")]
       .some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard"))`);
   }
 
   /** Nothing of ours or the page's is open on top of the page. */
   isPlain(): Promise<boolean> {
     return this.evaluate(`!document.fullscreenElement && !document.querySelector("dialog[open], [popover]:popover-open, [aria-modal=true]")?.checkVisibility()
-      && ![...document.querySelectorAll("pad-mode-ui")].some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard, dialog, .cursor.on"))`);
+      && ![...document.querySelectorAll("handheld-ui")].some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".keyboard, dialog, .cursor.on"))`);
   }
 
   /** What is typed in the launcher, or null while it is closed. */
   launcherText(): Promise<string | null> {
-    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+    return this.evaluate(`[...document.querySelectorAll("handheld-ui")]
       .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".launcher input")?.value).find((text) => text !== undefined) ?? null`);
   }
 
   /** The middle of the free cursor as drawn. */
   cursor(): Promise<{ x: number; y: number }> {
     return this.evaluate(`(() => {
-      const cursor = [...document.querySelectorAll("pad-mode-ui")]
+      const cursor = [...document.querySelectorAll("handheld-ui")]
         .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".cursor.on")).find(Boolean);
       const { x, y, width, height } = cursor.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
@@ -168,7 +168,7 @@ export class FakePad {
 
   /** Text of the focused item in one of our own menus. */
   menuFocus(): Promise<string> {
-    return this.evaluate(`[...document.querySelectorAll("pad-mode-ui")]
+    return this.evaluate(`[...document.querySelectorAll("handheld-ui")]
       .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector("dialog [data-highlighted] .label")?.innerText ?? "").join("")`);
   }
 

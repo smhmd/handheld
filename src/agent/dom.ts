@@ -1,7 +1,7 @@
 import { type Rect } from "../shared/geometry.ts";
 
-/** Marks elements Pad Mode adds, so it never treats its own UI as part of the page. */
-export const HOST_TAG = "pad-mode-ui";
+/** Marks elements Handheld adds, so it never treats its own UI as part of the page. */
+export const HOST_TAG = "handheld-ui";
 
 export function shadowOf(element: Element): ShadowRoot | null {
   if (element.shadowRoot) {

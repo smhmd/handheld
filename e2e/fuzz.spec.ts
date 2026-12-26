@@ -53,7 +53,7 @@ const FENCE = `if (!globalThis.padErrors) {
 /** What must hold whatever was pressed. Runs where the extension runs, so it can see everything. */
 const PROBLEMS = `(() => {
   ${FENCE}
-  const roots = [...document.querySelectorAll("pad-mode-ui")].map((host) => chrome.dom.openOrClosedShadowRoot(host));
+  const roots = [...document.querySelectorAll("handheld-ui")].map((host) => chrome.dom.openOrClosedShadowRoot(host));
   const count = (selector) => roots.reduce((sum, root) => sum + root.querySelectorAll(selector).length, 0);
   const problems = [...globalThis.padErrors];
   if (count(".keyboard") > 1) problems.push("two keyboards");

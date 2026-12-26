@@ -55,7 +55,7 @@ function startChildFrame(): void {
     void agent.run(message.command).then(reply);
     return true;
   });
-  document.addEventListener("pad-mode:native-pad", () => {
+  document.addEventListener("handheld:native-pad", () => {
     if (innerWidth * innerHeight >= GAME_AREA) {
       emit({ type: "native-pad" });
     }
@@ -72,7 +72,7 @@ function startTopFrame(): void {
   let host: Host | null = null;
   let native = false;
   // Listening starts before settings load, or an early report would be missed.
-  document.addEventListener("pad-mode:native-pad", () => {
+  document.addEventListener("handheld:native-pad", () => {
     native = true;
     host?.onNativePad();
   });

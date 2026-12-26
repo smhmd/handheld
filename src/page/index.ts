@@ -1,6 +1,6 @@
 /**
  * Runs in the page's own world, before its scripts. Notices pages that use the pad themselves, and
- * hides the pad from them while Pad Mode has it.
+ * hides the pad from them while Handheld has it.
  *
  * Many ordinary sites poll the pad: chess sites, trackers, embedded engines that never start. So
  * polling alone proves nothing. A game also reads the buttons, and draws on most of the screen.
@@ -17,7 +17,7 @@ let readsInput = false;
 let reported = false;
 let masked = false;
 
-document.addEventListener("pad-mode:mask", (event) => {
+document.addEventListener("handheld:mask", (event) => {
   masked = event instanceof CustomEvent && event.detail === true;
 });
 
@@ -54,7 +54,7 @@ function onPoll(): void {
   count += 1;
   if (count === CALLS && readsInput && hasGameSurface()) {
     reported = true;
-    document.dispatchEvent(new CustomEvent("pad-mode:native-pad"));
+    document.dispatchEvent(new CustomEvent("handheld:native-pad"));
   }
 }
 

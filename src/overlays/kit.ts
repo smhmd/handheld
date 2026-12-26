@@ -63,5 +63,5 @@ export interface OverlayKit {
 
 declare global {
   /** Set by the overlay bundle, in the extension's own world. */
-  var padModeOverlays: OverlayKit | undefined;
+  var handheldOverlays: OverlayKit | undefined;
 }

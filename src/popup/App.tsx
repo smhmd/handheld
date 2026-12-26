@@ -13,7 +13,7 @@ export interface PopupAppProps {
 
 const MODES: { mode: SiteMode; label: string }[] = [
   { mode: "auto", label: "Auto" },
-  { mode: "on", label: "Pad Mode" },
+  { mode: "on", label: "Handheld" },
   { mode: "off", label: "Page" },
 ];
 
@@ -24,7 +24,7 @@ export function PopupApp({ initial, host }: PopupAppProps) {
   const [settings, update] = useSettings(initial);
   return (
     <main className="w-52 p-2">
-      <h1 className="sr-only">Pad Mode</h1>
+      <h1 className="sr-only">Handheld</h1>
       {host !== null && (
         <RadioGroup
           aria-label={`Controller on ${host}`}

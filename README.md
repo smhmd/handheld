@@ -1,4 +1,4 @@
-# Pad Mode
+# Handheld
 
 A Chrome extension for browsing any website with a controller, built first for handheld gaming PCs (Steam Deck, ROG Ally, Legion Go) and at home on a TV.
 
@@ -8,7 +8,6 @@ Pick up the pad and press anything: a focus ring appears and moves like it does 
 
 1. `vp install`, then `vp run build`.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/chrome/`.
-3. For voice typing, open Pad Mode's settings once and allow the microphone. Chrome's prompt needs touch or a mouse.
 
 On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad with Mouse Trackpad"). In a keyboard-and-mouse layout Chrome never sees a controller.
 

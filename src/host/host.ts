@@ -34,7 +34,7 @@ import { Ui, type Prompt } from "./ui.ts";
 const FOCUS_CHECK_MS = 400;
 const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
-export const MASK_EVENT = "pad-mode:mask";
+export const MASK_EVENT = "handheld:mask";
 
 /** Long enough that a slow tap is never taken for one. */
 const HOLD_MS = 800;
@@ -553,7 +553,7 @@ export class Host implements HostApi {
     ]);
     const modes: Record<SiteMode, string> = {
       auto: "Auto",
-      on: "Pad Mode",
+      on: "Handheld",
       off: "Page",
     };
     const extras: Record<string, () => void> = {

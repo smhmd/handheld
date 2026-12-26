@@ -5,7 +5,7 @@ import { nameOf } from "./dom.ts";
  * in the page's own session storage: it goes away with the tab and never leaves the site.
  */
 
-const KEY = "pad-mode:focus";
+const KEY = "handheld:focus";
 const MAX_PAGES = 30;
 
 interface Trace {

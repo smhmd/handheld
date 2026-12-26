@@ -17,7 +17,7 @@ export function OptionsApp({ initial }: OptionsAppProps) {
   const family = settings.glyphs === "auto" ? "xbox" : settings.glyphs;
   return (
     <main className="mx-auto max-w-xl px-6 py-10">
-      <h1 className="sr-only">Pad Mode</h1>
+      <h1 className="sr-only">Handheld</h1>
       <Toggle
         label="Vibration"
         value={settings.haptics}
@@ -115,7 +115,7 @@ export function OptionsApp({ initial }: OptionsAppProps) {
             key={host}
             label={host}
             value={mode}
-            options={{ auto: "Auto", on: "Pad Mode", off: "Page" }}
+            options={{ auto: "Auto", on: "Handheld", off: "Page" }}
             onChange={(next) => update({ sites: { ...settings.sites, [host]: next } })}
           />
         ))}

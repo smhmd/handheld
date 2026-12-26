@@ -50,7 +50,7 @@ function ring(): SVGElement {
   return svg;
 }
 
-/** Everything Pad Mode draws in the top frame except the focus ring. */
+/** Everything Handheld draws in the top frame except the focus ring. */
 export class Ui {
   readonly layer = h("layer");
   private readonly host = document.createElement(HOST_TAG);

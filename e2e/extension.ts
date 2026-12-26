@@ -66,7 +66,7 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
   sharedContext: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright fixture signature requires destructuring.
     async ({}, provide) => {
-      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pad-mode-e2e-"));
+      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "handheld-e2e-"));
       const context = await chromium.launchPersistentContext(userDataDir, {
         executablePath: browserPath,
         headless: true,

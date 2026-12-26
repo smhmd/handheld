@@ -6,7 +6,7 @@ import { ask } from "../shared/messages.ts";
  * that an agent registered, and uses each one once.
  */
 
-const KEY = "padModeFrame";
+const KEY = "handheldFrame";
 const frameIds = new WeakMap<object, number>();
 
 function nonceIn(data: unknown): string | null {

@@ -1,4 +1,4 @@
-# Pad Mode: spec and plan
+# Handheld: spec and plan
 
 Status: ready-for-human
 
