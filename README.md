@@ -9,7 +9,9 @@ Pick up the pad and press anything: a focus ring appears and moves like it does 
 1. `vp install`, then `vp run build`.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/chrome/`.
 
-On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad with Mouse Trackpad"). In a keyboard-and-mouse layout Chrome never sees a controller.
+On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad with Mouse Trackpad"). In a keyboard-and-mouse layout the browser never sees a controller.
+
+In Firefox on macOS, Xbox and other XInput controllers are not detected over USB (a Firefox limitation; Chrome ships its own USB XInput driver). Connect over Bluetooth, or switch multi-mode controllers to a non-XInput mode.
 
 ## Controls
 
@@ -44,7 +46,7 @@ Cloud gaming and games that fill the page get the controller automatically. If a
 
 ## What it cannot do
 
-Chrome does not let extensions operate permission prompts, `alert()` boxes, file pickers or its own pages. On `chrome://` pages only the bumpers (tabs), B (close tab) and A, Y or Menu (start page) work.
+Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (close tab) and A, Y or Menu (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
 
 ## Privacy
 
