@@ -8,7 +8,8 @@ import { loadSettings, onSettingsChange } from "../shared/settings.ts";
 const GAME_AREA = 480 * 270;
 const isTop = window === top;
 const isStartPage =
-  location.protocol === "chrome-extension:" && document.documentElement.dataset["page"] === "start";
+  (location.protocol === "chrome-extension:" || location.protocol === "moz-extension:") &&
+  document.documentElement.dataset["page"] === "start";
 
 type Listener = (message: Push, sender: unknown, reply: (value: unknown) => void) => boolean;
 
@@ -96,8 +97,22 @@ function startTopFrame(): void {
     onSettingsChange((next) => created.updateSettings(next));
     return created;
   };
+  const ensureHost = (): Promise<Host> => {
+    creating ??= create().catch((error: unknown) => {
+      creating = null;
+      throw error;
+    });
+    return creating;
+  };
+  const hasConnectedPad = (): boolean => {
+    try {
+      return navigator.getGamepads().some((pad) => pad?.connected === true);
+    } catch {
+      return false;
+    }
+  };
   // Until there is a pad, or one was in use on the page before, there is nothing to set up.
-  addEventListener("gamepadconnected", () => void (creating ??= create()), { once: true });
+  addEventListener("gamepadconnected", () => void ensureHost(), { once: true });
 
   /** Carries on from another page or tab, with whichever input was in use there. */
   const resume = async (): Promise<void> => {
@@ -106,9 +121,12 @@ function startTopFrame(): void {
     }
     const session = await ask("hello", {});
     if (session?.awake) {
-      (await (creating ??= create())).resume(session.padId);
+      (await ensureHost()).resume(session.padId);
     } else {
       host?.yieldTo("pointer");
+      if (!creating && hasConnectedPad()) {
+        void ensureHost();
+      }
     }
   };
   document.addEventListener("visibilitychange", () => void resume());

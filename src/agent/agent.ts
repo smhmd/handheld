@@ -39,6 +39,7 @@ import {
 import {
   activeElement,
   ancestors,
+  attachStyle,
   closest,
   containsDeep,
   forgetRoots,
@@ -148,14 +149,15 @@ function isPassing(command: AgentCommand, outcome: AgentOutcome): boolean {
   );
 }
 
-/** The ring already marks the focus. A browser outline inside it only looks like a mistake. */
-const focusOutline = new CSSStyleSheet();
-focusOutline.replaceSync(":focus { outline: none !important; }");
-focusOutline.disabled = true;
-
 /** Works one frame's document on the host's behalf. */
 export class Agent {
   private readonly emit: (event: AgentEvent) => void;
+  /** The ring already marks the focus. A browser outline inside it only looks like a mistake. */
+  private readonly focusOutline = attachStyle(
+    document,
+    ":focus { outline: none !important; }",
+    true,
+  );
   private readonly hover = new Hover();
   private readonly ring = new Ring(() => (this.focus ? this.focusRect() : null));
   private readonly scroller = new Scroller(() => this.focus);
@@ -185,7 +187,6 @@ export class Agent {
 
   constructor(emit: (event: AgentEvent) => void) {
     this.emit = emit;
-    document.adoptedStyleSheets.push(focusOutline);
     addEventListener("pagehide", () => this.save());
     // Whatever enters the top layer covers the ring, so raise it again.
     for (const type of ["toggle", "fullscreenchange"]) {
@@ -318,7 +319,7 @@ export class Agent {
     }
     this.awake = true;
     refreshHoverStyles();
-    focusOutline.disabled = false;
+    this.focusOutline.setDisabled(false);
     this.watch = window.setInterval(() => this.check(), 500);
     this.showFocus();
   }
@@ -354,7 +355,7 @@ export class Agent {
 
   private sleep(forget: boolean): void {
     this.awake = false;
-    focusOutline.disabled = true;
+    this.focusOutline.setDisabled(true);
     clearInterval(this.watch);
     clearTimeout(this.settling);
     this.ring.hide();

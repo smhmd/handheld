@@ -1,4 +1,4 @@
-import { allRoots } from "./dom.ts";
+import { adoptedStyleSheetsOf, allRoots, attachStyle, type OwnedSheet } from "./dom.ts";
 import { HOVER_ATTRIBUTE } from "./pointer.ts";
 
 /**
@@ -55,23 +55,26 @@ export function mirrorHover(sheets: Iterable<CSSStyleSheet>): string {
   return copies.join("\n");
 }
 
-const applied = new WeakMap<Document | ShadowRoot, { sheet: CSSStyleSheet; count: number }>();
+const applied = new WeakMap<Document | ShadowRoot, { owned: OwnedSheet | null; count: number }>();
 
 /** Cheap to call often: a root is only read again once it has gained or lost a stylesheet. */
 export function refreshHoverStyles(): void {
   for (const root of allRoots()) {
     const own = applied.get(root);
-    const sheets = [...root.styleSheets, ...root.adoptedStyleSheets].filter(
-      (sheet) => sheet !== own?.sheet,
+    const ownSheet = own?.owned?.sheet() ?? null;
+    const sheets = [...root.styleSheets, ...adoptedStyleSheetsOf(root)].filter(
+      (sheet) => sheet !== ownSheet,
     );
     if (own?.count === sheets.length) {
       continue;
     }
-    const sheet = own?.sheet ?? new CSSStyleSheet();
-    sheet.replaceSync(mirrorHover(sheets));
-    applied.set(root, { sheet, count: sheets.length });
-    if (!own && sheet.cssRules.length > 0) {
-      root.adoptedStyleSheets.push(sheet);
+    const css = mirrorHover(sheets);
+    let owned = own?.owned ?? null;
+    if (owned) {
+      owned.set(css);
+    } else if (css.length > 0) {
+      owned = attachStyle(root, css);
     }
+    applied.set(root, { owned, count: sheets.length });
   }
 }

@@ -78,10 +78,11 @@ export interface HostOptions {
  * another site's the way to find out is to try: pages hear of leaving before anything loads.
  */
 function goBack(): Promise<boolean> {
-  if (!navigation.canGoBack && history.length === 1) {
+  const canGoBack = "navigation" in window && navigation.canGoBack;
+  if (!canGoBack && history.length === 1) {
     return Promise.resolve(false);
   }
-  const isCertain = navigation.canGoBack;
+  const isCertain = canGoBack;
   return new Promise((resolve) => {
     const leaving = (): void => resolve(true);
     addEventListener("beforeunload", leaving, { once: true });
@@ -158,11 +159,13 @@ export class Host implements HostApi {
       this.isRevisited ||= persisted;
       this.restartInput();
     });
-    navigation.addEventListener("currententrychange", ({ navigationType }) => {
-      if (navigationType === "push") {
-        this.isRevisited = false;
-      }
-    });
+    if ("navigation" in window) {
+      navigation.addEventListener("currententrychange", ({ navigationType }) => {
+        if (navigationType === "push") {
+          this.isRevisited = false;
+        }
+      });
+    }
     this.startPolling();
   }
 
@@ -500,7 +503,7 @@ export class Host implements HostApi {
 
   private async canGoForward(): Promise<boolean> {
     return (
-      navigation.canGoForward ||
+      ("navigation" in window && navigation.canGoForward) ||
       (this.isRevisited && (await this.tab({ type: "has-ahead" })) === true)
     );
   }

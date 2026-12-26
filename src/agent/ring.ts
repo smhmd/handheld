@@ -1,5 +1,5 @@
 import { type Rect } from "../shared/geometry.ts";
-import { HOST_TAG } from "./dom.ts";
+import { attachStyle, HOST_TAG } from "./dom.ts";
 
 const STYLES = `
 :host { all: initial; }
@@ -47,9 +47,7 @@ export class Ring {
     this.ring.className = "ring";
     this.layer.append(this.ring);
     const root = this.host.attachShadow({ mode: "closed" });
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(STYLES);
-    root.adoptedStyleSheets = [sheet];
+    attachStyle(root, STYLES);
     root.append(this.layer);
   }
 

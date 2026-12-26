@@ -1,4 +1,4 @@
-import { HOST_TAG } from "../agent/dom.ts";
+import { attachStyle, HOST_TAG } from "../agent/dom.ts";
 import { type glyphArt } from "../pad/glyph-art.ts";
 import { type GlyphName, type PadFamily } from "../pad/glyphs.ts";
 import { HOST_STYLES } from "./styles.ts";
@@ -73,9 +73,7 @@ export class Ui {
 
   constructor(loadArt: () => Promise<GlyphArt | null>) {
     this.loadArt = loadArt;
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(HOST_STYLES);
-    this.root.adoptedStyleSheets = [sheet];
+    attachStyle(this.root, HOST_STYLES);
     this.layer.popover = "manual";
     this.bar.append(this.prompts);
     this.layer.append(this.bar, this.cursor);

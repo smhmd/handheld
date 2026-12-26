@@ -3,6 +3,64 @@ import { type Rect } from "../shared/geometry.ts";
 /** Marks elements Handheld adds, so it never treats its own UI as part of the page. */
 export const HOST_TAG = "handheld-ui";
 
+export interface OwnedSheet {
+  /** The underlying stylesheet, so callers can exclude it when scanning a root. */
+  sheet(): CSSStyleSheet | null;
+  set(css: string): void;
+  setDisabled(disabled: boolean): void;
+}
+
+/** Reads `adoptedStyleSheets` safely: Firefox content scripts throw on Xray ObservableArrays. */
+export function adoptedStyleSheetsOf(root: Document | ShadowRoot): readonly CSSStyleSheet[] {
+  try {
+    return [...root.adoptedStyleSheets];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Attaches a stylesheet to a document or shadow root. Prefers constructable stylesheets so page
+ * CSP does not block them, falling back to `<style>` when Firefox's Xray wrapper rejects
+ * `adoptedStyleSheets` (Bug 1827104).
+ */
+export function attachStyle(
+  root: Document | ShadowRoot,
+  css: string,
+  disabled = false,
+): OwnedSheet {
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    sheet.disabled = disabled;
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    return {
+      sheet: () => sheet,
+      set: (next) => sheet.replaceSync(next),
+      setDisabled: (off) => {
+        sheet.disabled = off;
+      },
+    };
+  } catch {
+    const style = document.createElement("style");
+    style.textContent = css;
+    if (disabled) {
+      style.media = "not all";
+    }
+    const target = root instanceof Document ? (root.head ?? root.documentElement) : root;
+    target?.append(style);
+    return {
+      sheet: () => style.sheet,
+      set: (next) => {
+        style.textContent = next;
+      },
+      setDisabled: (off) => {
+        style.media = off ? "not all" : "";
+      },
+    };
+  }
+}
+
 export function shadowOf(element: Element): ShadowRoot | null {
   if (element.shadowRoot) {
     return element.shadowRoot;
