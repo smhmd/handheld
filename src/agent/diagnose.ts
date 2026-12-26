@@ -7,14 +7,57 @@ import { allRoots, hit, HOST_TAG, nameOf } from "./dom.ts";
 const INTERACTIVE =
   "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=option], [role=combobox], [role=slider]";
 
-/** Compact element tag like `a`, `button#submit`, or `div[role=button]`. */
-export function tagOf(element: Element): string {
-  const tag = element.localName;
-  if (element.id) {
-    return `${tag}#${element.id.slice(0, 20)}`;
+function implicitRole(element: Element): string | null {
+  switch (element.localName) {
+    case "a":
+      return element.hasAttribute("href") ? "link" : null;
+    case "button":
+    case "summary":
+      return "button";
+    case "textarea":
+      return "textbox";
+    case "select":
+      return "combobox";
+    case "article":
+    case "dialog":
+    case "main":
+    case "video":
+    case "img":
+      return element.localName;
+    case "nav":
+      return "navigation";
+    case "input": {
+      const type = (element.getAttribute("type") ?? "text").toLowerCase();
+      if (type === "checkbox") {
+        return "checkbox";
+      }
+      if (type === "radio") {
+        return "radio";
+      }
+      if (type === "range") {
+        return "slider";
+      }
+      if (type === "button" || type === "submit" || type === "reset") {
+        return "button";
+      }
+      return "textbox";
+    }
+    default:
+      return /^h[1-6]$/.test(element.localName) ? "heading" : null;
   }
-  const role = element.getAttribute("role");
-  return role ? `${tag}[role=${role}]` : tag;
+}
+
+/**
+ * Accessibility-tree style role: `button`, `link`, `article` for native elements, and
+ * `role/tag` (e.g. `textbox/div`, `link/div`) when a generic element carries an ARIA role.
+ */
+export function tagOf(element: Element): string {
+  const explicit = element.getAttribute("role");
+  const native = implicitRole(element);
+  if (explicit) {
+    return explicit === native ? explicit : `${explicit}/${element.localName}`;
+  }
+  return native ?? element.localName;
 }
 
 /** Compact rect `@(x,y wxh)` in integer viewport pixels. */
@@ -26,12 +69,12 @@ export function rectTag(rect: Rect): string {
   return `@(${x},${y} ${w}x${h})`;
 }
 
-/** Compact one-line summary of an element: `"Label" [tag] @(x,y wxh)`. */
+/** Compact one-line summary: `button "Close" @(x,y wxh)` or `textbox/div "Post text" @(x,y wxh)`. */
 export function describeElement(element: Element, rect?: Rect): string {
   const label = nameOf(element).slice(0, 36);
   const box = rect ?? element.getBoundingClientRect();
-  const quoted = label ? `${JSON.stringify(label)} ` : "";
-  return `${quoted}[${tagOf(element)}] ${rectTag(box)}`;
+  const quoted = label ? ` ${JSON.stringify(label)}` : "";
+  return `${tagOf(element)}${quoted} ${rectTag(box)}`;
 }
 
 function isPast(from: Rect, box: DOMRect, dir: Direction): boolean {

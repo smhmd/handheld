@@ -12,8 +12,6 @@ export interface LogEntryInput {
 }
 
 export interface LogEntry extends LogEntryInput {
-  at: number;
-  endAt?: number;
   count?: number;
 }
 
@@ -51,10 +49,8 @@ export function isLogSession(value: unknown): value is LogSession {
 export function appendEntry(
   session: LogSession,
   input: LogEntryInput,
-  now = Date.now(),
   limit = MAX_ENTRIES,
 ): LogSession {
-  const at = Math.max(0, now - session.startedAt);
   const entries = [...session.entries];
   const last = entries.at(-1);
   if (
@@ -65,7 +61,6 @@ export function appendEntry(
   ) {
     entries[entries.length - 1] = {
       ...last,
-      endAt: at,
       count: (last.count ?? 1) + 1,
       details: input.details ?? last.details,
     };
@@ -88,12 +83,8 @@ export function appendEntry(
     dropped += 1;
   }
 
-  entries.push({ ...input, at });
+  entries.push({ ...input });
   return { ...session, entries, dropped };
-}
-
-function seconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1).padStart(4, "0")}s`;
 }
 
 /** Renders the session into a compact, readable log suitable for pasting into chat. */
@@ -107,18 +98,16 @@ export function renderLog(session: LogSession, browser = ""): string {
     lines.push(`(dropped ${session.dropped} routine lines)`);
   }
   let currentPage: string | undefined;
+  let step = 0;
   for (const entry of session.entries) {
     if (entry.page && entry.page !== currentPage) {
       currentPage = entry.page;
       const view = entry.viewport ? ` (${entry.viewport})` : "";
       lines.push(`--- ${entry.page}${view} ---`);
     }
-    const time =
-      entry.endAt !== undefined && entry.endAt > entry.at
-        ? `${seconds(entry.at)}–${seconds(entry.endAt)}`
-        : seconds(entry.at);
+    step += 1;
     const repeat = entry.count && entry.count > 1 ? ` ×${entry.count}` : "";
-    lines.push(`${time} ${entry.text}${repeat}`);
+    lines.push(`#${step} ${entry.text}${repeat}`);
     for (const detail of entry.details ?? []) {
       lines.push(`  ${detail}`);
     }

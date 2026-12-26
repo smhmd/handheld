@@ -37,7 +37,7 @@ import {
   WIDGET,
   zoneOf,
 } from "./collect.ts";
-import { describeElement, diagnoseDeadEnd } from "./diagnose.ts";
+import { describeElement, diagnoseDeadEnd, tagOf } from "./diagnose.ts";
 import {
   activeElement,
   ancestors,
@@ -210,9 +210,18 @@ export class Agent {
       this.wake();
     }
     const isFirst = this.focus === null;
+    const before =
+      import.meta.env.MODE !== "production" && isLogging() && this.focus
+        ? {
+            rect: this.focusRect(),
+            desc: this.describeFocusForLog(),
+            scrollX,
+            scrollY,
+          }
+        : null;
     const outcome = await this.perform(command);
     if (import.meta.env.MODE !== "production" && isLogging()) {
-      this.traceCommand(command, outcome);
+      this.traceCommand(command, outcome, before);
     }
     const isStep =
       command.type === "move" || command.type === "scroll" || command.type === "pointer";
@@ -813,9 +822,16 @@ export class Agent {
   ): AgentOutcome | null {
     const { focus } = this;
     const stops = findCards(targets);
-    const current = stops.find(
-      ({ element }) => element === this.card || (focus && cardHolds(element, focus)),
-    );
+    const current =
+      (this.card ? stops.find(({ element }) => element === this.card) : undefined) ??
+      (focus
+        ? stops.find(({ element, main }) => element === focus || main.item === focus)
+        : undefined) ??
+      (focus
+        ? stops
+            .filter(({ element }) => cardHolds(element, focus))
+            .toSorted((a, b) => area(a.rect) - area(b.rect))[0]
+        : undefined);
     return this.travel(
       dir,
       current?.rect ?? this.controlRect(),
@@ -1565,7 +1581,25 @@ export class Agent {
     return MOVED;
   }
 
-  private traceCommand(command: AgentCommand, outcome: AgentOutcome): void {
+  private describeFocusForLog(): string {
+    if (!this.focus) {
+      return "none";
+    }
+    const prefix = this.inside
+      ? "inside "
+      : this.card
+        ? this.card !== this.focus
+          ? `card(${tagOf(this.card)}) `
+          : "card "
+        : "";
+    return `${prefix}${describeElement(this.focus, this.focusRect())}`;
+  }
+
+  private traceCommand(
+    command: AgentCommand,
+    outcome: AgentOutcome,
+    before: { rect: Rect; desc: string; scrollX: number; scrollY: number } | null,
+  ): void {
     if (
       command.type === "pointer" ||
       command.type === "sleep" ||
@@ -1594,22 +1628,37 @@ export class Agent {
       return;
     }
 
-    const focusDesc = this.focus
-      ? `${this.inside ? "inside " : this.card ? "card " : ""}${describeElement(this.focus, this.focusRect())}`
-      : "none";
+    const focusDesc = this.describeFocusForLog();
 
     if (command.type === "move") {
-      if (outcome.type === "edge" || outcome.type === "none") {
-        const from = this.focus ? this.focusRect() : { left: 0, top: 0, right: 0, bottom: 0 };
-        const { x, y } = delta(command.dir);
+      const from =
+        before?.rect ?? (this.focus ? this.focusRect() : { left: 0, top: 0, right: 0, bottom: 0 });
+      const { x, y } = delta(command.dir);
+      const afterRect = this.focus ? this.focusRect() : null;
+      const scrolled =
+        before !== null &&
+        (Math.abs(scrollX - before.scrollX) > 4 || Math.abs(scrollY - before.scrollY) > 4);
+      const wentBackward =
+        outcome.type === "moved" &&
+        !scrolled &&
+        before !== null &&
+        afterRect !== null &&
+        (x !== 0
+          ? (center(afterRect).x - center(before.rect).x) * x < -8
+          : (center(afterRect).y - center(before.rect).y) * y < -8);
+
+      if (outcome.type === "edge" || outcome.type === "none" || wentBackward) {
         const targets = this.targets(undefined, this.scope());
         const cards = findCards(targets);
         const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
+        const kind = wentBackward ? "backward" : outcome.type;
+        const fromDesc = before?.desc ?? focusDesc;
+        const toPart = wentBackward ? ` to=${focusDesc}` : "";
         emitLog({
           weight: 2,
-          text: `!move ${command.dir} -> ${outcome.type} from=${focusDesc}`,
+          text: `!move ${command.dir} -> ${kind} from=${fromDesc}${toPart}`,
           details: diagnoseDeadEnd(command.dir, from, this.focus, targets, cards, scroller),
-          foldKey: `edge:${command.dir}:${focusDesc}`,
+          foldKey: `${kind}:${command.dir}:${fromDesc}`,
         });
         return;
       }
@@ -1622,7 +1671,8 @@ export class Agent {
 
     const bad =
       outcome.type === "none" &&
-      (command.type === "activate" ||
+      (command.type === "wake" ||
+        command.type === "activate" ||
         command.type === "look-inside" ||
         command.type === "site-search");
     const cmd =

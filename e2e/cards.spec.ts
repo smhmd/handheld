@@ -420,3 +420,43 @@ test("on a page like x.com every post is one stop, long ones too, both ways", as
   const up = await visit("up", 5);
   expect(up.filter((id) => !id.startsWith("post"))).toEqual([]);
 });
+
+test("down from a nested control inside a compose box moves on to the feed instead of looping", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Compose</title><style>
+    body { margin: 0; font: 15px sans-serif; }
+    main { width: 600px; margin: 0 auto; }
+    .cell { padding: 12px; border-bottom: 1px solid #ddd; }
+    .compose { display: flex; gap: 12px; }
+    .box { flex: 1; }
+    .textbox { height: 28px; margin-bottom: 12px; }
+    .bar { display: flex; gap: 12px; height: 40px; align-items: center; }
+    article { height: 200px; }
+  </style><main>
+    <div class="cell compose">
+      <a id="avatar" href="#simo" style="width:40px;height:40px;display:block">Simo</a>
+      <div class="box">
+        <div id="composer" class="textbox" role="textbox" tabindex="0" aria-label="Post text"></div>
+        <div class="bar">
+          <div class="tool"><button id="media">Add photos or video</button></div>
+          <div class="tool"><button>GIF</button></div>
+          <div class="tool"><button>Poll</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="cell"><article><a id="post1" href="#1">First post</a></article></div>
+    <div class="cell"><article><a id="post2" href="#2">Second post</a></article></div>
+    <div class="cell"><article><a id="post3" href="#3">Third post</a></article></div>
+  </main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  const seen: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    await pad.tap("down");
+    seen.push((await active(page)) ?? "");
+  }
+  expect(seen).toContain("post1");
+  expect(seen).toContain("post2");
+});
