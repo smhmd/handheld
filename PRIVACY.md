@@ -18,7 +18,7 @@ Handheld is a browser extension that lets you navigate websites and browser tabs
 All extension functionality runs strictly locally in your browser:
 
 - **Website access (`<all_urls>`, `scripting`)**: Used locally to highlight and activate interactive elements, control video players, display button prompts and the on-screen keyboard, and yield control back to web games that natively use a gamepad.
-- **Tabs, Bookmarks, Top Sites, Sessions, Search, Favicon**: Used locally to switch, open, close, and reopen tabs, display shortcuts in the controller launcher, and run searches through your browser's default search engine.
+- **Tabs, Bookmarks, Top Sites, Sessions, Search, Favicon**: Used locally to switch, open, close, and reopen tabs, display shortcuts in the list of tabs and bookmarks, and run searches through your browser's default search engine.
 - **Storage**: Used locally (`chrome.storage.local` and `chrome.storage.session`) to save your extension settings (such as button bindings, glyph style, speeds, and per-site rules).
 - **Offscreen**: Used locally only on restricted browser pages (such as `chrome://newtab`) so the controller can still switch tabs or open the start page.
 

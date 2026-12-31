@@ -577,9 +577,13 @@ test.describe("tabs and going places", () => {
     const shows = (on: FakePad): Promise<boolean> =>
       on.evaluate(`[...document.querySelectorAll("handheld-ui")]
         .some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".cursor.on"))`);
-    // Playwright's tabs never hide, so they have to be told that they show.
-    const arrive = (on: FakePad): Promise<void> =>
-      on.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    // Playwright's tabs never hide, so they have to be told that they show. No person is there within
+    // milliseconds of the last press, and what is pressed right after counts as left over from it.
+    const arrive = async (on: FakePad): Promise<void> => {
+      await first.waitForTimeout(150);
+      await on.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      await first.waitForTimeout(400);
+    };
     await first.bringToFront();
     await pad.tap("down");
     await pad.tap("r3");

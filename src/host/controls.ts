@@ -289,7 +289,7 @@ export function placeName({ place, focus }: Situation): string {
     case "video-buttons":
       return "On the player buttons";
     default:
-      return focus?.inside ? "In more options" : "On this page";
+      return focus?.inside ? "On an item's buttons" : "On this page";
   }
 }
 

@@ -8,17 +8,18 @@ Handheld maps a controller using Steam Input's distinction between **Action Laye
 - **Menu** opens the quick menu and is never soft-locked by a layer.
 - **All browser holds** stay invariant everywhere (see [ADR 0006](0006-one-way-to-move-taps-and-holds.md)).
 - **Movement stays unified**: Left Stick and D-pad perform the same spatial navigation (half of handheld and TV users navigate UI exclusively with the D-pad).
-- **LB / RB** stay browser tab switching whenever page chrome is visible; only full-viewport Action Sets (such as fullscreen video or keyboard caret) may repurpose them, keeping a "previous / next" verb. The same goes for **R3**: the cursor beside a page, mute in full screen.
+- **LB / RB** switch tabs, whatever is open: "Browser buttons should always be browser buttons and not change behavior." They once skipped 30 seconds in full screen and moved the caret in the keyboard, and people lost track of which. The host handles them before any layer, so no layer can take them. What was open is still open on coming back. The keyboard's caret moves with the right stick.
+- **R3** is the cursor beside a page and mutes in full screen, where there is no page to point at.
 - **No chords, double-taps, or holds on burst buttons** (`A`, `LB`, `RB`, `L3`, `R3`).
 
 ## Contextual slots (one verb family each, always shown on the bar)
 
-- **A**: Primary verb for the focused target (`Open`, `Play`, `Type`, `Toggle`, `Choose`, `Adjust`). On a feed post with an embedded video, `A` opens the post; `X` looks inside and focuses the video first so `X` -> `A` plays inline.
-- **X**: Secondary / inspect verb (`Look inside` on cards, `Captions`/`Skip` in player, `In new tab`/`Close tab` in launcher).
+- **A**: Primary verb for the focused target (`Open`, `Play`, `Type`, `Toggle`, `Choose`, `Adjust`). On a feed post with an embedded video, `A` opens the post; `X` goes to its own buttons, the video first, so `X` -> `A` plays inline.
+- **X**: Secondary / inspect verb (`More options` on cards, `Captions`/`Skip` in player, `Open in new tab`/`Close tab` in launcher).
 - **Y**: Find / query (`Search` on the page, `Type` in the browse-first launcher, Hold `Y` opens the launcher).
 - **View**: Between the page and its video, from anywhere on it, in full screen. Going back restores focus and scroll. On a page without a video, macro-jump (headings inside a long article, landmarks across a page).
 
-Every active contextual slot must appear in 1–3 words on the prompt bar, in the order A, B, X, Y, View, Menu. Buttons that do the same thing share a prompt. Per-site shortcut bindings are rejected in favor of general DOM and role heuristics.
+Every active contextual slot must appear in 1–3 words on the prompt bar, in the order A, B, X, Y, View, Menu. Buttons that do the same thing share a prompt. Only buttons pressed together have a + between them. The words are in [ADR 0009](0009-words.md). Per-site shortcut bindings are rejected in favor of general DOM and role heuristics.
 
 ## One description
 

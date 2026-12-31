@@ -113,7 +113,7 @@ export function Picker<T extends string>({
     >
       <Select.Trigger
         {...(labelId ? { "aria-labelledby": labelId } : { "aria-label": label })}
-        className={`${buttonStyle} w-48 max-sm:w-32`}
+        className={`${buttonStyle} w-52 max-sm:w-32`}
       >
         <Select.Value className="flex-1 truncate text-left" />
         <Icon name="down" className="size-3.5" />

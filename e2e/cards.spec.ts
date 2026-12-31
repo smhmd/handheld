@@ -280,7 +280,7 @@ test("text is read paragraph by paragraph, and A goes to the links in one", asyn
     <p>${words} <a id="b1" href="/b1">only</a></p><p>${words}</p><p><a id="c1" href="/c1">x</a> ${words} <a id="c2" href="/c2">y</a></p></main>`);
   const pad = await connectPad(page);
   await pad.tap("down");
-  await expect.poll(() => pad.hud()).toContain("More options");
+  await expect.poll(() => pad.hud()).toContain("Choose a link");
   expect((await pad.ring())?.width).toBeGreaterThan(600);
   await pad.tap("a");
   expect(await active(page)).toBe("a1");

@@ -125,8 +125,8 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
             className="mt-3 mb-1 flex justify-end gap-2 text-sm text-slate-400"
             aria-hidden="true"
           >
-            <span className="w-48 pl-3.5 max-sm:w-32">Tap</span>
-            <span className="w-48 pl-3.5 max-sm:w-32">Hold</span>
+            <span className="w-52 pl-3.5 max-sm:w-32">Tap</span>
+            <span className="w-52 pl-3.5 max-sm:w-32">Hold</span>
           </div>
           {BINDABLE_BUTTONS.map((button) => {
             const name = glyphLabel(button, family, swapped);

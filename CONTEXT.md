@@ -4,6 +4,8 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 ## Language
 
+These are words for us. Card, stop, inside, launcher, remote, passthrough, layer, place and deadzone never appear on screen. What does is in [ADR 0009](docs/adr/0009-words.md).
+
 **Pad**: the one active controller. _Avoid_: joystick, device.
 
 **Host**: the part that runs in a tab's top frame. It reads the pad, owns the layers and draws the HUD.
@@ -26,7 +28,7 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Repair**: a press the check of a map had to redirect so that every stop can be reached. Always a flaw in the map.
 
-**Inside**: focus is among a card's own small targets, after stepping in with X or sideways.
+**Inside**: focus is among a card's own small targets, after going in with X or sideways. On screen: "More options".
 
 **Dead end**: a press that does nothing although something clickable is visible that way. Always a bug.
 
@@ -42,7 +44,7 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Dormant**: Handheld shows nothing because mouse, touch or keyboard was used last. Any pad input wakes it, and a face button, View or a direction does only that.
 
-**Passthrough**: the page itself uses the pad, so Handheld only listens for the takeover chord. _Avoid_: paused, disabled.
+**Passthrough**: the page itself uses the pad, so Handheld only listens for the **switch**, View and Menu held together. On screen this is "off". _Avoid_: paused, disabled.
 
 **Masking**: hiding the pad from a page that would otherwise react to it while Handheld is in charge.
 

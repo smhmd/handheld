@@ -1151,8 +1151,7 @@ export class Host implements HostApi {
   /** `isChoice`: somebody turned it off, and not the page being a game. */
   private sayOff(isChoice: boolean): void {
     this.ui.say(
-      isChoice ? "Handheld is off on this site." : "Looks like a game, so Handheld is off.",
-      "Hold",
+      `${isChoice ? "Handheld is off on this site" : "Looks like a game, so Handheld is off"}. Hold`,
       ...this.ui.buttons(SWITCH),
       "to turn it on",
     );

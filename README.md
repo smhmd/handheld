@@ -19,20 +19,20 @@ Names are Xbox ones. The prompts on screen follow your controller, and buttons c
 
 **A tap acts on the page. Holding acts on the browser.**
 
-| Input                | Tap                                                           | Hold                                             |
-| -------------------- | ------------------------------------------------------------- | ------------------------------------------------ |
-| D-pad, left stick    | Move between items, or controls                               | Repeats                                          |
-| Right stick, LT, RT  | Scroll, faster the further you push                           |                                                  |
-| A                    | Open, select                                                  |                                                  |
-| B                    | Close what is open, else go back                              | Close tab                                        |
-| X                    | Look inside an item, and out again                            | Open in new tab                                  |
-| Y                    | Search this site                                              | Address and tabs                                 |
-| LB, RB               | Previous, next tab                                            |                                                  |
-| View                 | The page's video in full screen, or the next part of the page | New tab                                          |
-| Menu                 | Quick menu                                                    | Reopen closed tab                                |
-| Left stick, pressed  | Top of the page, and back                                     |                                                  |
-| Right stick, pressed | Cursor, on and off                                            |                                                  |
-| View + Menu          |                                                               | Give the controller to the page, or take it back |
+| Input                | Tap                                                           | Hold                                  |
+| -------------------- | ------------------------------------------------------------- | ------------------------------------- |
+| D-pad, left stick    | Move between items, or controls                               | Repeats                               |
+| Right stick, LT, RT  | Scroll, faster the further you push                           |                                       |
+| A                    | Open, select                                                  |                                       |
+| B                    | Close what is open, else go back                              | Close tab                             |
+| X                    | More options of an item, and back                             | Open in new tab                       |
+| Y                    | Search this site                                              | Tabs and bookmarks                    |
+| LB, RB               | Previous, next tab, always                                    |                                       |
+| View                 | The page's video in full screen, or the next part of the page | New tab                               |
+| Menu                 | Quick menu                                                    | Reopen closed tab                     |
+| Left stick, pressed  | Back to top, and down again                                   |                                       |
+| Right stick, pressed | Cursor, on and off                                            |                                       |
+| View + Menu          |                                                               | Turn Handheld off or on for this site |
 
 The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
 
@@ -40,11 +40,11 @@ Moving goes from item to item: a video, a post, a story. To reach the small butt
 
 With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
 
-In a video, A plays and pauses, left and right seek (hold to go faster), X is captions or Skip, and up goes to the site's own buttons. The bar shows the time for as long as the pad is on the video. A page about one video starts there; down goes on to the page. From anywhere on such a page View fills the screen with the video, and View or B brings you back to where you were. In full screen the bumpers seek 30 seconds, the triggers scrub, and the right stick is the volume, or mutes when pressed. Speed and picture in picture are in the quick menu.
+In a video, A plays and pauses, left and right skip 10 seconds (hold to go faster), X is captions or Skip, and up goes to the player's own buttons. The bar shows the time for as long as the pad is on the video. A page about one video starts there; down goes on to the page. From anywhere on such a page View fills the screen with the video, and View or B brings you back to where you were. In full screen the triggers rewind and fast forward, and the right stick is the volume, or mutes when pressed. Speed and picture in picture are in the quick menu.
 
-On the on-screen keyboard, X deletes, Y is space, LB and RB move the caret, LT is shift, RT symbols and Menu is enter.
+On the on-screen keyboard, X deletes, Y is space, the right stick moves the text cursor, LT is shift, RT symbols and Menu is enter.
 
-Cloud gaming and games that fill the page get the controller automatically. If a page is judged wrongly, hold View + Menu; the choice is remembered for that site.
+Handheld turns itself off for cloud gaming and for games that fill the page. If it gets a page wrong, hold View + Menu to turn it on or off. The site stays that way.
 
 ## What it cannot do
 
@@ -70,7 +70,7 @@ Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 - `src/welcome/`: the first run, on the real engine. Its video comes from `vp run film`.
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
 - `src/controller/`: the drawing of the controller that these three share, and what it shows.
-- `src/shared/`: settings, messages, spatial scoring, and what to try when a controller does nothing (`environment.ts`).
+- `src/shared/`: settings, words for the actions, messages, spatial scoring, and what to try when a controller does nothing (`environment.ts`).
 - `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), a crawler that looks for dead ends (`e2e/crawl.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
 
 ## Commands
