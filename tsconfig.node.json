@@ -3,7 +3,7 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "es2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node", "chrome"],
+    "types": ["node", "vite/client", "chrome"],
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -25,6 +25,7 @@
     "playwright.config.ts",
     "scripts/**/*.ts",
     "e2e/**/*.ts",
+    "src/env.d.ts",
     "src/manifest.ts"
   ]
 }
