@@ -30,11 +30,21 @@ interface StageProps {
   point?: GlyphName | undefined;
   /** There is nothing to show but the controller, so it takes the middle. */
   isHero?: boolean;
+  /** Something else needs the room. */
+  isPlain?: boolean;
   children?: ReactNode;
 }
 
 /** One thing to do, said large, with the person's own controller pointing out the button. */
-export function Stage({ controller, title, why, point, isHero = false, children }: StageProps) {
+export function Stage({
+  controller,
+  title,
+  why,
+  point,
+  isHero = false,
+  isPlain = false,
+  children,
+}: StageProps) {
   const { pad, family, swapped } = controller;
   const words = (
     <div aria-live="polite">
@@ -48,7 +58,7 @@ export function Stage({ controller, title, why, point, isHero = false, children 
   return isHero ? (
     <section className="centered">
       {words}
-      {drawing("hero")}
+      {!isPlain && drawing("hero")}
       {children}
     </section>
   ) : (

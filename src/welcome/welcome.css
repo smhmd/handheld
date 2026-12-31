@@ -248,6 +248,7 @@ html[data-page="welcome"] {
 }
 
 .access {
+  margin-block: 2.4rem;
   padding-block: 1.4rem;
   border-block: 1px solid #ffffff1f;
 }

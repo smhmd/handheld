@@ -39,6 +39,7 @@ export function Ready({ settings, controller, place, initialAccess, hasBeenUsed 
       }
       point={menu}
       isHero
+      isPlain={!hasAccess}
     >
       {!hasAccess && (
         <div className="access">
