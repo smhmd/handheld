@@ -100,7 +100,7 @@ const OPPOSITE: Record<Direction, Direction> = {
 interface Step {
   dir: Direction;
   /** Where it led. If focus is elsewhere by now, this is no longer the way back. */
-  to: Element;
+  to: FocusState;
   from: FocusState;
   lane: Rect;
 }
@@ -174,6 +174,11 @@ type FocusState =
   | { mode: "card"; card: Element; element: Element; player: Player | null; isText: boolean }
   | { mode: "inside"; card: Element; element: Element; outside: Element; player: Player | null }
   | { mode: "player-controls"; container: Element; element: Element; owner: Player };
+
+/** A paragraph and the first link in it are one element, but not one place. */
+function isSamePlace(a: FocusState, b: FocusState): boolean {
+  return a.mode === b.mode && (a.mode === "none" || b.mode === "none" || a.element === b.element);
+}
 
 /** Works one frame's document on the host's behalf. */
 export class Agent {
@@ -1028,7 +1033,7 @@ export class Agent {
     const outcome = this.arrive(target, inside ? null : card, inside);
     const to = this.settled(this.focusRect(), this.focus);
     this.lane = isVertical(dir) ? { ...lane, top: to.top, bottom: to.bottom } : to;
-    this.trail = [...this.trail, { dir, to: target.item, from: state, lane }].slice(-TRAIL);
+    this.trail = [...this.trail, { dir, to: this.state, from: state, lane }].slice(-TRAIL);
     return outcome;
   }
 
@@ -1038,7 +1043,7 @@ export class Agent {
     if (
       !step ||
       OPPOSITE[step.dir] !== dir ||
-      step.to !== this.focus ||
+      !isSamePlace(step.to, this.state) ||
       step.from.mode === "none" ||
       !step.from.element.isConnected ||
       !isVisible(boxOf(step.from.element))

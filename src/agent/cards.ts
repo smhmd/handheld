@@ -219,10 +219,14 @@ function blockAround(element: Element): Element {
   return block;
 }
 
+/** Spaces and line breaks between tags are not something to read. */
+const lengthOf = (element: Element): number =>
+  (element.textContent ?? "").replaceAll(/\s+/g, " ").trim().length;
+
 /** Whether a block is something to read with links in it, rather than a row of links. */
 function isProse(block: Element, links: readonly Target[]): boolean {
-  const inLinks = links.reduce((sum, { item }) => sum + (item.textContent?.length ?? 0), 0);
-  return links.length > 1 && (block.textContent?.length ?? 0) - inLinks > inLinks;
+  const inLinks = links.reduce((sum, { item }) => sum + lengthOf(item), 0);
+  return links.length > 1 && lengthOf(block) - inLinks > inLinks;
 }
 
 /** Whether a target is worth stopping at when it belongs to no card. */

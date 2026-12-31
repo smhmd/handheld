@@ -43,7 +43,7 @@ interface Anchor {
   top: number;
 }
 
-/** A sticky element, which goes along with the page at times and stays at others. */
+/** Something that goes along with the page at times and stays at others. */
 interface Sticky {
   element: Element;
   box: Rect;
@@ -270,11 +270,11 @@ export class Surveyor {
     const style = getComputedStyle(element);
     const { position } = style;
     const box = (): Rect => toRect(element.getBoundingClientRect());
-    const isFloating =
-      (position === "fixed" || position === "sticky") && isStuckToScreen(element, style);
-    if (position === "sticky") {
+    if (position === "fixed" || position === "sticky") {
       this.stickies.push({ element, box: box() });
     }
+    const isFloating =
+      isStuckToScreen(element, style) && !(this.page.y === 0 && isTopBar(element, position));
     const scrolls = isPageScroller(element) ? null : scrollsAlong(element, style);
     if (isFloating) {
       return { box: box(), floats: true, ...(scrolls ? { scrolls } : {}) };
@@ -319,6 +319,12 @@ export class Surveyor {
     );
     return repair(chart.map, near, viewport());
   }
+}
+
+/** Before any scrolling, a bar at the top is simply what the page begins with. */
+function isTopBar(element: Element, position: string): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return position === "sticky" ? bottom < innerHeight : top <= 0 && bottom < innerHeight * 0.3;
 }
 
 function scrollOf(element: Element): { x: number; y: number } {

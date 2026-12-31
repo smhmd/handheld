@@ -26,5 +26,6 @@
     "scripts/**/*.ts",
     "e2e/**/*.ts",
     "src/manifest.ts"
-  ]
+  ],
+  "exclude": ["e2e/bench/entry.ts"]
 }
