@@ -44,17 +44,17 @@ export function Watch({ controller }: Setup) {
           <>
             Skip with {key("left")} and {key("right")}
           </>,
-          "Ten seconds at a time.",
+          "Ten seconds at a time. Hold to go faster.",
           "right",
         ] as const)
       : !done.full
         ? ([
-            <>Fill the screen with {key("view")}</>,
+            <>Press {key("view")} for full screen</>,
             "The same button brings you back.",
             "view",
           ] as const)
         : isFull
-          ? ([<>Press {key("view")} to come back</>, "", "view"] as const)
+          ? ([<>Press {key("view")} to exit full screen</>, "", "view"] as const)
           : (["Good", "That works for videos on every site.", undefined] as const);
 
   return (

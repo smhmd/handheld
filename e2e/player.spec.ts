@@ -99,18 +99,26 @@ test("a video its site hides until it plays can still be started", async ({
 });
 
 test("fullscreen uses the site's own button, and B leaves it", async ({
+  context,
+  frontTab,
   openTestPage,
   connectPad,
 }) => {
+  const other = await context.newPage();
+  await other.goto("about:blank");
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
   await pad.tap("view");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
   await expect.poll(() => pad.hud()).toContain("Exit full screen");
-  // In fullscreen the whole pad belongs to the video.
+  // The bumpers are still the browser's, and the rest of the pad is the video's.
+  const { time } = await state(page);
   await pad.tap("rb");
-  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(29);
+  await expect.poll(frontTab).not.toBe("Video");
+  expect((await state(page)).time).toBeLessThan(time + 5);
+  await page.bringToFront();
+  await expect.poll(async () => (await state(page)).full).toBe("shell");
   await pad.sticks({ ry: 1 });
   await expect.poll(async () => (await state(page)).volume).toBeLessThan(0.7);
   await pad.sticks({});
@@ -141,7 +149,7 @@ test("down reaches the site's controls and B returns to the remote", async ({
   await pad.tap("view");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
   await pad.tap("down");
-  await expect.poll(() => pad.hud()).toContain("Done");
+  await expect.poll(() => pad.hud()).toContain("Back to video");
   // The controls have faded out by now, and focusing one brings them back.
   await expect(page.locator("#quality")).toBeFocused();
   await pad.tap("a");
@@ -210,12 +218,12 @@ test("walking past non-fullscreen player controls leaves the player and moves on
   await play(page, pad);
   // Up enters the player's own controls (#quality / #full).
   await pad.tap("up");
-  await expect.poll(() => pad.hud()).toContain("Done");
+  await expect.poll(() => pad.hud()).toContain("Back to video");
   await expect(page.locator("#quality")).toBeFocused();
   // Down past the bottom of the controls exits the player and moves to #next below.
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
-  await expect.poll(() => pad.hud()).not.toContain("Done");
+  await expect.poll(() => pad.hud()).not.toContain("Back to video");
 });
 
 test("View goes to the page's video from anywhere, and back to the same place", async ({
@@ -300,7 +308,7 @@ test("buttons keep the meaning they were given, and the menu has what has no but
   await expect.poll(async () => (await state(page)).paused).toBe(true);
 
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload page");
   await pad.tap("down", 2);
   expect(await pad.menuFocus()).toBe("Speed");
   await pad.tap("right", 2);

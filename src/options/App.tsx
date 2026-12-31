@@ -8,6 +8,7 @@ import { glyphLabel, physicalButton } from "../pad/glyphs.ts";
 import { ACTIONS, BINDABLE_BUTTONS } from "../shared/actions.ts";
 import { ask } from "../shared/messages.ts";
 import { type Settings } from "../shared/settings.ts";
+import { SITE_MODES } from "../shared/sites.ts";
 import { Amount, buttonStyle, Choice, Picker, Row, Toggle } from "./controls.tsx";
 import { useSettings } from "./use-settings.ts";
 
@@ -44,8 +45,8 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
           />
           <VibrationTest />
           <Amount
-            label="Stick deadzone"
-            hint="A stick counts once its dot leaves the pink circle."
+            label="Stick drift"
+            hint="Turn it up if things move by themselves. A stick counts once its dot leaves the pink circle."
             min={0.05}
             max={0.5}
             value={settings.deadzone}
@@ -65,7 +66,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
           />
           <Choice
             label="Confirm button"
-            hint="Auto is the right one on Nintendo controllers and the bottom one on others."
+            hint="Auto is the right one on Nintendo controllers, and the bottom one on others."
             value={settings.swapConfirm}
             options={{ auto: "Auto", off: "Bottom", on: "Right" }}
             onChange={(swapConfirm) => update({ swapConfirm })}
@@ -74,7 +75,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
 
         <Group title="Screen">
           <Toggle
-            label="Button prompts"
+            label="Show what buttons do"
             value={settings.promptBar}
             onChange={(promptBar) => update({ promptBar })}
           />
@@ -85,7 +86,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
           />
           <Amount
             label="Size"
-            hint="Of the prompts, the keyboard and the menus."
+            hint="Of everything Handheld shows."
             min={0.8}
             max={1.6}
             value={settings.hudScale}
@@ -115,7 +116,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
         <Group title="Buttons">
           <Choice
             label="Hold time"
-            hint="How long to hold a button for its second action."
+            hint="How long to hold a button before it does its other job."
             value={settings.holdTime}
             options={{ short: "Short", normal: "Normal", long: "Long" }}
             onChange={(holdTime) => update({ holdTime })}
@@ -158,19 +159,21 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
 
         <Group title="Sites">
           <p className="mb-2 leading-relaxed text-slate-400">
-            {sites.length === 0 ? "Every site is on Auto: " : "On Auto, "}
-            games get the controller, and Handheld has it everywhere else. To change that for the
-            page you are on, hold{" "}
-            <Glyph name="view" family={family} className="inline-block h-6 align-middle" /> and{" "}
-            <Glyph name="menu" family={family} className="inline-block h-6 align-middle" />{" "}
-            together.
+            Handheld is on everywhere, except in games. To turn it off or on for the site you are
+            on, hold <Glyph name="view" family={family} className="inline-block h-6 align-middle" />{" "}
+            + <Glyph name="menu" family={family} className="inline-block h-6 align-middle" />.
           </p>
           {sites.map(([host, mode]) => (
             <Choice
               key={host}
               label={host}
+              hint={SITE_MODES[mode].meaning}
               value={mode}
-              options={{ auto: "Auto", on: "Handheld", off: "Page" }}
+              options={{
+                auto: SITE_MODES.auto.label,
+                on: SITE_MODES.on.label,
+                off: SITE_MODES.off.label,
+              }}
               onChange={(next) => update({ sites: { ...settings.sites, [host]: next } })}
             />
           ))}

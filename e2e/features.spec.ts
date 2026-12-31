@@ -44,20 +44,41 @@ test.describe("typing", () => {
     await expect.poll(() => pad.keyboardIsOpen()).toBe(false);
   });
 
-  test("shift and the caret work, and B keeps the text", async ({ openTestPage, connectPad }) => {
+  test("shift and the caret work, bumpers stay the browser's, and B keeps the text", async ({
+    context,
+    frontTab,
+    openTestPage,
+    connectPad,
+  }) => {
+    const other = await context.newPage();
+    await other.goto("about:blank");
     const page = await openTestPage(form);
     const pad = await connectPad(page);
     await pad.tap("down");
     await pad.tap("a");
     await pad.tap("a");
-    await pad.tap("lb");
+    await pad.sticks({ rx: -1 });
+    await pad.sticks({});
     await pad.trigger("lt", 1);
     await pad.tap("a");
     await pad.trigger("lt", 0);
     await expect(page.locator("#q")).toHaveValue("Gg");
+    // Held, the caret goes on to the start.
+    await pad.tap("a", 3);
+    await pad.sticks({ rx: -1 });
+    await page.waitForTimeout(1000);
+    await pad.sticks({});
+    await pad.tap("y");
+    await expect(page.locator("#q")).toHaveValue(" Ggggg");
+    await pad.tap("lb");
+    await expect.poll(frontTab).not.toBe("Form");
+    await page.bringToFront();
+    expect(await pad.keyboardIsOpen()).toBe(true);
+    await pad.tap("x");
+    await expect(page.locator("#q")).toHaveValue("Ggggg");
     await pad.tap("b");
     await expect.poll(() => pad.keyboardIsOpen()).toBe(false);
-    await expect(page.locator("#q")).toHaveValue("Gg");
+    await expect(page.locator("#q")).toHaveValue("Ggggg");
   });
 
   test("a real keyboard takes over without losing a key", async ({ openTestPage, connectPad }) => {
@@ -144,7 +165,7 @@ test.describe("sharing the page", () => {
     await pad.tap("down", 2);
     expect(await pad.ring()).toBeNull();
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("This page has the controller");
+    await expect.poll(() => pad.hud()).toContain("Looks like a game, so Handheld is off");
     await pad.down("view", "menu");
     await page.waitForTimeout(900);
     await pad.up("view", "menu");
@@ -155,6 +176,13 @@ test.describe("sharing the page", () => {
     );
     await pad.tap("down");
     expect(await active(page)).toBe("two");
+    // Turned off by hand, it no longer blames the page.
+    await pad.down("view", "menu");
+    await page.waitForTimeout(900);
+    await pad.up("view", "menu");
+    await expect
+      .poll(() => pad.hud())
+      .toMatch(/Handheld is off on this site.\s*Hold\s*\+\s*to turn/);
   });
 
   test("a page that polls the pad for nothing is not a game", async ({
@@ -182,13 +210,25 @@ test.describe("sharing the page", () => {
   });
 });
 
-test("a page's <select> gets a list the pad can use", async ({ openTestPage, connectPad }) => {
+test("a page's <select> gets a list the pad can use", async ({
+  context,
+  frontTab,
+  openTestPage,
+  connectPad,
+}) => {
+  const other = await context.newPage();
+  await other.goto("about:blank");
   const page = await openTestPage(`<!doctype html><title>Select</title><main>
     <select id="size" aria-label="Size" onchange="document.title=this.value"><option>Small</option><option>Medium</option><option>Large</option></select></main>`);
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("a");
   await expect.poll(() => pad.hud()).toContain("Medium");
+  // Whatever is open, the bumpers go to another tab, and it is still open on coming back.
+  await pad.tap("rb");
+  await expect.poll(frontTab).not.toBe("Select");
+  await page.bringToFront();
+  await expect.poll(() => pad.menuFocus()).toBe("Small");
   await pad.tap("down", 2);
   await pad.tap("a");
   await expect(page).toHaveTitle("Large");
@@ -199,7 +239,7 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   const pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload page");
   await expect
     .poll(() =>
       pad.evaluate<boolean>(`(() => {
@@ -221,7 +261,7 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   await pad.tap("up");
   expect(await pad.menuFocus()).toBe("Settings");
   await pad.tap("down");
-  expect(await pad.menuFocus()).toBe("Reload");
+  expect(await pad.menuFocus()).toBe("Reload page");
   // A real keyboard works it too.
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => pad.menuFocus()).toBe("Zoom");
@@ -246,15 +286,25 @@ test("Controls lists what every button does here, and choosing a line does it", 
   await pad.tap("down");
   await openControls(pad);
   const list = await pad.hud();
-  for (const text of ["On this page", "Open", "Close tab", "Reopen tab", "Cursor", "Scroll"]) {
+  for (const text of [
+    "On this page",
+    "Open",
+    "Close tab",
+    "Reopen closed tab",
+    "Cursor",
+    "Scroll",
+  ]) {
     expect(list).toContain(text);
   }
+  // Only what is pressed together has a + between its symbols.
+  expect(list.split("+")).toHaveLength(2);
+  expect(list.split("+")[1]).toMatch(/^\s*Turn Handheld off here/);
   expect(await pad.menuFocus()).toBe("Open");
   // Something held, without holding it. A has no hold, so beside it is the nearest one below.
   await pad.tap("right");
   expect(await pad.menuFocus()).toBe("Close tab");
   await pad.tap("down", 2);
-  expect(await pad.menuFocus()).toBe("Launcher");
+  expect(await pad.menuFocus()).toBe("Tabs and bookmarks");
   await pad.tap("a");
   await expect.poll(() => pad.launcherText()).toBe("");
   await pad.tap("b");
@@ -280,7 +330,7 @@ test("Settings in the menu opens the options page", async ({
   const page = await openTestPage(`<!doctype html><title>Menu</title>${links}`);
   const pad = await connectPad(page);
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload page");
   await pad.tap("up");
   await expect.poll(() => pad.menuFocus()).toBe("Settings");
   const opened = context.waitForEvent("page");
@@ -304,7 +354,7 @@ test("Forward is in the menu only when there is a page to go to, on another site
   let pad = await connectPad(page);
   await pad.tap("down");
   await pad.tap("menu");
-  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload page");
   await expect
     .poll(() =>
       pad.evaluate<boolean>(`(() => {

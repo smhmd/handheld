@@ -2,7 +2,7 @@ import { attachStyle, HOST_TAG } from "../agent/dom.ts";
 import { type glyphArt } from "../pad/glyph-art.ts";
 import { type GlyphName, type PadFamily } from "../pad/glyphs.ts";
 import { iconArt, type IconName } from "../pad/icons.ts";
-import { type Prompt } from "./controls.ts";
+import { type Control, type Prompt } from "./controls.ts";
 import { HOST_STYLES } from "./styles.ts";
 
 type Child = Node | string;
@@ -34,7 +34,7 @@ export interface OverlayFrame {
 const IDLE_MS = 8000;
 /** Over a film it leaves sooner. */
 const FILM_IDLE_MS = 3000;
-const MESSAGE_MS = 4000;
+const MESSAGE_MS = 6000;
 
 function ring(): SVGElement {
   const namespace = "http://www.w3.org/2000/svg";
@@ -150,6 +150,11 @@ export class Ui {
       }
     });
     return slot;
+  }
+
+  /** With a + between buttons that are pressed together. */
+  buttons({ glyphs, isTogether }: Control): Child[] {
+    return glyphs.flatMap((name, at) => [...(isTogether && at > 0 ? ["+"] : []), this.glyph(name)]);
   }
 
   setPrompts(prompts: Prompt[], isFilm = false): void {

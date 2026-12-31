@@ -9,6 +9,7 @@ export interface FocusInfo {
     | "button"
     | "text"
     | "text-block"
+    | "group"
     | "toggle"
     | "select"
     | "slider"

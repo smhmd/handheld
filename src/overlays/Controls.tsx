@@ -101,11 +101,14 @@ export function Controls({ title, groups, glyph, onChoose, onClose }: ControlsSp
               <div />
               <div className="how">Tap</div>
               {hasHolds && <div className="how">Hold</div>}
-              {group.map(({ glyphs, tap, hold }) => (
+              {group.map(({ glyphs, isTogether, tap, hold }) => (
                 <Fragment key={glyphs.join()}>
                   <div className="which">
-                    {glyphs.map((name) => (
-                      <Glyph key={name} name={name} draw={glyph} />
+                    {glyphs.map((name, at) => (
+                      <Fragment key={name}>
+                        {isTogether && at > 0 && "+"}
+                        <Glyph name={name} draw={glyph} />
+                      </Fragment>
                     ))}
                   </div>
                   {draw(tap, "Tap")}

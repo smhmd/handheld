@@ -6,7 +6,6 @@ import { type Deed, type Prompt } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Status } from "./ui.ts";
 
-const JUMP_SECONDS = 30;
 /** At full trigger. Squaring the trigger leaves fine control at the start of its travel. */
 const SCRUB_SECONDS_PER_SECOND = 90;
 const FLUSH_SECONDS = 0.15;
@@ -79,13 +78,6 @@ export class PlayerLayer implements Layer {
         return true;
       case "fill-screen":
         this.operate({ type: "fullscreen" });
-        return true;
-      case "jump-back":
-      case "jump-ahead":
-        this.operate({
-          type: "seek",
-          by: deed === "jump-back" ? -JUMP_SECONDS : JUMP_SECONDS,
-        });
         return true;
       case "mute":
         this.operate(player?.muted ? { type: "start" } : { type: "volume", by: -1 });

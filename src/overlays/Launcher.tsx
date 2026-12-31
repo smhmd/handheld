@@ -2,6 +2,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { ACTIONS } from "../shared/actions.ts";
 import { shortAddress, toAddress } from "../shared/address.ts";
 import { type LibraryItem } from "../shared/messages.ts";
 import { Icon } from "./Icon.tsx";
@@ -85,7 +86,7 @@ export function Launcher({
       <Dialog.Portal container={container}>
         <Dialog.Popup
           className={isTyping ? "launcher typing" : "launcher"}
-          aria-label="Launcher"
+          aria-label={ACTIONS.launcher}
           initialFocus={field}
         >
           <Autocomplete.Root
@@ -136,7 +137,7 @@ export function Launcher({
               />
             </label>
             {isBrowsing && (
-              <div className="launcher-tabs" role="tablist" aria-label="Launcher sections">
+              <div className="launcher-tabs" role="tablist" aria-label="Lists">
                 {groups.map((group, index) => (
                   <button
                     key={group.title}

@@ -55,22 +55,22 @@ describe("the bar", () => {
       "site's buttons": bar({ place: "video-buttons", player: film }),
     }).toEqual({
       page: "a Open, y Search, view Next section, menu Menu",
-      card: "a Open, x Look inside, y Search, view Next section, menu Menu",
-      inside: "a Open, b Step out, y Search, view Next section, menu Menu",
+      card: "a Open, x More options, y Search, view Next section, menu Menu",
+      inside: "a Open, b Back, y Search, view Next section, menu Menu",
       dialog: "a Open, b Close, y Search, view Next section, menu Menu",
       "page with a video": "a Open, y Search, view Full screen, menu Menu",
-      cursor: "a Click, b+r3 Done, x Right click",
+      cursor: "a Click, b+r3 Cursor off, x Right click",
       "page about the video": "a Pause, b Back, x Captions, view Full screen",
-      "video in a page": "a Play, b Page, x Captions, view Full screen",
+      "video in a page": "a Play, b Leave video, x Captions, view Full screen",
       "full screen": "a Pause, b+view Exit full screen, x Skip intro",
-      "site's buttons": "a Select, b Done, view Full screen",
+      "site's buttons": "a Select, b Back to video, view Full screen",
     });
   });
 
   test("a remapped button keeps its meaning in a video", () => {
     const taps = { ...DEFAULT_TAPS, a: "back", b: "activate" } as const;
     expect(bar({ place: "video", player: film }, { ...settings, taps })).toBe(
-      "a Page, b Pause, x Captions, view Full screen",
+      "a Leave video, b Pause, x Captions, view Full screen",
     );
   });
 });
@@ -85,19 +85,19 @@ describe("the Controls list", () => {
 
   test("has every button, with what holding it does", () => {
     const page = lines({});
-    expect(page["y"]).toEqual(["Search", "Launcher"]);
+    expect(page["y"]).toEqual(["Search", "Tabs and bookmarks"]);
     expect(page["b"]).toEqual(["Back", "Close tab"]);
     expect(page["r3"]).toEqual(["Cursor", undefined]);
-    expect(page["lb"]).toEqual(["Tab left", undefined]);
+    expect(page["lb"]).toEqual(["Previous tab", undefined]);
   });
 
-  test("bumpers and the right stick belong to the film only in full screen", () => {
+  test("the bumpers are always the browser's, and the right stick is the film's in full screen", () => {
     expect(lines({ place: "video", player: film })).toMatchObject({
-      lb: ["Tab left", undefined],
+      lb: ["Previous tab", undefined],
       r3: ["Cursor", undefined],
     });
     const full = lines({ place: "fullscreen", player: film });
-    expect(full).toMatchObject({ lb: ["Back 30 s", undefined], r3: ["Mute", undefined] });
+    expect(full).toMatchObject({ lb: ["Previous tab", undefined], r3: ["Mute", undefined] });
     // Nothing there to go to the top of.
     expect(full["l3"]).toBeUndefined();
   });

@@ -58,7 +58,7 @@ export function Help({ place, onClose }: HelpProps) {
             )}
             <p className="listening">
               <PadDrawing family={null} pad={null} isWaiting className="w-24 flex-none" />
-              Press a button after each change. This page goes on as soon as one gets through.
+              Press a button after each change. This page moves on as soon as one works.
             </p>
             <button type="button" className="action" onClick={onClose}>
               Back

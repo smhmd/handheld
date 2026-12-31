@@ -26,15 +26,13 @@ export interface Situation {
 export type Deed =
   | Exclude<ActionId, "none">
   | "watch"
-  | "hand-over"
+  | "switch-off"
   // In a video
   | "play"
   | "skip"
   | "captions"
   | "fill-screen"
   | "exit-fullscreen"
-  | "jump-back"
-  | "jump-ahead"
   | "mute"
   | "leave-video"
   // On its site's own buttons
@@ -55,6 +53,8 @@ export interface Meaning {
 
 export interface Control {
   glyphs: GlyphName[];
+  /** They are pressed together. Otherwise each of them does it. */
+  isTogether?: boolean;
   tap: Meaning | null;
   hold: Meaning | null;
 }
@@ -85,7 +85,8 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
   button: "Select",
   text: "Type",
-  "text-block": "Look inside",
+  "text-block": "Choose a link",
+  group: "Choose",
   toggle: "Toggle",
   select: "Choose",
   slider: "Adjust",
@@ -105,13 +106,14 @@ type Meanings = Partial<Record<ActionId, Meaning | null>>;
 
 function onPage({ focus, inFrame, player }: Situation): Meanings {
   const isInside = focus?.inside === true;
-  const back = isInside || inFrame ? "Step out" : focus?.closes ? "Close" : null;
+  const isText = focus?.kind === "text-block";
+  const back = isInside || inFrame ? "Back" : focus?.closes ? "Close" : null;
   return {
     ...(focus ? { activate: shown("activate", VERBS[focus.kind]) } : {}),
     ...(back ? { back: shown("back", back) } : {}),
     "look-inside": focus?.more
-      ? shown("look-inside", "Look inside")
-      : quiet("look-inside", isInside ? "Step out" : "More"),
+      ? shown("look-inside", ACTIONS["look-inside"])
+      : quiet("look-inside", isInside ? "Back" : isText ? VERBS["text-block"] : "Right click"),
     "site-search": shown("site-search", ACTIONS["site-search"]),
     "next-region": player?.watchable
       ? shown("watch", "Full screen")
@@ -123,7 +125,7 @@ function onPage({ focus, inFrame, player }: Situation): Meanings {
 function inVideo({ player, isVideoPage }: Situation): Meanings {
   return {
     activate: shown("play", player?.paused ? "Play" : "Pause"),
-    back: shown("leave-video", isVideoPage ? "Back" : "Page"),
+    back: shown("leave-video", isVideoPage ? "Back" : "Leave video"),
     "look-inside": player?.skip ? shown("skip", player.skip) : shown("captions", "Captions"),
     "next-region": shown("fill-screen", "Full screen"),
   };
@@ -136,8 +138,6 @@ function inFullscreen(situation: Situation): Meanings {
     back: exit,
     "next-region": exit,
     // There is no page in sight for these to act on.
-    "previous-tab": quiet("jump-back", "Back 30 s"),
-    "next-tab": quiet("jump-ahead", "Ahead 30 s"),
     cursor: quiet("mute", situation.player?.muted ? "Unmute" : "Mute"),
     top: null,
   };
@@ -148,17 +148,16 @@ function onVideoButtons(situation: Situation): Meanings {
   const video = isFull ? inFullscreen(situation) : inVideo(situation);
   return {
     activate: shown("press", ACTIONS.activate),
-    back: shown("leave-buttons", "Done"),
+    back: shown("leave-buttons", "Back to video"),
     "look-inside": null,
     "next-region": video["next-region"] ?? null,
     cursor: null,
     top: null,
-    ...(isFull ? { "previous-tab": null, "next-tab": null } : {}),
   };
 }
 
 function withCursor(): Meanings {
-  const done = shown("leave-cursor", "Done");
+  const done = shown("leave-cursor", "Cursor off");
   return {
     activate: shown("click", "Click"),
     back: done,
@@ -198,6 +197,11 @@ function directions(place: Place): Control[] {
     tap: only(label),
     hold: null,
   });
+  const skip: Control = {
+    glyphs: ["left", "right"],
+    tap: only("Skip 10 seconds"),
+    hold: only("Skip faster"),
+  };
   switch (place) {
     case "cursor":
       return [
@@ -207,16 +211,16 @@ function directions(place: Place): Control[] {
       ];
     case "video":
       return [
-        says("Seek, hold for faster", "left", "right"),
-        says("The site's buttons", "up"),
-        says("On to the page", "down"),
+        skip,
+        says("Player buttons", "up"),
+        says("Leave video", "down"),
         says("Scroll", "rs", "lt", "rt"),
       ];
     case "fullscreen":
       return [
-        says("Seek, hold for faster", "left", "right"),
-        says("The site's buttons", "up", "down"),
-        says("Rewind and forward", "lt", "rt"),
+        skip,
+        says("Player buttons", "up", "down"),
+        says("Rewind, fast forward", "lt", "rt"),
         says("Volume", "rs"),
       ];
     default:
@@ -238,16 +242,19 @@ export function controlOf(
   };
 }
 
+/** Works everywhere, also while Handheld is off. */
+export const SWITCH: Control = {
+  glyphs: ["view", "menu"],
+  isTogether: true,
+  tap: null,
+  hold: quiet("switch-off", "Turn Handheld off here"),
+};
+
 /** Everything the pad does here, for the Controls list: the bar's buttons, and the rest. */
 export function controls(situation: Situation, settings: Bound): Control[][] {
   const all = ORDER.map((button) => controlOf(button, situation, settings));
-  const both: Control = {
-    glyphs: ["view", "menu"],
-    tap: null,
-    hold: quiet("hand-over", "Give controller to page"),
-  };
   return [
-    [...all.slice(0, ON_BAR), both],
+    [...all.slice(0, ON_BAR), SWITCH],
     [...all.slice(ON_BAR), ...directions(situation.place)],
   ].map((group) => group.filter(({ tap, hold }) => tap !== null || hold !== null));
 }
@@ -280,9 +287,9 @@ export function placeName({ place, focus }: Situation): string {
     case "fullscreen":
       return "In full screen";
     case "video-buttons":
-      return "On the video's buttons";
+      return "On the player buttons";
     default:
-      return focus?.inside ? "Inside an item" : "On this page";
+      return focus?.inside ? "In more options" : "On this page";
   }
 }
 

@@ -62,7 +62,7 @@ dialog.layer::backdrop { background: #05070c8c; }
 .item button + .detail { min-width: 3.2em; margin: 0 calc(-8 * var(--u)); text-align: center; font-variant-numeric: tabular-nums; }
 /* As large as fits, so it never has to scroll however large everything else is set. */
 .controls {
-  --c: min(1.24 * var(--u), 100vw / 980, 100vh / 600);
+  --c: min(1.24 * var(--u), 100vw / 1100, 100vh / 600);
   position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 100vw; max-height: 100vh; overflow: auto; scrollbar-width: none;
   padding: calc(22 * var(--c)) calc(26 * var(--c)) calc(26 * var(--c)); border-radius: calc(20 * var(--c)); outline: 0; pointer-events: auto;
   background: #14171ff7; box-shadow: 0 calc(12 * var(--c)) calc(44 * var(--c)) #000a; animation: arrive 130ms cubic-bezier(.2,.8,.2,1);
@@ -73,7 +73,7 @@ dialog.layer::backdrop { background: #05070c8c; }
 .control-group.with-holds { grid-template-columns: auto auto auto; }
 .control-group > :nth-child(-n + 2), .how { align-self: end; }
 .how { padding: 0 calc(12 * var(--c)) calc(10 * var(--c)); color: var(--dim); font-size: calc(16 * var(--c)); font-weight: 650; }
-.which { display: flex; gap: calc(5 * var(--c)); padding: 0 calc(6 * var(--c)); justify-content: center; }
+.which { display: flex; align-items: center; font-size: calc(20 * var(--c)); gap: calc(5 * var(--c)); padding: 0 calc(6 * var(--c)); justify-content: center; }
 .which .slot, .which .glyph { min-width: 0; height: calc(34 * var(--c)); }
 .does { padding: calc(9 * var(--c)) calc(12 * var(--c)); font-size: calc(20 * var(--c)); white-space: nowrap; }
 .does.item { border-radius: calc(10 * var(--c)); }

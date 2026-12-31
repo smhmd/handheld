@@ -1,5 +1,14 @@
 import { type SiteMode } from "./settings.ts";
 
+/** The choice there is for each site, with what comes of it. */
+export const SITE_MODES: Record<SiteMode, { label: string; meaning: string }> = {
+  auto: { label: "Auto", meaning: "On, except in games." },
+  on: { label: "On", meaning: "On, even in games." },
+  off: { label: "Off", meaning: "Off. The site gets your controller." },
+};
+
+export const isSiteMode = (key: string): key is SiteMode => key in SITE_MODES;
+
 /** Services that take the pad themselves, before any page script has had time to show it. */
 const NATIVE_PAD = [
   /^play\.geforcenow\.com\//,

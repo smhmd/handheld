@@ -14,10 +14,10 @@ test("settings: every row gets focus, in order, and nothing is a dead end", asyn
   expect(deadEnds).toEqual([]);
   expect(stops.slice(0, 11)).toEqual([
     "Test vibration",
-    "Stick deadzone",
+    "Stick drift",
     "Button symbols",
     "Confirm button",
-    "Button prompts",
+    "Show what buttons do",
     "On-screen keyboard",
     "Size",
     "Sounds",

@@ -4,24 +4,29 @@ import { type Button } from "../pad/buttons.ts";
 export const ACTIONS = {
   activate: "Select",
   back: "Back",
-  "look-inside": "Look inside",
+  "look-inside": "More options",
   "site-search": "Search",
   "next-region": "Next section",
-  top: "Top",
+  top: "Back to top",
   cursor: "Cursor",
   menu: "Menu",
-  background: "New tab from link",
-  launcher: "Launcher",
-  "previous-tab": "Tab left",
-  "next-tab": "Tab right",
+  background: "Open in new tab",
+  launcher: "Tabs and bookmarks",
+  "previous-tab": "Previous tab",
+  "next-tab": "Next tab",
   "new-tab": "New tab",
   "close-tab": "Close tab",
-  "reopen-tab": "Reopen tab",
+  "reopen-tab": "Reopen closed tab",
   forward: "Forward",
-  reload: "Reload",
-  bookmark: "Bookmark",
+  reload: "Reload page",
+  bookmark: "Bookmark page",
   none: "Nothing",
 } as const;
+
+/** The bumpers are the browser's, whatever else has the pad. */
+export function isBumper(button: Button): button is "lb" | "rb" {
+  return button === "lb" || button === "rb";
+}
 
 export type ActionId = keyof typeof ACTIONS;
 
@@ -68,4 +73,8 @@ export const BINDABLE_BUTTONS = Object.keys(DEFAULT_TAPS).filter(
 
 export function isBindable(button: Button): button is BindableButton {
   return button in DEFAULT_TAPS;
+}
+
+export function isTabSwitch(action: ActionId): action is "previous-tab" | "next-tab" {
+  return action === "previous-tab" || action === "next-tab";
 }

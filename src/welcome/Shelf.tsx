@@ -54,7 +54,7 @@ export function Shelf({ settings, controller, step, open }: ShelfProps) {
       <Stage
         controller={controller}
         title={<>Press {key(back)} to go back</>}
-        why="It always goes back one step, wherever you are."
+        why="It always takes you back one step, wherever you are."
         point={back}
       >
         <figure className="opened">
@@ -79,10 +79,14 @@ export function Shelf({ settings, controller, step, open }: ShelfProps) {
   const [title, why, point] =
     step === "inside"
       ? isInside
-        ? ([<>Press {key(back)} to step out</>, "Or press the button you are on.", back] as const)
+        ? ([
+            <>Press {key(back)} to go back to the picture</>,
+            <>Or use {key(select)} on the button you are on.</>,
+            back,
+          ] as const)
         : ([
-            <>Press {key(look)} to look inside a picture</>,
-            "That is where its small buttons are, out of your way until you want them.",
+            <>Press {key(look)} for more options</>,
+            "Every picture has small buttons of its own. This takes you to them.",
             look,
           ] as const)
       : isBack

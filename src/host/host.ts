@@ -5,7 +5,7 @@ import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
-import { ACTION_IDS, isBindable } from "../shared/actions.ts";
+import { ACTION_IDS, ACTIONS, isBindable, isBumper, isTabSwitch } from "../shared/actions.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   ask,
@@ -17,7 +17,7 @@ import {
   type PlayerState,
   type TabAction,
 } from "../shared/messages.ts";
-import { setSiteMode, type Settings, type SiteMode } from "../shared/settings.ts";
+import { setSiteMode, type Settings } from "../shared/settings.ts";
 import { siteMode, usesPadNatively } from "../shared/sites.ts";
 import {
   controlOf,
@@ -27,6 +27,7 @@ import {
   placeName,
   prompts,
   type Situation,
+  SWITCH,
   WAKING,
 } from "./controls.ts";
 import { CursorLayer } from "./cursor.ts";
@@ -104,6 +105,11 @@ export class Host implements HostApi {
         : null,
     holdTime: () => this.settings.holdTime,
     onTap: (button, layer) => {
+      const own = isBumper(button) ? this.settings.taps[button] : "none";
+      if (isTabSwitch(own)) {
+        this.performAnywhere(own);
+        return false;
+      }
       if (layer?.press?.(button) === true) {
         return true;
       }
@@ -485,7 +491,7 @@ export class Host implements HostApi {
         this.cue("open");
         void this.watchVideo();
         break;
-      case "hand-over":
+      case "switch-off":
         this.togglePassthrough();
         break;
       case "activate":
@@ -645,11 +651,6 @@ export class Host implements HostApi {
       this.tab({ type: "zoom", by: 0 }),
       this.canGoForward(),
     ]);
-    const modes: Record<SiteMode, string> = {
-      auto: "Auto",
-      on: "Handheld",
-      off: "Page",
-    };
     const { player } = this;
     const extras: Record<string, () => void> = {
       float: () => void this.command({ type: "player", op: { type: "float" } }),
@@ -663,7 +664,7 @@ export class Host implements HostApi {
         label: "Menu",
         entries: [
           ...(hasForward ? [{ id: "forward", icon: "forward", label: "Forward" } as const] : []),
-          { id: "reload", icon: "reload", label: "Reload" },
+          { id: "reload", icon: "reload", label: ACTIONS.reload },
           {
             id: "zoom",
             icon: "zoom",
@@ -679,8 +680,7 @@ export class Host implements HostApi {
           {
             id: "site",
             icon: "pad",
-            label: "Controller",
-            detail: modes[siteMode(location.hostname, this.settings.sites)],
+            label: "Turn off on this site",
           },
           { id: "settings", icon: "settings", label: "Settings" },
         ],
@@ -1145,11 +1145,16 @@ export class Host implements HostApi {
       return;
     }
     this.toldAboutPassthrough = true;
+    this.sayOff(siteMode(location.hostname, this.settings.sites) === "off");
+  }
+
+  /** `isChoice`: somebody turned it off, and not the page being a game. */
+  private sayOff(isChoice: boolean): void {
     this.ui.say(
-      "This page has the controller. Hold",
-      this.ui.glyph("view"),
-      this.ui.glyph("menu"),
-      "to take it",
+      isChoice ? "Handheld is off on this site." : "Looks like a game, so Handheld is off.",
+      "Hold",
+      ...this.ui.buttons(SWITCH),
+      "to turn it on",
     );
   }
 
@@ -1174,12 +1179,7 @@ export class Host implements HostApi {
       void this.act({ type: "wake" });
     } else {
       this.sleep();
-      this.ui.say(
-        "This page has the controller. Hold",
-        this.ui.glyph("view"),
-        this.ui.glyph("menu"),
-        "to take it",
-      );
+      this.sayOff(true);
     }
   }
 

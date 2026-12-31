@@ -7,6 +7,7 @@ import {
   type OverlayKit,
 } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
+import { ACTIONS } from "../shared/actions.ts";
 import { toAddress } from "../shared/address.ts";
 import { ask, type LibraryItem, type TabAction } from "../shared/messages.ts";
 import { type Prompt } from "./controls.ts";
@@ -160,8 +161,8 @@ export class LauncherLayer extends OverlayLayer {
     }
     const isTab = this.highlighted.kind === "tab";
     return [
-      { glyphs: ["a"], label: isTab ? "Switch" : "Open" },
-      { glyphs: ["x"], label: isTab ? "Close tab" : "In new tab" },
+      { glyphs: ["a"], label: isTab ? "Go to tab" : "Open" },
+      { glyphs: ["x"], label: isTab ? ACTIONS["close-tab"] : ACTIONS.background },
       { glyphs: ["y"], label: "Type" },
     ];
   }
@@ -190,8 +191,8 @@ export class LauncherLayer extends OverlayLayer {
         }
         return true;
       default:
-        // Bumpers still switch tabs. The rest act on the page, which is out of sight.
-        return button !== "lb" && button !== "rb";
+        // The rest act on the page, which is out of sight.
+        return true;
     }
   }
 
@@ -272,7 +273,7 @@ async function load(query: string) {
     ? [
         { title: "Tabs", items: library.tabs },
         { title: "Bookmarks", items: library.bookmarks },
-        { title: "Often", items: library.top.slice(0, 8) },
+        { title: "Often visited", items: library.top.slice(0, 8) },
       ].filter(({ items }) => items.length > 0)
     : [];
 }

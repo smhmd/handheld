@@ -60,7 +60,7 @@ export function Hold({ settings, controller }: Setup) {
         last === "tap" ? (
           <>That was a tap. Close what opened with {key(back)}, then keep the button down.</>
         ) : (
-          "A tap acts on the page. Holding acts on the browser: this one opens your tabs and the address bar."
+          "Tap for the page, hold for the browser. This one opens your tabs and bookmarks."
         )
       }
       point={button}

@@ -33,10 +33,10 @@ test("the first run, from the first press to browsing, by pad alone", async ({
   await expect(title(page)).toContainText("to go back");
   await pad.tap("b");
 
-  await expect(title(page)).toContainText("to look inside");
+  await expect(title(page)).toContainText("for more options");
   await expect(lighthouse).toBeFocused();
   await pad.tap("x");
-  await expect(title(page)).toContainText("to step out");
+  await expect(title(page)).toContainText("to go back to the picture");
   await pad.tap("b");
 
   await expect(title(page)).toContainText("to play");
@@ -44,9 +44,9 @@ test("the first run, from the first press to browsing, by pad alone", async ({
   await pad.tap("a");
   await expect(title(page)).toContainText("Skip with");
   await pad.tap("right");
-  await expect(title(page)).toContainText("Fill the screen");
+  await expect(title(page)).toContainText("for full screen");
   await pad.tap("view");
-  await expect(title(page)).toContainText("to come back");
+  await expect(title(page)).toContainText("to exit full screen");
   await pad.tap("view");
 
   await expect(title(page)).toContainText("Hold");
@@ -91,7 +91,7 @@ test("the whole of it can be skipped by mouse", async ({ context, extensionId })
   await page.goto(`chrome-extension://${extensionId}/welcome.html`);
   await page.getByRole("button", { name: "Skip this step" }).click();
   await page.getByRole("button", { name: "Skip this step" }).click();
-  await expect(title(page)).toContainText("to look inside");
+  await expect(title(page)).toContainText("for more options");
   await page.getByRole("button", { name: "Skip all" }).click();
   await expect(title(page)).toHaveText("You're ready");
 });
@@ -125,7 +125,7 @@ test("it opens on install, not on an update, and again when asked for", async ({
   expect(welcomes()).toHaveLength(1);
 });
 
-test("the popup says who has the controller on this site, and changes it", async ({
+test("the popup says whether Handheld is on for this site, and changes it", async ({
   context,
   extensionId,
   openTestPage,
@@ -142,12 +142,12 @@ test("the popup says who has the controller on this site, and changes it", async
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(popup.getByText("Press a button on your controller")).toBeVisible();
   await expect(popup.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await popup.getByText("Page", { exact: true }).click();
+  await popup.getByText("Off", { exact: true }).click();
   const [worker] = context.serviceWorkers();
   await expect
     .poll(() =>
       worker?.evaluate(async () => (await chrome.storage.local.get("settings"))["settings"]),
     )
     .toMatchObject({ sites: { "127.0.0.1": "off" } });
-  await expect(popup.getByRole("radio", { name: "Page" })).toBeChecked();
+  await expect(popup.getByRole("radio", { name: "Off", exact: true })).toBeChecked();
 });

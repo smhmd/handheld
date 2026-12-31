@@ -10,6 +10,11 @@ const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"];
 const SYMBOLS = ["1234567890", "@#$%&*-+()", "!\"':;/\\_=~", "[]{}<>|^€£"];
 const NUMBERS = ["123", "456", "789", "-0.", "/:+"];
 const SHIFT_AT = 0.5;
+/** The stick has to come back further than it went, or a trembling one would type twice. */
+const CARET_ENGAGE = 0.55;
+const CARET_RELEASE = 0.35;
+const CARET_DELAY_S = 0.36;
+const CARET_REPEAT_S = 0.09;
 /** The key each button stands for. The rest press the highlighted one, or none. */
 const BUTTON_KEYS: Partial<Record<Button, string>> = {
   x: "delete",
@@ -17,8 +22,6 @@ const BUTTON_KEYS: Partial<Record<Button, string>> = {
   menu: "enter",
   l3: "shift",
   b: "",
-  lb: "",
-  rb: "",
   r3: "",
 };
 
@@ -42,6 +45,8 @@ export class KeyboardLayer implements Layer {
   private shifted = false;
   private capsLock = false;
   private symbols = false;
+  private caretBy: -1 | 0 | 1 = 0;
+  private caretWait = 0;
 
   constructor(host: HostApi, text: TextState, sink: TextSink) {
     this.host = host;
@@ -74,10 +79,6 @@ export class KeyboardLayer implements Layer {
       case "y":
         this.edit({ type: "insert", text: " " });
         break;
-      case "lb":
-      case "rb":
-        this.edit({ type: "caret", by: button === "lb" ? -1 : 1 });
-        break;
       case "l3":
         this.capsLock = !this.capsLock;
         this.render();
@@ -102,7 +103,8 @@ export class KeyboardLayer implements Layer {
     }
   }
 
-  tick(frame: PadFrame): void {
+  tick(frame: PadFrame, seconds: number): void {
+    this.moveCaret(frame.right.x, seconds);
     const shifted = frame.lt > SHIFT_AT;
     const symbols = frame.rt > SHIFT_AT;
     if (shifted !== this.shifted || symbols !== this.symbols) {
@@ -110,6 +112,21 @@ export class KeyboardLayer implements Layer {
       this.symbols = symbols;
       this.render();
     }
+  }
+
+  /** One character at a time, and on while the stick is held. */
+  private moveCaret(tilt: number, seconds: number): void {
+    const isOver = Math.abs(tilt) > (this.caretBy === 0 ? CARET_ENGAGE : CARET_RELEASE);
+    const by = isOver ? (tilt < 0 ? -1 : 1) : 0;
+    this.caretWait -= seconds;
+    if (by === 0 || (by === this.caretBy && this.caretWait > 0)) {
+      this.caretBy = by;
+      return;
+    }
+    this.caretWait = by === this.caretBy ? CARET_REPEAT_S : CARET_DELAY_S;
+    this.caretBy = by;
+    this.flash(by < 0 ? "caret-left" : "caret-right");
+    this.edit({ type: "caret", by });
   }
 
   closed(): void {
@@ -203,6 +220,14 @@ export class KeyboardLayer implements Layer {
           ui.glyph("rt"),
           "?#+",
         ),
+        key(
+          "caret-left",
+          () => this.edit({ type: "caret", by: -1 }),
+          "",
+          ui.glyph("rs"),
+          iconArt("left"),
+        ),
+        key("caret-right", () => this.edit({ type: "caret", by: 1 }), "", iconArt("right")),
         key("space", () => this.press("y"), "space", ui.glyph("y"), iconArt("space")),
         key("delete", () => this.press("x"), "wide", ui.glyph("x"), iconArt("delete")),
         key("enter", () => this.submit(), "wide", ui.glyph("menu"), iconArt("enter")),

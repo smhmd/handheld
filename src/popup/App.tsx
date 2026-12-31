@@ -6,8 +6,8 @@ import { controllerName, useController } from "../controller/use-controller.ts";
 import { useSettings } from "../options/use-settings.ts";
 import { type LogStatus } from "../shared/log.ts";
 import { ask } from "../shared/messages.ts";
-import { type Settings, setSiteMode, type SiteMode } from "../shared/settings.ts";
-import { savedSite, siteMode } from "../shared/sites.ts";
+import { type Settings, setSiteMode } from "../shared/settings.ts";
+import { isSiteMode, savedSite, SITE_MODES, siteMode } from "../shared/sites.ts";
 
 export interface PopupAppProps {
   initial: Settings;
@@ -79,26 +79,18 @@ function LogControls({ initial }: { initial: LogStatus }) {
   );
 }
 
-const MODES: Record<SiteMode, { label: string; meaning: string }> = {
-  auto: { label: "Auto", meaning: "Handheld has the controller, unless the page is a game." },
-  on: { label: "Handheld", meaning: "Handheld always has the controller here." },
-  off: { label: "Page", meaning: "The page always has the controller here." },
-};
-
-const isMode = (key: string): key is SiteMode => key in MODES;
-
-/** Whose the controller is on the site in front. */
+/** Whether Handheld is on for the site in front. */
 function Site({ host, sites }: { host: string; sites: Settings["sites"] }) {
   const mode = siteMode(host, sites);
   return (
     <fieldset className="border-t border-white/10 px-3 pt-3 pb-4">
-      <legend className="sr-only">Who has the controller on {host}</legend>
+      <legend className="sr-only">Handheld on {host}</legend>
       <p className="truncate font-medium" aria-hidden="true">
         {host}
       </p>
       <div className="mt-2.5 flex rounded-lg bg-raised p-1">
-        {Object.keys(MODES)
-          .filter(isMode)
+        {Object.keys(SITE_MODES)
+          .filter(isSiteMode)
           .map((id) => (
             <label
               key={id}
@@ -111,11 +103,11 @@ function Site({ host, sites }: { host: string; sites: Settings["sites"] }) {
                 checked={id === mode}
                 onChange={() => void setSiteMode(savedSite(host, sites) ?? host, id)}
               />
-              {MODES[id].label}
+              {SITE_MODES[id].label}
             </label>
           ))}
       </div>
-      <p className="mt-2.5 text-sm text-slate-400">{MODES[mode].meaning}</p>
+      <p className="mt-2.5 text-sm text-slate-400">{SITE_MODES[mode].meaning}</p>
     </fieldset>
   );
 }
