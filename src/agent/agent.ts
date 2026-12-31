@@ -923,15 +923,52 @@ export class Agent {
       return (
         go(next(dir, position)) ??
         go(anywhere(dir, position)) ??
-        this.toMain(dir, stop) ?? { type: "bump" }
+        this.toMain(dir, stop) ??
+        this.toControl(dir) ?? { type: "bump" }
       );
     }
     // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
     return (
       go(next(dir, position)) ??
       (stop && !stop.isLoose ? this.within(dir, stop.element, this.focus) : null) ??
-      go(anywhere(dir, position)) ?? { type: "bump" }
+      go(anywhere(dir, position)) ??
+      this.toControl(dir) ?? { type: "bump" }
     );
+  }
+
+  /** Any control that way, for one inside something that is as a whole not that way. */
+  private toControl(dir: Direction): Decision | null {
+    const rect = this.controlRect();
+    const { focus } = this;
+    if (!rect || !focus) {
+      return null;
+    }
+    const chart = this.surveyor.within(document.documentElement, () => this.survey().targets);
+    const open = this.opening(chart);
+    const at = chart.map.leaves[chart.indexOf.get(focus) ?? -1] ?? null;
+    const found = anywhere(dir, {
+      map: chart.map,
+      at,
+      rect: this.settled(rect, focus),
+      lane: this.lane,
+      screen: viewport(),
+      shifts: this.settledShifts(),
+      isOpen: (stop) => open(stop) !== undefined,
+      withFloating: true,
+    });
+    const card = found === null ? undefined : chart.stops[found];
+    const target = found === null ? undefined : open(found);
+    if (!card || !target) {
+      return null;
+    }
+    const whole = this.inside ?? this.card;
+    const isInside = whole !== null && cardHolds(whole, target.item);
+    return {
+      type: "go",
+      card,
+      target,
+      ...(isInside ? { inside: { card: whole, outside: focus } } : {}),
+    };
   }
 
   private decideVertically(
@@ -980,7 +1017,10 @@ export class Agent {
       // In a grid, right goes to the next card, so down is the way into one.
       (y > 0 && stop && !stop.isLoose && hasNeighbour
         ? this.within(dir, stop.element, this.focus)
-        : null) ?? { type: "bump" }
+        : null) ??
+      (stop?.isLoose === false || stop?.element === this.card ? null : this.toControl(dir)) ?? {
+        type: "bump",
+      }
     );
   }
 

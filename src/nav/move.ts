@@ -177,13 +177,18 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
   return null;
 }
 
-/** The next place that way in the innermost row or column that has one. */
-function sibling(dir: Direction, position: Position): number | null {
+/**
+ * The next place that way in the innermost row or column that has one. `isOut` if that is past the
+ * end of a column with others beside it, or of a row with others above and below.
+ */
+function sibling(dir: Direction, position: Position): { stop: number | null; isOut: boolean } {
+  let isOut = false;
   const axis = isVertical(dir) ? "y" : "x";
   const step = dir === "down" || dir === "right" ? 1 : -1;
   for (let place = position.at; place?.parent; place = place.parent) {
     const { parent } = place;
     if (parent.axis !== axis) {
+      isOut ||= parent.axis !== null;
       continue;
     }
     for (let at = parent.members.indexOf(place) + step; ; at += step) {
@@ -197,11 +202,11 @@ function sibling(dir: Direction, position: Position): number | null {
           ? beside.stop
           : enter(beside, dir, position);
       if (found !== null) {
-        return found;
+        return { stop: found, isOut };
       }
     }
   }
-  return null;
+  return { stop: null, isOut };
 }
 
 /** Every other stop that way, nearest first by the measure given. Null leaves one out. */
@@ -269,17 +274,26 @@ export function next(dir: Direction, position: Position): number | null {
     const leaf = map.leaves[stop];
     return leaf ? rectNow(leaf, shifts) : null;
   };
-  let beside = sibling(dir, position);
-  let box = beside === null ? null : boxOf(beside);
-  if (box && !isVertical(dir) && shared(along(rect, dir), along(box, dir)) <= 1) {
-    beside = null;
-    box = null;
-  }
+  /** Whether one is over, or nearly, before the other begins. */
+  const isBefore = (stop: number | null, other: Rect): boolean => {
+    const box = stop === null ? null : boxOf(stop);
+    if (!box) {
+      return false;
+    }
+    const { near, far } = along(box, dir);
+    return near + (far - near) * NEARER < along(other, dir).near;
+  };
+  const { stop, isOut } = sibling(dir, position);
+  const box = stop === null ? null : boxOf(stop);
+  const isInRow = isVertical(dir) || (box && shared(along(rect, dir), along(box, dir)) > 1);
   const ahead = straightAhead(dir, position);
-  const aheadBox = ahead === null ? null : boxOf(ahead);
-  if (!box || !aheadBox) {
-    return beside ?? ahead;
+  if (!box || !isInRow) {
+    return ahead;
   }
-  const { near, far } = along(aheadBox, dir);
-  return near + (far - near) * NEARER < along(box, dir).near ? ahead : beside;
+  if (isBefore(ahead, box)) {
+    return ahead;
+  }
+  // Below the end of a short column, what is left of the one beside it comes before what is under both.
+  const aside = isOut && isVertical(dir) ? anywhere(dir, position) : null;
+  return isBefore(aside, box) ? aside : stop;
 }
