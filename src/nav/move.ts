@@ -1,5 +1,5 @@
 import { type Direction } from "../pad/buttons.ts";
-import { center, intersection, type Rect } from "../shared/geometry.ts";
+import { area, center, intersection, type Rect } from "../shared/geometry.ts";
 import { type NavMap, type Place, type Region } from "./map.ts";
 
 export interface Shift {
@@ -76,7 +76,10 @@ function regionOf(place: Place): Region | null {
 
 /** Where a place is now. */
 export function rectNow(place: Place, shifts: Position["shifts"]): Rect {
-  const { x, y } = place.region?.floats ? NO_SHIFT : (shifts.get(regionOf(place)) ?? NO_SHIFT);
+  const { region } = place;
+  const { x, y } = region?.floats
+    ? NO_SHIFT
+    : (shifts.get(region?.covers ? (region.outer ?? null) : regionOf(place)) ?? NO_SHIFT);
   const { left, top, right, bottom } = place.rect;
   return { left: left + x, top: top + y, right: right + x, bottom: bottom + y };
 }
@@ -108,6 +111,24 @@ function laneOf({ lane, rect }: Position, dir: Direction): Span {
 /** How far a span lies outside the lane, 0 if any of it is in there. */
 const offLane = (lane: Span, to: Span): number =>
   Math.max(0, to.start - lane.end, lane.start - to.end);
+
+/** Something is hidden once this share of it lies behind a panel. */
+const HIDDEN = 0.7;
+
+/** Whether a panel laid over the page hides a place. */
+export function isCovered(
+  place: Place,
+  { map, shifts }: Pick<Position, "map" | "shifts">,
+): boolean {
+  const root = rootOf(place);
+  return map.roots.some((panel) => {
+    if (!panel.region?.covers || panel === root) {
+      return false;
+    }
+    const rect = rectNow(place, shifts);
+    return area(intersection(rect, rectNow(panel, shifts))) > area(rect) * HIDDEN;
+  });
+}
 
 /** Whether its own region shows a place, however far that region is scrolled. */
 function isShown(place: Place, position: Position): boolean {
@@ -142,7 +163,8 @@ export function isOnward(from: Rect, to: Rect, dir: Direction): boolean {
 function enter(place: Place, dir: Direction, position: Position): number | null {
   const { shifts, isOpen, screen, map, rect } = position;
   if (place.stop !== null) {
-    return isOnward(rect, rectNow(place, shifts), dir) &&
+    return !isCovered(place, position) &&
+      isOnward(rect, rectNow(place, shifts), dir) &&
       isShown(place, position) &&
       isOpen(place.stop)
       ? place.stop
@@ -216,6 +238,7 @@ function sibling(dir: Direction, position: Position): { stop: number | null; isO
       // Items further along the same shelf count although they do not show.
       const found =
         beside.stop !== null &&
+        !isCovered(beside, position) &&
         isOnward(position.rect, rectNow(beside, position.shifts), dir) &&
         position.isOpen(beside.stop)
           ? beside.stop
@@ -246,7 +269,8 @@ function* ranked(
       !isAhead(rect, to, dir) ||
       // Sideways never leads to another part of the page.
       (!isVertical(dir) && (to.bottom <= screen.top || to.top >= screen.bottom)) ||
-      (regionOf(leaf) !== own && !isShown(leaf, position))
+      (regionOf(leaf) !== own && !isShown(leaf, position)) ||
+      isCovered(leaf, position)
     ) {
       continue;
     }
@@ -271,6 +295,35 @@ function straightAhead(dir: Direction, position: Position): number | null {
       offLane(lane, to) > 0 ? null : distance - Math.min(1, shared(lane, to) / 1000),
     ),
   );
+}
+
+/**
+ * The stop to land on in a panel that lies straight ahead, nearer than any stop that does. The panel
+ * is what people see there, even with nothing in it level with where they are.
+ */
+function panelAhead(dir: Direction, position: Position, nearest: Rect | null): number | null {
+  const { map, at, rect, shifts, screen, withFloating } = position;
+  const lane = laneOf(position, dir);
+  const own = at && rootOf(at);
+  const ahead = map.roots
+    .filter(({ region }) => region?.covers || (region?.isPanel && withFloating))
+    .map((panel) => ({ panel, box: rectNow(panel, shifts) }))
+    .filter(
+      ({ panel, box }) =>
+        panel !== own &&
+        isAhead(rect, box, dir) &&
+        offLane(lane, along(box, dir)) === 0 &&
+        area(intersection(box, screen)) > 0 &&
+        (!nearest || distanceTo(rect, box, dir) < distanceTo(rect, nearest, dir)),
+    )
+    .toSorted((a, b) => distanceTo(rect, a.box, dir) - distanceTo(rect, b.box, dir));
+  for (const { panel } of ahead) {
+    const found = enter(panel, dir, position);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
 }
 
 /** What lies that way at all, by the measure Android uses: straight counts for much more than near. */
@@ -320,7 +373,8 @@ export function next(dir: Direction, position: Position): number | null {
   const { stop, isOut } = sibling(dir, position);
   const box = stop === null ? null : boxOf(stop);
   const isInRow = isVertical(dir) || (box && shared(along(rect, dir), along(box, dir)) > 1);
-  const ahead = straightAhead(dir, position);
+  const straight = straightAhead(dir, position);
+  const ahead = panelAhead(dir, position, straight === null ? null : boxOf(straight)) ?? straight;
   if (!box || !isInRow) {
     return ahead;
   }

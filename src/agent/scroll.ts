@@ -89,6 +89,10 @@ export function pageScroll(
   return goal(rootScroller());
 }
 
+export function canPageScroll(): boolean {
+  return canScroll(rootScroller(), 0, 1) || canScroll(rootScroller(), 0, -1);
+}
+
 /** The way an element scrolls its contents, if it has more of them than it shows. */
 export function scrollsAlong(element: Element, style: CSSStyleDeclaration): "x" | "y" | null {
   if (scrolls(style.overflowY) && element.scrollHeight - element.clientHeight > ROUNDING) {

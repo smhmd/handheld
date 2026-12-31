@@ -475,3 +475,59 @@ test("a picture in a link is scrolled into view whole, and down goes on from it"
   await pad.tap("down");
   expect(await active(page)).toBe("next");
 });
+
+/** A web app with a rail of icons, one of which opens a panel over the page, to its left. */
+const rail = (panelStyle: string, wrapper: string): string => {
+  const icon = (i: number) =>
+    `<button id="icon${i}" aria-label="Icon ${i}" style="position:absolute;left:724px;top:${98 + i * 60}px;width:60px;height:60px" ${i === 4 ? 'onclick="panel.hidden = !panel.hidden"' : ""}></button>`;
+  const row = (i: number) =>
+    `<a id="row${i}" href="#row${i}" style="display:block;height:60px;width:690px;margin-bottom:8px">Row ${i} of the page behind it</a>`;
+  return `<!doctype html><title>App</title><style>body{margin:0;height:100vh;overflow:hidden}#panel[hidden]{display:none}</style>
+    <main>${Array.from({ length: 9 }, (_, i) => row(i)).join("")}</main>${Array.from({ length: 8 }, (_, i) => icon(i)).join("")}
+    <div style="${wrapper}"><div id="panel" hidden style="${panelStyle};background:#fff;border-radius:12px;box-shadow:0 4px 20px #0004">
+    <button id="close" aria-label="Close" onclick="panel.hidden = true" style="position:absolute;left:624px;top:24px;width:32px;height:32px">x</button>
+    <a id="setup" href="#setup" style="position:absolute;left:172px;top:267px;width:336px;height:28px">Set up payment milestones</a></div></div>`;
+};
+
+for (const [name, panelStyle, wrapper] of [
+  ["placed over the page", "position:absolute;left:14px;top:20px;width:681px;height:668px", ""],
+  [
+    "fixed inside something moved",
+    "position:fixed;left:14px;top:20px;width:681px;height:668px",
+    "position:absolute;left:0;top:0;width:1px;height:1px;transform:translate(0)",
+  ],
+  ["fixed to the screen", "position:fixed;left:14px;top:20px;width:681px;height:668px", ""],
+] as const) {
+  test(`a panel beside what opened it is one press away, though nothing in it is level: ${name}`, async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(rail(panelStyle, wrapper));
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await pad.tap("right");
+    for (let press = 0; press < 8 && (await active(page)) !== "icon4"; press += 1) {
+      await pad.tap("down");
+    }
+    expect(await active(page)).toBe("icon4");
+    await pad.tap("a");
+    await expect(page.locator("#panel")).toBeVisible();
+    await page.waitForTimeout(500);
+    // Opening it does not move focus.
+    expect(await active(page)).toBe("icon4");
+    await pad.tap("left");
+    expect(await active(page)).toBe("setup");
+    await pad.tap("right");
+    expect(await active(page)).toBe("icon4");
+    await pad.tap("left");
+    // What it hides is not there to go to.
+    await pad.tap("down");
+    expect(await active(page)).not.toMatch(/^row/);
+    await pad.tap("up");
+    expect(await active(page)).toBe("setup");
+    await pad.tap("up");
+    expect(await active(page)).toBe("close");
+    await pad.tap("b");
+    await expect(page.locator("#panel")).toBeHidden();
+  });
+}

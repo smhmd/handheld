@@ -1,5 +1,6 @@
 import { area, toRect } from "../shared/geometry.ts";
 import { activeElement, closest, containsDeep, hit, isVisible, nameOf, queryAll } from "./dom.ts";
+import { openedPanel } from "./panels.ts";
 import { click } from "./pointer.ts";
 import { pinnedAncestor } from "./scroll.ts";
 import { pressKey } from "./text.ts";
@@ -83,7 +84,7 @@ function settle(): Promise<void> {
 export function whatIsOpen(focused: Element | null): Element | null {
   const popover = queryAll(":popover-open:not([popover=manual])").at(-1);
   const expanded = focused?.matches("[aria-expanded=true]") ? focused : null;
-  return popover ?? openModal() ?? openMenu() ?? expanded;
+  return popover ?? openModal() ?? openMenu() ?? openedPanel() ?? expanded;
 }
 
 /** Closes whatever is open on top of the page. False if nothing was, or it would not close. */

@@ -22,6 +22,12 @@ export interface Region {
   scrolls?: "x" | "y";
   /** Laid over the page rather than being a part of its flow. */
   floats?: boolean;
+  /** Laid over the page, moving along with it: what it hides is not there to go to. */
+  covers?: boolean;
+  /** A panel that stays on screen while the page scrolls behind it. What it hides may come out. */
+  isPanel?: boolean;
+  /** For what covers: the region it moves with. */
+  outer?: Region | null;
 }
 
 export interface Place {
@@ -113,7 +119,7 @@ export function buildMap(rects: readonly Rect[], outline: Group): NavMap {
       group: member,
     };
     arranged.parent = frame;
-    if (region.floats) {
+    if (region.floats || region.covers) {
       roots.push(frame);
       return null;
     }

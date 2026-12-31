@@ -2,6 +2,7 @@ import { area, center, type Rect, similarity, toRect } from "../shared/geometry.
 import { type Target } from "./collect.ts";
 import { closest, containsDeep, nameOf, parentOf, postAround } from "./dom.ts";
 import { gather, openedPost } from "./gather.ts";
+import { isKnownPanel } from "./panels.ts";
 
 /**
  * Pages repeat themselves: a grid of videos, a feed of posts, a list of results. A card is one of
@@ -112,7 +113,7 @@ export function cardAround(element: Element, families: Families = new Map()): El
     current && steps < MAX_CLIMB;
     current = parentOf(current), steps += 1
   ) {
-    if (current === document.body) {
+    if (current === document.body || isKnownPanel(current)) {
       break;
     }
     const isPost = isWhole && current === post;

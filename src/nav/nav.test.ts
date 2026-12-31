@@ -329,3 +329,25 @@ test("a stop that no press leads to is given one, on the way to where it led bef
   // While the page can still scroll, what floats over it is not below anything.
   expect(walker.from("first").only("down", { withFloating: false, isAtEnd: false })).toBe("second");
 });
+
+test("a panel over the page is what lies that way, even with nothing in it level", () => {
+  const panel: Region = { box: { left: 14, top: 20, right: 695, bottom: 688 }, covers: true };
+  const page: Boxes = {
+    behind: [0, 330, 690, 60],
+    under: [0, 700, 690, 60],
+    icon: [724, 338, 60, 60],
+    close: [638, 44, 32, 32],
+    setup: [186, 287, 336, 28],
+  };
+  const outline: Outline = [
+    ["behind", "under"],
+    "icon",
+    { region: panel, members: ["close", "setup"] },
+  ];
+  expect(new Walker(page, outline).from("icon").press("left", "down")).toEqual(["setup", "under"]);
+  // A stop that is nearer than the panel, and level, comes first all the same.
+  const nearer = { ...page, between: [700, 350, 20, 20] } satisfies Boxes;
+  expect(new Walker(nearer, [...outline, "between"]).from("icon").press("left")).toEqual([
+    "between",
+  ]);
+});

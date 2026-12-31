@@ -48,6 +48,7 @@ import { frameIdOf } from "./frames.ts";
 import { openedPost, opensText } from "./gather.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
 import { consentBanner, dismiss, whatIsOpen } from "./overlays.ts";
+import { knownPanels, notePanels } from "./panels.ts";
 import {
   type Decision,
   delta,
@@ -1207,6 +1208,7 @@ export class Agent {
 
   /** Menus and dialogs appear a moment later: go to them, and keep the ring on top. */
   private followUp(): void {
+    const panels = knownPanels();
     for (const delay of [120, 400]) {
       setTimeout(() => {
         if (!this.awake) {
@@ -1215,6 +1217,11 @@ export class Agent {
         forgetRoots();
         this.ring.raise();
         const { focus } = this;
+        this.survey();
+        if (notePanels(panels)) {
+          // Focus stays on what opened it. The panel is beside it now, and going back closes it.
+          this.emit({ type: "focus", focus: this.describeFocus() });
+        }
         // A list or menu that took the page's focus is where the user is going next.
         const active = activeElement();
         const popup =

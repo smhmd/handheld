@@ -1,6 +1,6 @@
 import { repair } from "../nav/check.ts";
 import { buildMap, type Group, type NavMap, type Region } from "../nav/map.ts";
-import { type Shift } from "../nav/move.ts";
+import { isCovered, type Shift } from "../nav/move.ts";
 import { type Rect, toRect } from "../shared/geometry.ts";
 import { type Card, findCards } from "./cards.ts";
 import { collect, type Target } from "./collect.ts";
@@ -14,8 +14,15 @@ import {
   viewport,
 } from "./dom.ts";
 import { openModal, openPopup, isPageCovered } from "./overlays.ts";
+import { findPanels, isKnownPanel } from "./panels.ts";
 import { HOVER_ATTRIBUTE } from "./pointer.ts";
-import { isPageScroller, isStuckToScreen, pageScroll, scrollsAlong } from "./scroll.ts";
+import {
+  canPageScroll,
+  isPageScroller,
+  isStuckToScreen,
+  pageScroll,
+  scrollsAlong,
+} from "./scroll.ts";
 
 /** How many screens past the edges are surveyed. */
 const REACH = 2;
@@ -167,6 +174,7 @@ export class Surveyor {
       controls: controls !== null,
       reach: REACH,
     });
+    findPanels(controls ? [] : targets);
     const stops = controls ? targets.map(alone) : findCards(targets);
     const chart = this.draw(stops);
     this.last = { ...chart, scope, targets, repairs: null };
@@ -269,7 +277,7 @@ export class Surveyor {
     }
     const parent = parentOf(element);
     const outer = parent ? this.regionOf(parent) : null;
-    const region = this.regionFrom(element);
+    const region = this.regionFrom(element, outer);
     if (region) {
       this.anchors.set(region, {
         element,
@@ -293,7 +301,7 @@ export class Surveyor {
     return anchor ?? null;
   }
 
-  private regionFrom(element: Element): Region | null {
+  private regionFrom(element: Element, outer: Region | null): Region | null {
     const style = getComputedStyle(element);
     const { position } = style;
     const box = (): Rect => toRect(element.getBoundingClientRect());
@@ -303,8 +311,18 @@ export class Surveyor {
     const isFloating =
       isStuckToScreen(element, style) && !(this.page.y === 0 && isTopBar(element, position));
     const scrolls = isPageScroller(element) ? null : scrollsAlong(element, style);
-    if (isFloating) {
-      return { box: box(), floats: true, ...(scrolls ? { scrolls } : {}) };
+    // Where the page does not scroll, it makes no difference that something would stay.
+    const stays = isFloating && !(isKnownPanel(element) && !canPageScroll());
+    if (stays) {
+      return {
+        box: box(),
+        floats: true,
+        isPanel: isKnownPanel(element),
+        ...(scrolls ? { scrolls } : {}),
+      };
+    }
+    if (isKnownPanel(element)) {
+      return { box: box(), covers: true, outer, ...(scrolls ? { scrolls } : {}) };
     }
     return scrolls ? { box: box(), scrolls } : null;
   }
@@ -345,9 +363,12 @@ export class Surveyor {
       return;
     }
     const screen = viewport();
-    const near = last.map.leaves.flatMap(({ rect, stop }) =>
-      stop !== null && rect.bottom > screen.top && rect.top < screen.bottom ? [stop] : [],
-    );
+    const shifts = new Map();
+    const near = last.map.leaves.flatMap((leaf) => {
+      const { rect, stop } = leaf;
+      const isShown = rect.bottom > screen.top && rect.top < screen.bottom;
+      return stop !== null && isShown && !isCovered(leaf, { map: last.map, shifts }) ? [stop] : [];
+    });
     last.repairs = repair(last.map, near, screen);
   }
 }
