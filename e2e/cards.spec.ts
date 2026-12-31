@@ -177,7 +177,8 @@ test("the ring glides through many positions", async ({ openTestPage, connectPad
   const boxes = (await watching).filter((box) => box !== null);
   const positions = boxes.map(({ x }) => Math.round(x));
   const distinct = new Set(positions);
-  expect(distinct.size).toBeGreaterThan(5);
+  // The flight takes over a quarter of this time. Frames come half as often to save a battery.
+  expect(distinct.size).toBeGreaterThan(Math.max(2, boxes.length / 6));
   // Always forwards: no jumping back or overshooting.
   expect(positions).toEqual(positions.toSorted((a, b) => a - b));
 });

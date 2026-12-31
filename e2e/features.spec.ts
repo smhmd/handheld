@@ -142,7 +142,8 @@ test.describe("sharing the page", () => {
       window.reads = 0;
       (function loop() { navigator.getGamepads(); window.reads++; try { Gamepad.prototype.buttons; } catch {} requestAnimationFrame(loop); })();</script>`);
     const pad = await connectPad(page);
-    await expect.poll(() => page.evaluate("reads")).toBeGreaterThan(120);
+    // Browsers draw half as often to save a battery.
+    await expect.poll(() => page.evaluate("reads"), { timeout: 8000 }).toBeGreaterThan(120);
     await pad.tap("down", 2);
     expect(await active(page)).toBe("two");
   });
