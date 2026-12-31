@@ -81,3 +81,7 @@ vp test --run       # Run unit tests (Vitest + happy-dom)
 vp run test:e2e     # Build + run headless Chromium extension E2E tests
 vp run pack         # Build and zip dist/chrome/ and dist/firefox/ into release/
 ```
+
+## License
+
+Copyright (C) 2026 smhmd. Licensed under the [GNU General Public License](LICENSE), version 3 or later.
