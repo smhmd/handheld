@@ -130,16 +130,21 @@ function isOnScreen(rect: Rect, screen: Rect): boolean {
 
 /**
  * Whether a place really lies further that way. The next part of a layout can begin before the last
- * one ends, and without this, holding a direction would go round in circles.
+ * one ends, and without this, holding a direction would go round in circles. Of two that lie over
+ * each other, such as a link that wraps and its neighbour, only the layout knows which comes next.
  */
-const isOnward = (place: Place, dir: Direction, { rect, shifts }: Position): boolean =>
-  isAhead(rect, rectNow(place, shifts), dir);
+export function isOnward(from: Rect, to: Rect, dir: Direction): boolean {
+  const { left, top, right, bottom } = intersection(from, to);
+  return isAhead(from, to, dir) || (left < right && top < bottom);
+}
 
 /** The stop to land on when coming into a place from outside. */
 function enter(place: Place, dir: Direction, position: Position): number | null {
-  const { shifts, isOpen, screen, map } = position;
+  const { shifts, isOpen, screen, map, rect } = position;
   if (place.stop !== null) {
-    return isOnward(place, dir, position) && isShown(place, position) && isOpen(place.stop)
+    return isOnward(rect, rectNow(place, shifts), dir) &&
+      isShown(place, position) &&
+      isOpen(place.stop)
       ? place.stop
       : null;
   }
@@ -153,7 +158,7 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
     isKept &&
     last !== undefined &&
     lastPlace &&
-    isOnward(lastPlace, dir, position) &&
+    isOnward(rect, rectNow(lastPlace, shifts), dir) &&
     isShown(lastPlace, position) &&
     isOnScreen(rectNow(lastPlace, shifts), screen) &&
     isOpen(last)
@@ -210,7 +215,9 @@ function sibling(dir: Direction, position: Position): { stop: number | null; isO
       }
       // Items further along the same shelf count although they do not show.
       const found =
-        beside.stop !== null && isOnward(beside, dir, position) && position.isOpen(beside.stop)
+        beside.stop !== null &&
+        isOnward(position.rect, rectNow(beside, position.shifts), dir) &&
+        position.isOpen(beside.stop)
           ? beside.stop
           : enter(beside, dir, position);
       if (found !== null) {
@@ -272,12 +279,6 @@ export function anywhere(dir: Direction, position: Position): number | null {
   return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
 }
 
-/** Whether a repair between a page and what floats over it makes sense where the two are now. */
-export function canLead(from: Rect, to: Rect, dir: Direction): boolean {
-  const { left, top, right, bottom } = intersection(from, to);
-  return isAhead(from, to, dir) || (left < right && top < bottom);
-}
-
 /** Where the check decided that a press should lead, unless the page has moved since. */
 function repairOf(
   dir: Direction,
@@ -289,7 +290,7 @@ function repairOf(
     return null;
   }
   // What floats over a page is beside something else once that has scrolled.
-  const still = rootOf(at) === rootOf(leaf) || canLead(rect, rectNow(leaf, shifts), dir);
+  const still = rootOf(at) === rootOf(leaf) || isOnward(rect, rectNow(leaf, shifts), dir);
   return still && isOpen(stop) ? stop : null;
 }
 

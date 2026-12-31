@@ -5,7 +5,7 @@ import { type Direction } from "../pad/buttons.ts";
 import { type Rect } from "../shared/geometry.ts";
 import { repair } from "./check.ts";
 import { buildMap, type Group, type NavMap } from "./map.ts";
-import { anywhere, floats, isAhead, next, type Position } from "./move.ts";
+import { anywhere, floats, isOnward, next, type Position } from "./move.ts";
 
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
 const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 900 };
@@ -130,7 +130,7 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
             isAtEnd: true,
           });
           const to = found === null ? null : map.leaves[found];
-          expect(!to || isAhead(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
+          expect(!to || isOnward(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
         }
       }
     }

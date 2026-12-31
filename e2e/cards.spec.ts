@@ -567,3 +567,18 @@ test("controls next to a list of cards are not lost when both are in one of seve
   await pad.tap("up");
   expect(await active(page)).toBe("deals");
 });
+
+test("stories the page marks as such are one stop each, though no two wrappers look alike", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const story = (i: number) => `<div class="order-${i}"><article style="display:flex;height:220px">
+    <div style="width:420px"><h2><a href="#s${i}">Story ${i}</a></h2><a href="#c${i}">${i}0</a></div>
+    <a href="#s${i}"><img alt="" style="display:block;width:220px;height:200px"></a></article></div>`;
+  const page = await openTestPage(
+    `<!doctype html><title>News</title><main>${[1, 2, 3, 4].map(story).join("")}</main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down", 3);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe("#s3");
+});

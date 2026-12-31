@@ -108,7 +108,8 @@ export function cardAround(element: Element, families: Families = new Map()): El
     if (current === document.body) {
       break;
     }
-    if (current.localName === "p" || !isRepeated(current, families)) {
+    const isPost = isWhole && current === post;
+    if (!isPost && (current.localName === "p" || !isRepeated(current, families))) {
       continue;
     }
     const rect = toRect(current.getBoundingClientRect());

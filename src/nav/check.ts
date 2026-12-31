@@ -3,10 +3,10 @@ import { type Rect } from "../shared/geometry.ts";
 import { type NavMap } from "./map.ts";
 import {
   anywhere,
-  canLead,
   distanceTo,
   floats,
   isAhead,
+  isOnward,
   isVertical,
   next,
   type Position,
@@ -107,7 +107,7 @@ export function repair(map: NavMap, stops: readonly number[], screen: Rect): num
     return (
       a !== undefined &&
       b !== undefined &&
-      (rootOf(a) === rootOf(b) || canLead(a.rect, b.rect, dir))
+      (rootOf(a) === rootOf(b) || isOnward(a.rect, b.rect, dir))
     );
   };
   /** The least strained way from one set of stops to another. */
