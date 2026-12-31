@@ -12,6 +12,7 @@ import {
   type Worker,
 } from "@playwright/test";
 
+import { type Button } from "../src/pad/buttons.ts";
 import { browserPath } from "./browser.ts";
 import { FakePad } from "./pad.ts";
 
@@ -28,7 +29,7 @@ interface ExtensionFixtures {
    */
   frontTab: () => Promise<string | undefined>;
   /** Connects a fake controller to a page. */
-  connectPad: (page: Page) => Promise<FakePad>;
+  connectPad: (page: Page, held?: Button[]) => Promise<FakePad>;
 }
 
 /** Pages by path. "/" is opened first. */
@@ -115,7 +116,7 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
   },
 
   connectPad: async ({ context }, provide) => {
-    await provide((page) => FakePad.connect(context, page));
+    await provide((page, held) => FakePad.connect(context, page, held));
   },
 
   openTestPage: async ({ context }, provide) => {

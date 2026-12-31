@@ -35,9 +35,13 @@ export class FakePad {
     this.cdp = cdp;
   }
 
-  static async connect(context: BrowserContext, page: Page): Promise<FakePad> {
+  /** `held`: buttons down as it connects. Browsers only show a controller once one is pressed. */
+  static async connect(context: BrowserContext, page: Page, held: Button[] = []): Promise<FakePad> {
     const cdp = await context.newCDPSession(page);
     const pad = new FakePad(cdp);
+    for (const button of held) {
+      pad.held.add(button);
+    }
     const { frameTree } = await cdp.send("Page.getFrameTree");
     cdp.on("Runtime.executionContextCreated", ({ context: world }) => {
       const isOurs =
@@ -207,7 +211,7 @@ export class FakePad {
         globalThis.padReads = globalThis.padReads.filter((read) => !read());
         return [globalThis.fakePad];
       };
-      dispatchEvent(new Event("gamepadconnected"));`;
+      dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: globalThis.fakePad }));`;
     // Resolves once this state has been read and acted on, however slow the machine is.
     const seen = `new Promise((done) => {
       let reads = 0;
