@@ -9,6 +9,8 @@ export interface FocusInfo {
     | "button"
     | "text"
     | "text-block"
+    /** Shows the rest of the text it is in. */
+    | "expander"
     | "group"
     | "toggle"
     | "select"

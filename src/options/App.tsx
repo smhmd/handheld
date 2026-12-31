@@ -45,7 +45,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
           />
           <VibrationTest />
           <Amount
-            label="Stick drift"
+            label="Stick deadzone"
             hint="Turn it up if things move by themselves. A stick counts once its dot leaves the pink circle."
             min={0.05}
             max={0.5}
@@ -75,7 +75,7 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
 
         <Group title="Screen">
           <Toggle
-            label="Show what buttons do"
+            label="Button hints"
             value={settings.promptBar}
             onChange={(promptBar) => update({ promptBar })}
           />
@@ -159,9 +159,10 @@ export function OptionsApp({ initial, lastId }: OptionsAppProps) {
 
         <Group title="Sites">
           <p className="mb-2 leading-relaxed text-slate-400">
-            Handheld is on everywhere, except in games. To turn it off or on for the site you are
-            on, hold <Glyph name="view" family={family} className="inline-block h-6 align-middle" />{" "}
-            + <Glyph name="menu" family={family} className="inline-block h-6 align-middle" />.
+            Handheld is enabled on every site, except in games. To disable or enable it on the one
+            you are on, hold{" "}
+            <Glyph name="view" family={family} className="inline-block h-6 align-middle" /> +{" "}
+            <Glyph name="menu" family={family} className="inline-block h-6 align-middle" />.
           </p>
           {sites.map(([host, mode]) => (
             <Choice

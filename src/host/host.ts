@@ -27,6 +27,7 @@ import {
   placeName,
   prompts,
   type Situation,
+  DISABLE,
   SWITCH,
   WAKING,
 } from "./controls.ts";
@@ -680,7 +681,7 @@ export class Host implements HostApi {
           {
             id: "site",
             icon: "pad",
-            label: "Turn off on this site",
+            label: DISABLE,
           },
           { id: "settings", icon: "settings", label: "Settings" },
         ],
@@ -1151,9 +1152,9 @@ export class Host implements HostApi {
   /** `isChoice`: somebody turned it off, and not the page being a game. */
   private sayOff(isChoice: boolean): void {
     this.ui.say(
-      `${isChoice ? "Handheld is off on this site" : "Looks like a game, so Handheld is off"}. Hold`,
+      `Handheld is disabled${isChoice ? "" : " in games"}. Hold`,
       ...this.ui.buttons(SWITCH),
-      "to turn it on",
+      "to enable it",
     );
   }
 

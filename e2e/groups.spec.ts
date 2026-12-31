@@ -50,6 +50,7 @@ test("a text cut short is one stop, and A shows the rest of it", async ({
   const pad = await connectPad(page);
   await pad.tap("down", 3);
   expect(await active(page)).toBe("expand");
+  await expect.poll(() => pad.hud()).toContain("Show more");
   await page.waitForTimeout(300);
   expect((await pad.ring())?.width).toBeGreaterThan(790);
   await pad.tap("down");

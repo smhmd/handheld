@@ -55,7 +55,7 @@ describe("the bar", () => {
       "site's buttons": bar({ place: "video-buttons", player: film }),
     }).toEqual({
       page: "a Open, y Search, view Next section, menu Menu",
-      card: "a Open, x More options, y Search, view Next section, menu Menu",
+      card: "a Open, x Peek, y Search, view Next section, menu Menu",
       inside: "a Open, b Back, y Search, view Next section, menu Menu",
       dialog: "a Open, b Close, y Search, view Next section, menu Menu",
       "page with a video": "a Open, y Search, view Full screen, menu Menu",

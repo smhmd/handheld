@@ -45,7 +45,7 @@ import {
   refreshRoots,
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
-import { openedPost } from "./gather.ts";
+import { openedPost, opensText } from "./gather.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
 import { consentBanner, dismiss, whatIsOpen } from "./overlays.ts";
 import {
@@ -131,6 +131,9 @@ function describe(element: Element): Pick<FocusInfo, "kind" | "label"> {
     element.matches("[type=checkbox], [type=radio], [role=checkbox], [role=radio], [role=switch]")
   ) {
     return { kind: "toggle", label };
+  }
+  if (opensText({ item: element })) {
+    return { kind: "expander", label };
   }
   return { kind: element.matches("a[href]") ? "link" : "button", label };
 }

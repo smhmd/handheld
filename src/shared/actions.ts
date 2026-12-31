@@ -4,7 +4,7 @@ import { type Button } from "../pad/buttons.ts";
 export const ACTIONS = {
   activate: "Select",
   back: "Back",
-  "look-inside": "More options",
+  "look-inside": "Peek",
   "site-search": "Search",
   "next-region": "Next section",
   top: "Back to top",

@@ -161,7 +161,7 @@ export class LauncherLayer extends OverlayLayer {
     }
     const isTab = this.highlighted.kind === "tab";
     return [
-      { glyphs: ["a"], label: isTab ? "Go to tab" : "Open" },
+      { glyphs: ["a"], label: isTab ? "Switch to tab" : "Open" },
       { glyphs: ["x"], label: isTab ? ACTIONS["close-tab"] : ACTIONS.background },
       { glyphs: ["y"], label: "Type" },
     ];
@@ -273,7 +273,7 @@ async function load(query: string) {
     ? [
         { title: "Tabs", items: library.tabs },
         { title: "Bookmarks", items: library.bookmarks },
-        { title: "Often visited", items: library.top.slice(0, 8) },
+        { title: "Most visited", items: library.top.slice(0, 8) },
       ].filter(({ items }) => items.length > 0)
     : [];
 }

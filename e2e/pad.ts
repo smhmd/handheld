@@ -18,6 +18,13 @@ const RING = `() => {
   return { x, y, width, height };
 }`;
 
+/** Resolves once the present state has been read and acted on, however slow the machine is. */
+const SEEN = `new Promise((done) => {
+  let reads = 0;
+  (globalThis.padReads ??= []).push(() => { reads += 1; if (reads === 3) done(); return reads === 3; });
+  setTimeout(done, 1500);
+})`;
+
 /**
  * A fake controller. It replaces `getGamepads` only in the extension's own world, where the page
  * cannot see it, so the extension under test is exactly what ships.
@@ -53,11 +60,11 @@ export class FakePad {
       }
     });
     await cdp.send("Runtime.enable");
-    // Presses right after a page appears count as left over from the page before. Timed inside the
-    // page, which can lag behind on a busy machine.
     await page.waitForLoadState();
-    await pad.evaluate(`new Promise((done) => setTimeout(done, ${CARRY_OVER_MS + 100}))`);
+    // Only once it is being read, which on a busy machine is not at once.
     await pad.sync();
+    // Presses right after that count as left over from the page before.
+    await pad.evaluate(`new Promise((done) => setTimeout(done, ${CARRY_OVER_MS + 100}))`);
     return pad;
   }
 
@@ -82,8 +89,10 @@ export class FakePad {
 
   async tap(button: Button, times = 1): Promise<void> {
     for (let count = 0; count < times; count += 1) {
-      await this.down(button);
-      await this.up(button);
+      this.held.add(button);
+      const down = this.state();
+      this.held.delete(button);
+      await this.pulse(down);
     }
   }
 
@@ -118,11 +127,15 @@ export class FakePad {
   /** Pushes the left stick one step and lets go. */
   async flick(dir: "up" | "down" | "left" | "right", times = 1): Promise<void> {
     for (let count = 0; count < times; count += 1) {
-      await this.sticks({
-        lx: dir === "left" ? -1 : dir === "right" ? 1 : 0,
-        ly: dir === "up" ? -1 : dir === "down" ? 1 : 0,
-      });
-      await this.sticks({});
+      this.axes = [
+        dir === "left" ? -1 : dir === "right" ? 1 : 0,
+        dir === "up" ? -1 : dir === "down" ? 1 : 0,
+        0,
+        0,
+      ];
+      const pushed = this.state();
+      this.axes = [0, 0, 0, 0];
+      await this.pulse(pushed);
     }
   }
 
@@ -190,21 +203,25 @@ export class FakePad {
     })`);
   }
 
-  private async sync(connect = false): Promise<void> {
+  /** The controller as a page reads it. */
+  private state(): string {
     const buttons = BUTTONS.map((name) => {
       const analog = name === "lt" || name === "rt" ? this.triggers[name] : 0;
       const pressed = this.held.has(name) || analog > 0.5;
       return { pressed, touched: pressed, value: this.held.has(name) ? 1 : analog };
     });
-    const pad = {
+    return JSON.stringify({
       id: this.id,
       index: 0,
       connected: true,
       mapping: "standard",
       axes: this.axes,
       buttons,
-    };
-    const change = `globalThis.fakePad = ${JSON.stringify(pad)};`;
+    });
+  }
+
+  private async sync(connect = false): Promise<void> {
+    const change = `globalThis.fakePad = ${this.state()};`;
     const setup = `
       globalThis.padReads = [];
       navigator.getGamepads = () => {
@@ -212,14 +229,28 @@ export class FakePad {
         return [globalThis.fakePad];
       };
       dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: globalThis.fakePad }));`;
-    // Resolves once this state has been read and acted on, however slow the machine is.
-    const seen = `new Promise((done) => {
-      let reads = 0;
-      (globalThis.padReads ??= []).push(() => { reads += 1; if (reads === 3) done(); return reads === 3; });
-      setTimeout(done, 1500);
-    })`;
+    await this.apply(change + (connect ? setup : SEEN));
+  }
+
+  /**
+   * Shows a state for one frame, and then the present one. Two calls from here would hold a button
+   * for as long as they take, which on a busy machine is long enough for it to repeat.
+   */
+  private async pulse(state: string): Promise<void> {
+    await this.apply(`globalThis.fakePad = ${state};
+      new Promise((done) => {
+        // After everyone who reads in this frame has done so.
+        (globalThis.padReads ??= []).push(() => { setTimeout(done); return true; });
+        setTimeout(done, 1500);
+      }).then(() => {
+        globalThis.fakePad = ${this.state()};
+        return ${SEEN};
+      })`);
+  }
+
+  private async apply(expression: string): Promise<void> {
     try {
-      await this.evaluate(change + (connect ? setup : seen));
+      await this.evaluate(expression);
     } catch (error) {
       // A press can navigate, which replaces the world underneath it. The new one syncs itself.
       if (!/context|navigat|Target/i.test(String(error))) {

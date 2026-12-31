@@ -15,7 +15,7 @@ Handheld maps a controller using Steam Input's distinction between **Action Laye
 ## Contextual slots (one verb family each, always shown on the bar)
 
 - **A**: Primary verb for the focused target (`Open`, `Play`, `Type`, `Toggle`, `Choose`, `Adjust`). On a feed post with an embedded video, `A` opens the post; `X` goes to its own buttons, the video first, so `X` -> `A` plays inline.
-- **X**: Secondary / inspect verb (`More options` on cards, `Captions`/`Skip` in player, `Open in new tab`/`Close tab` in launcher).
+- **X**: Secondary / inspect verb (`Peek` on cards, `Captions`/`Skip` in player, `Open in new tab`/`Close tab` in launcher).
 - **Y**: Find / query (`Search` on the page, `Type` in the browse-first launcher, Hold `Y` opens the launcher).
 - **View**: Between the page and its video, from anywhere on it, in full screen. Going back restores focus and scroll. On a page without a video, macro-jump (headings inside a long article, landmarks across a page).
 

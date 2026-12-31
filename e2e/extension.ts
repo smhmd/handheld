@@ -66,11 +66,15 @@ async function reset(context: BrowserContext): Promise<void> {
   );
   const worker = await serviceWorker(context);
   await worker.evaluate(async () => {
-    // A closing page's last message may still be on its way, and would mark the pad as in use.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
-    });
-    await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
+    // A closing page's last message may still be on its way, and would mark the pad as in use. On a
+    // busy machine that takes a while, so this goes on until nothing has arrived for a moment.
+    for (let isQuiet = false; !isQuiet;) {
+      await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 80);
+      });
+      isQuiet = Object.keys(await chrome.storage.session.get()).length === 0;
+    }
   });
 }
 

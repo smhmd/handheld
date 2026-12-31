@@ -85,8 +85,8 @@ export function Shelf({ settings, controller, step, open }: ShelfProps) {
             back,
           ] as const)
         : ([
-            <>Press {key(look)} for more options</>,
-            "Every picture has small buttons of its own. This takes you to them.",
+            <>Press {key(look)} to peek</>,
+            "Every picture has small buttons of its own. Peek to get to them.",
             look,
           ] as const)
       : isBack

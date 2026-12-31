@@ -33,7 +33,7 @@ test("the first run, from the first press to browsing, by pad alone", async ({
   await expect(title(page)).toContainText("to go back");
   await pad.tap("b");
 
-  await expect(title(page)).toContainText("for more options");
+  await expect(title(page)).toContainText("to peek");
   await expect(lighthouse).toBeFocused();
   await pad.tap("x");
   await expect(title(page)).toContainText("to go back to the picture");
@@ -91,7 +91,7 @@ test("the whole of it can be skipped by mouse", async ({ context, extensionId })
   await page.goto(`chrome-extension://${extensionId}/welcome.html`);
   await page.getByRole("button", { name: "Skip this step" }).click();
   await page.getByRole("button", { name: "Skip this step" }).click();
-  await expect(title(page)).toContainText("for more options");
+  await expect(title(page)).toContainText("to peek");
   await page.getByRole("button", { name: "Skip all" }).click();
   await expect(title(page)).toHaveText("You're ready");
 });
@@ -142,12 +142,12 @@ test("the popup says whether Handheld is on for this site, and changes it", asyn
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(popup.getByText("Press a button on your controller")).toBeVisible();
   await expect(popup.getByRole("radio", { name: "Auto" })).toBeChecked();
-  await popup.getByText("Off", { exact: true }).click();
+  await popup.getByText("Disabled", { exact: true }).click();
   const [worker] = context.serviceWorkers();
   await expect
     .poll(() =>
       worker?.evaluate(async () => (await chrome.storage.local.get("settings"))["settings"]),
     )
     .toMatchObject({ sites: { "127.0.0.1": "off" } });
-  await expect(popup.getByRole("radio", { name: "Off", exact: true })).toBeChecked();
+  await expect(popup.getByRole("radio", { name: "Disabled", exact: true })).toBeChecked();
 });

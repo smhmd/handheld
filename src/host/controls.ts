@@ -85,8 +85,10 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
   button: "Select",
   text: "Type",
-  "text-block": "Choose a link",
-  group: "Choose",
+  expander: "Show more",
+  // Going in is the same thing whichever button does it.
+  "text-block": ACTIONS["look-inside"],
+  group: ACTIONS["look-inside"],
   toggle: "Toggle",
   select: "Choose",
   slider: "Adjust",
@@ -212,14 +214,14 @@ function directions(place: Place): Control[] {
     case "video":
       return [
         skip,
-        says("Player buttons", "up"),
+        says("Player controls", "up"),
         says("Leave video", "down"),
         says("Scroll", "rs", "lt", "rt"),
       ];
     case "fullscreen":
       return [
         skip,
-        says("Player buttons", "up", "down"),
+        says("Player controls", "up", "down"),
         says("Rewind, fast forward", "lt", "rt"),
         says("Volume", "rs"),
       ];
@@ -242,12 +244,14 @@ export function controlOf(
   };
 }
 
-/** Works everywhere, also while Handheld is off. */
+export const DISABLE = "Disable Handheld";
+
+/** Works everywhere, also while Handheld is disabled. */
 export const SWITCH: Control = {
   glyphs: ["view", "menu"],
   isTogether: true,
   tap: null,
-  hold: quiet("switch-off", "Turn Handheld off here"),
+  hold: quiet("switch-off", DISABLE),
 };
 
 /** Everything the pad does here, for the Controls list: the bar's buttons, and the rest. */
@@ -287,9 +291,9 @@ export function placeName({ place, focus }: Situation): string {
     case "fullscreen":
       return "In full screen";
     case "video-buttons":
-      return "On the player buttons";
+      return "In the player controls";
     default:
-      return focus?.inside ? "On an item's buttons" : "On this page";
+      return focus?.inside ? "While peeking" : "On this page";
   }
 }
 

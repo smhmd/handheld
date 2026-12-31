@@ -19,20 +19,20 @@ Names are Xbox ones. The prompts on screen follow your controller, and buttons c
 
 **A tap acts on the page. Holding acts on the browser.**
 
-| Input                | Tap                                                           | Hold                                  |
-| -------------------- | ------------------------------------------------------------- | ------------------------------------- |
-| D-pad, left stick    | Move between items, or controls                               | Repeats                               |
-| Right stick, LT, RT  | Scroll, faster the further you push                           |                                       |
-| A                    | Open, select                                                  |                                       |
-| B                    | Close what is open, else go back                              | Close tab                             |
-| X                    | More options of an item, and back                             | Open in new tab                       |
-| Y                    | Search this site                                              | Tabs and bookmarks                    |
-| LB, RB               | Previous, next tab, always                                    |                                       |
-| View                 | The page's video in full screen, or the next part of the page | New tab                               |
-| Menu                 | Quick menu                                                    | Reopen closed tab                     |
-| Left stick, pressed  | Back to top, and down again                                   |                                       |
-| Right stick, pressed | Cursor, on and off                                            |                                       |
-| View + Menu          |                                                               | Turn Handheld off or on for this site |
+| Input                | Tap                                                           | Hold                       |
+| -------------------- | ------------------------------------------------------------- | -------------------------- |
+| D-pad, left stick    | Move between items, or controls                               | Repeats                    |
+| Right stick, LT, RT  | Scroll, faster the further you push                           |                            |
+| A                    | Open, select                                                  |                            |
+| B                    | Close what is open, else go back                              | Close tab                  |
+| X                    | Peek into an item, at its own small buttons, and back         | Open in new tab            |
+| Y                    | Search this site                                              | Tabs and bookmarks         |
+| LB, RB               | Previous, next tab, always                                    |                            |
+| View                 | The page's video in full screen, or the next part of the page | New tab                    |
+| Menu                 | Quick menu                                                    | Reopen closed tab          |
+| Left stick, pressed  | Back to top, and down again                                   |                            |
+| Right stick, pressed | Cursor, on and off                                            |                            |
+| View + Menu          |                                                               | Disable or enable Handheld |
 
 The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
 
@@ -44,7 +44,7 @@ In a video, A plays and pauses, left and right skip 10 seconds (hold to go faste
 
 On the on-screen keyboard, X deletes, Y is space, the right stick moves the text cursor, LT is shift, RT symbols and Menu is enter.
 
-Handheld turns itself off for cloud gaming and for games that fill the page. If it gets a page wrong, hold View + Menu to turn it on or off. The site stays that way.
+Handheld disables itself for cloud gaming and for games that fill the page. If it gets a page wrong, hold View + Menu to enable or disable it. The site stays that way.
 
 ## What it cannot do
 

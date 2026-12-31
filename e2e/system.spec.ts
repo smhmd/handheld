@@ -15,7 +15,7 @@ test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) =>
       await pad.tap("a");
       return pad.hud();
     })
-    .toContain("Looks like a game, so Handheld is off");
+    .toContain("Handheld is disabled in games");
   expect(await pad.ring()).toBeNull();
 });
 

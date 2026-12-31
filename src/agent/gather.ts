@@ -160,7 +160,7 @@ function actionsAmong(stops: readonly Card[]): Card[] {
 }
 
 /** Whether a control shows the rest of the text it is in. */
-function opensText({ item }: Target): boolean {
+export function opensText({ item }: Pick<Target, "item">): boolean {
   return (
     item.matches(BUTTON) &&
     !item.matches("[aria-expanded=true], [aria-haspopup]:not([aria-haspopup=false])") &&

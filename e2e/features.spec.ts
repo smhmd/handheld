@@ -165,7 +165,7 @@ test.describe("sharing the page", () => {
     await pad.tap("down", 2);
     expect(await pad.ring()).toBeNull();
     await pad.tap("a");
-    await expect.poll(() => pad.hud()).toContain("Looks like a game, so Handheld is off");
+    await expect.poll(() => pad.hud()).toContain("Handheld is disabled in games");
     await pad.down("view", "menu");
     await page.waitForTimeout(900);
     await pad.up("view", "menu");
@@ -180,9 +180,7 @@ test.describe("sharing the page", () => {
     await pad.down("view", "menu");
     await page.waitForTimeout(900);
     await pad.up("view", "menu");
-    await expect
-      .poll(() => pad.hud())
-      .toMatch(/Handheld is off on this site.\s*Hold\s*\+\s*to turn/);
+    await expect.poll(() => pad.hud()).toMatch(/Handheld is disabled\.\s*Hold\s*\+\s*to enable/);
   });
 
   test("a page that polls the pad for nothing is not a game", async ({
@@ -298,7 +296,7 @@ test("Controls lists what every button does here, and choosing a line does it", 
   }
   // Only what is pressed together has a + between its symbols.
   expect(list.split("+")).toHaveLength(2);
-  expect(list.split("+")[1]).toMatch(/^\s*Turn Handheld off here/);
+  expect(list.split("+")[1]).toMatch(/^\s*Disable Handheld/);
   expect(await pad.menuFocus()).toBe("Open");
   // Something held, without holding it. A has no hold, so beside it is the nearest one below.
   await pad.tap("right");
