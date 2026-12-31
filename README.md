@@ -11,7 +11,7 @@ Pick up the pad and press anything: a focus ring appears and moves like it does 
 
 On a Steam Deck, use a Steam Input layout that sends gamepad input ("Gamepad with Mouse Trackpad"). In a keyboard-and-mouse layout the browser never sees a controller.
 
-In Firefox on macOS, Xbox and other XInput controllers are not detected over USB (a Firefox limitation; Chrome ships its own USB XInput driver). Connect over Bluetooth, or switch multi-mode controllers to a non-XInput mode.
+Browsers hide a controller until you press a button on it. The welcome page that opens after installing shows whether yours gets through, and what to try for your browser, system and controller if it does not. In short, for Firefox on a Mac: connect Xbox controllers over Bluetooth and PlayStation ones with a cable. It cannot read Switch controllers properly yet, so use Chrome, Edge or Brave for those.
 
 ## Controls
 
@@ -64,8 +64,10 @@ Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 - `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
 - `src/offscreen/`: reading the pad on browser pages (Chrome only).
 - `src/overlays/`: quick menu and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
+- `src/welcome/`: the first run, on the real engine. Its video comes from `vp run film`.
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
-- `src/shared/`: settings, messages, spatial scoring.
+- `src/controller/`: the drawing of the controller that these three share, and what it shows.
+- `src/shared/`: settings, messages, spatial scoring, and what to try when a controller does nothing (`environment.ts`).
 - `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), a crawler that looks for dead ends (`e2e/crawl.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
 
 ## Commands

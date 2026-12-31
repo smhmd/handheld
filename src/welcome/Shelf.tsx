@@ -96,7 +96,7 @@ export function Shelf({ settings, controller, step, open }: ShelfProps) {
           : ([
               "Move to the lighthouse",
               <>
-                Use {key("dpad")} or {key("ls")}. Both do the same.
+                {key("dpad")} and {key("ls")} do the same thing.
               </>,
               "dpad",
             ] as const);

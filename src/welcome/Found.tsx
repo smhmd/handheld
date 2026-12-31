@@ -33,7 +33,7 @@ export function Found({ controller, place, onSymbols, onDone }: FoundProps) {
   const note = pad && noteFor(place, pad);
   return (
     <section className="centered">
-      <h1 className="title">Got it. {controllerName(id)}</h1>
+      <h1 className="title">Got it: {controllerName(id)}</h1>
       <p className="why">Press the buttons and move the sticks to see them light up.</p>
       <PadDrawing family={family} pad={pad} className="hero" />
       {note && <p className="note">{note}</p>}

@@ -45,5 +45,6 @@ export function go(step: Step, open?: string): void {
 }
 
 export function stepAfter(step: Step): Step {
-  return STEPS[STEPS.indexOf(step) + 1] ?? "ready";
+  // Without a controller there is none to try out.
+  return step === "press" ? "move" : (STEPS[STEPS.indexOf(step) + 1] ?? "ready");
 }

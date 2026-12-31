@@ -218,7 +218,7 @@ function chromiumOnMac(place: Place, kind: Kind, connection: Connection): Tip[] 
         place,
         kind,
         "Try Bluetooth",
-        `Xbox-style controllers from other makers often can't be read over a cable on a Mac. If yours has Bluetooth or another mode, try that.`,
+        `A cable may not work for Xbox-style controllers from other makers on a Mac. If yours has Bluetooth or another mode, try that.`,
       ),
       restart(place),
     ];
@@ -354,7 +354,7 @@ export function helpFor(place: Place, kind: Kind, connection: Connection): Tip[]
     return [
       {
         id: "turned-off",
-        title: `Controllers are turned off in this ${place.name}`,
+        title: "Turn them on",
         steps: [
           "Open a new tab and go to about:config.",
           "Search for dom.gamepad.enabled and set it to true.",

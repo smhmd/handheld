@@ -34,16 +34,16 @@ export async function lastPadId(): Promise<string> {
 /** What to call it. Many controllers pass for an Xbox one, so only a real one is called that. */
 export function controllerName(id: string): string {
   if (/dualsense|0ce6|0df2/i.test(id)) {
-    return "DualSense controller";
+    return "a DualSense controller";
   }
   switch (detectFamily(id)) {
     case "playstation":
-      return "PlayStation controller";
+      return "a PlayStation controller";
     case "nintendo":
-      return "Switch controller";
+      return "a Switch controller";
     default:
       return /045e|xbox/i.test(id) && !/xinput/i.test(id)
-        ? "Xbox controller"
-        : "Xbox-style controller";
+        ? "an Xbox controller"
+        : "an Xbox-style controller";
   }
 }

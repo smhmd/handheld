@@ -12,7 +12,7 @@ interface PadDrawingProps {
   /** One to point out, by what it does rather than where it is. */
   point?: GlyphName | undefined;
   swapped?: boolean;
-  /** Drawn around the sticks, from 0 to 1. */
+  /** From 0 to 1. Shows where the sticks are exactly, and where they begin to count. */
   deadzone?: number;
   /** Nobody has pressed anything yet. */
   isWaiting?: boolean;
@@ -143,6 +143,9 @@ function Disc({
   );
 }
 
+/** How far the cap moves, as a share of the way to the edge. */
+const CAP_TRAVEL = 0.42;
+
 interface StickProps extends State {
   at: Point;
   radius: number;
@@ -151,8 +154,8 @@ interface StickProps extends State {
 }
 
 function Stick({ at, radius, tilt, deadzone, ...state }: StickProps) {
-  const x = (tilt?.x ?? 0) * radius * 0.42;
-  const y = (tilt?.y ?? 0) * radius * 0.42;
+  const x = (tilt?.x ?? 0) * radius;
+  const y = (tilt?.y ?? 0) * radius;
   const isTilted = Math.hypot(tilt?.x ?? 0, tilt?.y ?? 0) > (deadzone ?? 0.18);
   return (
     <g
@@ -161,11 +164,18 @@ function Stick({ at, radius, tilt, deadzone, ...state }: StickProps) {
     >
       <circle className="halo" r={radius + 6} />
       <circle className="well" r={radius} />
-      <g transform={`translate(${x} ${y})`}>
-        <circle className="cap" r={radius * 0.74} />
-        <circle className="dish" r={radius * 0.5} />
-      </g>
-      {deadzone !== undefined && <circle className="deadzone" r={radius * deadzone} />}
+      {deadzone === undefined ? (
+        <g transform={`translate(${x * CAP_TRAVEL} ${y * CAP_TRAVEL})`}>
+          <circle className="cap" r={radius * 0.74} />
+          <circle className="dish" r={radius * 0.5} />
+        </g>
+      ) : (
+        // To scale: the edge of the well is as far as the stick goes.
+        <>
+          <circle className="deadzone" r={radius * deadzone} />
+          <circle className="dot" cx={x} cy={y} r={3.5} />
+        </>
+      )}
     </g>
   );
 }

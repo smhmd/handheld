@@ -64,6 +64,7 @@ export function Hold({ settings, controller }: Setup) {
         )
       }
       point={button}
+      isHero
     />
   );
 }

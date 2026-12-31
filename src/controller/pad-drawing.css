@@ -60,6 +60,12 @@
   stroke: #ff8ac4;
   stroke-width: 2;
 }
+.pad-drawing .dot {
+  fill: #aab4c6;
+}
+.pad-drawing .tilted .dot {
+  fill: var(--color-lit);
+}
 .pad-drawing .cross {
   fill: #394255;
   stroke: var(--dark);

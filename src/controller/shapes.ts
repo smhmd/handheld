@@ -34,11 +34,11 @@ const box = (x: number, y: number, width: number, height: number, r: number): st
   `M${x + r} ${y}h${width - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${height - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - width}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - height}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
 
 const SHOULDERS = {
-  bumper: "M126 102C136 82 160 73 190 73H240C247 73 251 77 250 84L248 104H126Z",
-  trigger: "M147 74C147 42 160 20 186 20C208 20 220 38 221 74Z",
-  triggerBox: { x: 147, y: 20, width: 74, height: 54 },
-  bumperLabel: { x: 196, y: 85 },
-  triggerLabel: { x: 185, y: 50 },
+  bumper: "M112 118C120 84 150 66 188 64L238 62C246 62 251 66 251 74V112Z",
+  trigger: "M138 84C138 50 152 26 184 24C212 22 226 34 228 66Z",
+  triggerBox: { x: 138, y: 24, width: 90, height: 60 },
+  bumperLabel: { x: 198, y: 77 },
+  triggerLabel: { x: 187, y: 46 },
 };
 
 const xbox: PadShape = {
@@ -77,18 +77,18 @@ export const SHAPES: Record<PadFamily, PadShape> = {
   },
   steamdeck: {
     body: "M92 92H548C592 92 618 118 618 160V262C618 306 590 332 548 332H92C50 332 22 306 22 262V160C22 118 48 92 92 92Z",
-    left: { x: 144, y: 150 },
-    right: { x: 496, y: 150 },
+    left: { x: 156, y: 152 },
+    right: { x: 484, y: 152 },
     stick: 27,
-    dpad: { x: 78, y: 154, size: 62 },
-    face: { x: 562, y: 154, gap: 24, size: 28 },
-    view: { x: 108, y: 110 },
-    menu: { x: 532, y: 110 },
-    bumper: "M40 104C48 82 66 72 92 72H158C166 72 169 76 169 82V104Z",
-    trigger: "M52 74C54 44 68 26 92 26C114 26 126 42 128 74Z",
-    triggerBox: { x: 52, y: 26, width: 76, height: 48 },
-    bumperLabel: { x: 112, y: 84 },
-    triggerLabel: { x: 90, y: 54 },
-    details: [box(186, 112, 268, 178, 8), box(96, 206, 68, 68, 10), box(476, 206, 68, 68, 10)],
+    dpad: { x: 80, y: 154, size: 62 },
+    face: { x: 560, y: 154, gap: 23, size: 27 },
+    view: { x: 122, y: 112 },
+    menu: { x: 518, y: 112 },
+    bumper: "M40 110C46 74 66 60 94 60H158C166 60 170 64 170 71V110Z",
+    trigger: "M54 80C54 40 70 22 96 22C118 22 131 36 132 68Z",
+    triggerBox: { x: 54, y: 22, width: 78, height: 58 },
+    bumperLabel: { x: 116, y: 77 },
+    triggerLabel: { x: 95, y: 43 },
+    details: [box(198, 112, 244, 178, 8), box(96, 206, 68, 68, 10), box(476, 206, 68, 68, 10)],
   },
 };

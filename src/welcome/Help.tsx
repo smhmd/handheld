@@ -34,7 +34,9 @@ export function Help({ place, onClose }: HelpProps) {
   return (
     <section className="help">
       <div>
-        <h1 className="title">Let's find out why</h1>
+        <h1 className="title">
+          {place.hasGamepads ? "Let's find out why" : `${place.name} has controllers turned off`}
+        </h1>
         {place.hasGamepads && (
           <>
             <Choices
@@ -58,11 +60,11 @@ export function Help({ place, onClose }: HelpProps) {
               <PadDrawing family={null} pad={null} isWaiting className="w-24 flex-none" />
               Press a button after each change. This page goes on as soon as one gets through.
             </p>
+            <button type="button" className="action" onClick={onClose}>
+              Back
+            </button>
           </>
         )}
-        <button type="button" className="action" onClick={onClose}>
-          Back
-        </button>
       </div>
       <ol className="tips">
         {tips.map((tip) => (
@@ -102,11 +104,11 @@ function TipItem({ tip }: { tip: Tip }) {
       <h2>{title}</h2>
       {text && <p>{text}</p>}
       {steps && (
-        <ul>
+        <ol>
           {steps.map((step) => (
             <li key={step}>{step}</li>
           ))}
-        </ul>
+        </ol>
       )}
       {command && (
         <p className="command">

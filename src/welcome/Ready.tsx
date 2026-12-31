@@ -38,6 +38,7 @@ export function Ready({ settings, controller, place, initialAccess, hasBeenUsed 
         </>
       }
       point={menu}
+      isHero
     >
       {!hasAccess && (
         <div className="access">
@@ -55,7 +56,7 @@ export function Ready({ settings, controller, place, initialAccess, hasBeenUsed 
           </button>
         </div>
       )}
-      <p className="flex flex-wrap gap-3">
+      <p className="flex flex-wrap justify-center gap-3">
         <button
           type="button"
           className="action primary"

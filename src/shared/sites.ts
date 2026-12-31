@@ -14,16 +14,14 @@ export function usesPadNatively(address: string): boolean {
   return NATIVE_PAD.some((pattern) => pattern.test(address));
 }
 
-/** The most specific saved choice for a host, so a choice for example.com covers www.example.com. */
-export function siteMode(host: string, sites: Record<string, SiteMode>): SiteMode {
+/** The site a saved choice is under. One for example.com covers www.example.com, unless that has its own. */
+export function savedSite(host: string, sites: Record<string, SiteMode>): string | undefined {
   const parts = host.split(".");
-  for (let start = 0; start < parts.length; start += 1) {
-    const mode = sites[parts.slice(start).join(".")];
-    if (mode) {
-      return mode;
-    }
-  }
-  return "auto";
+  return parts.map((_, start) => parts.slice(start).join(".")).find((site) => sites[site]);
+}
+
+export function siteMode(host: string, sites: Record<string, SiteMode>): SiteMode {
+  return sites[savedSite(host, sites) ?? host] ?? "auto";
 }
 
 /** Netflix breaks playback with an error when a script moves `currentTime`. */

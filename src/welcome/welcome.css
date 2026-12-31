@@ -9,6 +9,12 @@ html[data-page="welcome"] {
   min-height: 100dvh;
 }
 
+.band {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 2rem;
+}
 .title {
   font-size: 2.6rem;
   font-weight: 700;
@@ -44,8 +50,8 @@ html[data-page="welcome"] {
 }
 .hero {
   width: min(36rem, 100%);
-  max-height: 52vh;
-  margin-block: 2.2rem 1.8rem;
+  max-height: 50vh;
+  margin-block: 2.2rem 2rem;
 }
 .note {
   max-width: 44rem;
@@ -58,16 +64,15 @@ html[data-page="welcome"] {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
-  gap: 1.8rem;
+  gap: 1.6rem;
+  padding-top: 1.2rem;
   width: 100%;
-  max-width: 76rem;
-  margin-inline: auto;
   animation: arrive 320ms ease-out;
 }
+/* Never from nothing: what cannot be seen yet cannot take focus, which would land in the footer. */
 @keyframes arrive {
   from {
-    opacity: 0;
+    opacity: 0.3;
     translate: 0 0.6rem;
   }
 }
@@ -103,6 +108,9 @@ html[data-page="welcome"] {
 }
 .quiet {
   min-height: 2.6rem;
+  margin-left: -0.6rem;
+  padding-inline: 0.6rem;
+  border-radius: 0.5rem;
   cursor: pointer;
   text-underline-offset: 0.3em;
 }
@@ -132,7 +140,7 @@ html[data-page="welcome"] {
 .card svg {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3.4;
+  aspect-ratio: 1;
 }
 .card span {
   display: block;
@@ -162,6 +170,10 @@ html[data-page="welcome"] {
   opacity: 0.45;
 }
 
+:is(.opened, .player) {
+  align-self: center;
+  width: min(100%, calc(58vh * 16 / 9));
+}
 .opened {
   position: relative;
   overflow: hidden;
@@ -170,7 +182,7 @@ html[data-page="welcome"] {
 .opened svg {
   display: block;
   width: 100%;
-  height: min(56vh, 34rem);
+  aspect-ratio: 16 / 9;
 }
 .opened figcaption {
   position: absolute;
@@ -180,8 +192,6 @@ html[data-page="welcome"] {
 
 .player {
   position: relative;
-  align-self: center;
-  width: min(100%, calc(60vh * 16 / 9));
   overflow: hidden;
   border-radius: 1rem;
   background: #000;
@@ -220,6 +230,10 @@ html[data-page="welcome"] {
   font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
+/* Clear of the prompts. */
+.player:fullscreen .timeline {
+  padding-bottom: 4.5rem;
+}
 .timeline i {
   flex: 1;
   height: 0.3rem;
@@ -246,8 +260,6 @@ html[data-page="welcome"] {
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   gap: 4.5rem;
   width: 100%;
-  max-width: 72rem;
-  margin: auto;
   padding-block: 2rem;
   animation: arrive 320ms ease-out;
 }
@@ -292,6 +304,10 @@ html[data-page="welcome"] {
   color: #a9b2c3;
   line-height: 1.45;
 }
+.tips ol {
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
 .tips > li + li {
   margin-top: 1.7rem;
   padding-top: 1.7rem;
@@ -303,15 +319,11 @@ html[data-page="welcome"] {
   letter-spacing: -0.01em;
 }
 .tips p,
-.tips ul {
+.tips ol {
   margin-top: 0.6rem;
   color: #b9c2d1;
   font-size: 1.05rem;
   line-height: 1.5;
-}
-.tips ul {
-  padding-left: 1.2rem;
-  list-style: disc;
 }
 .tips a {
   color: #8cc1ff;
@@ -335,6 +347,9 @@ html[data-page="welcome"] {
 }
 
 @media (max-width: 767px) {
+  .band {
+    padding-inline: 1.25rem;
+  }
   .title {
     font-size: 1.9rem;
   }
@@ -342,9 +357,7 @@ html[data-page="welcome"] {
     font-size: 1.05rem;
   }
   .stage {
-    justify-content: flex-start;
     gap: 1.3rem;
-    padding-top: 1.8rem;
   }
   .shelf {
     grid-template-columns: repeat(2, 1fr);

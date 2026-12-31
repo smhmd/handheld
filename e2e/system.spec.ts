@@ -86,10 +86,10 @@ test("settings can be changed with the pad and apply to open pages", async ({
   await options.waitForTimeout(700);
   await expect(symbols).toBeFocused();
 
-  // A switch, further up.
+  // A switch, further down.
   const sounds = options.getByRole("switch", { name: "Sounds" });
   await expect(sounds).not.toBeChecked();
-  await focusOn(sounds, "up");
+  await focusOn(sounds, "down");
   await optionsPad.tap("a");
   await expect(sounds).toBeChecked();
 

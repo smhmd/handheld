@@ -28,26 +28,34 @@ interface StageProps {
   why: ReactNode;
   /** The button the title asks for. */
   point?: GlyphName | undefined;
+  /** There is nothing to show but the controller, so it takes the middle. */
+  isHero?: boolean;
   children?: ReactNode;
 }
 
-/** One thing to do, said large, with the person's own controller beside it. */
-export function Stage({ controller, title, why, point, children }: StageProps) {
+/** One thing to do, said large, with the person's own controller pointing out the button. */
+export function Stage({ controller, title, why, point, isHero = false, children }: StageProps) {
   const { pad, family, swapped } = controller;
-  return (
+  const words = (
+    <div aria-live="polite">
+      <h1 className="title">{title}</h1>
+      <p className="why">{why}</p>
+    </div>
+  );
+  const drawing = (className: string) => (
+    <PadDrawing family={family} pad={pad} swapped={swapped} point={point} className={className} />
+  );
+  return isHero ? (
+    <section className="centered">
+      {words}
+      {drawing("hero")}
+      {children}
+    </section>
+  ) : (
     <section className="stage">
       <div className="flex items-center justify-between gap-10">
-        <div aria-live="polite">
-          <h1 className="title">{title}</h1>
-          <p className="why">{why}</p>
-        </div>
-        <PadDrawing
-          family={family}
-          pad={pad}
-          swapped={swapped}
-          point={point}
-          className="w-52 flex-none max-md:hidden"
-        />
+        {words}
+        {drawing("w-48 flex-none max-md:hidden")}
       </div>
       {children}
     </section>

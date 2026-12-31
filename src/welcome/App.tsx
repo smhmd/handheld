@@ -41,14 +41,14 @@ export function WelcomeApp({ initial, place, lastId, hasAccess }: WelcomeAppProp
   const setup = { settings, controller };
   return (
     <div className="welcome">
-      <header className="flex items-center justify-between gap-8 px-8 pt-6 max-md:px-5 max-md:pt-4">
+      <header className="band flex items-center justify-between gap-8 pt-6 max-md:pt-4">
         <p className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
           <img src="/favicon.svg" alt="" className="size-8" />
           Handheld
         </p>
         <Progress step={step} />
       </header>
-      <main className="flex min-h-0 flex-1 flex-col px-8 max-md:px-5">
+      <main className="band flex min-h-0 flex-1 flex-col">
         {step === "press" &&
           (needsHelp ? (
             <Help place={place} onClose={() => setNeedsHelp(false)} />
@@ -71,7 +71,7 @@ export function WelcomeApp({ initial, place, lastId, hasAccess }: WelcomeAppProp
         )}
       </main>
       {/* On the left: the prompts are in the right corner. */}
-      <footer className="flex min-h-20 items-center gap-7 px-8 text-slate-400 max-md:min-h-28 max-md:items-start max-md:px-5 max-md:pt-3">
+      <footer className="band flex min-h-20 items-center gap-4 text-slate-400 max-md:min-h-28 max-md:items-start max-md:pt-3">
         {step !== "ready" && (
           <>
             <button type="button" className="quiet" onClick={() => go(stepAfter(step))}>
