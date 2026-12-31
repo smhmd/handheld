@@ -1,0 +1,415 @@
+import { type AgentCommand, type AgentReply } from "../../src/shared/messages.ts";
+import { random } from "../random.ts";
+
+/**
+ * A stand-in for a person with a controller. They see a page and want something on it, and press
+ * the obvious direction until the ring is there. Nothing here knows how the agent chooses, so any
+ * two versions of it can be compared.
+ */
+
+type Dir = "up" | "down" | "left" | "right";
+
+/** The parts of an agent used here. Some are private to it, which does not matter at run time. */
+export interface Driven {
+  run(command: AgentCommand): Promise<AgentReply>;
+}
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface BenchResult {
+  trips: number;
+  arrived: number;
+  /** Presses on trips that arrived. */
+  presses: number;
+  /** Direction presses on every trip. */
+  moves: number;
+  deadEnds: number;
+  /** Moves that went against the direction pressed. */
+  backwards: number;
+  /** Things right in the way, of the same kind and in the same column or row, that a move passed over. */
+  skipped: number;
+  reversals: number;
+  reversed: number;
+  times: number[];
+  clickable: number;
+  failures: string[];
+}
+
+const CLICKABLE =
+  "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=switch], [role=tab], [role=combobox], [role=slider], [role=menuitem], [role=checkbox]";
+const MAX_PRESSES = 30;
+/** Presses that only scroll, before someone concludes that this is not the way. */
+const PATIENCE = 4;
+const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" };
+
+function boxOf(element: Element): Box {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  return { left, top, right, bottom };
+}
+
+const middle = (box: Box) => ({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 });
+const width = (box: Box) => box.right - box.left;
+const height = (box: Box) => box.bottom - box.top;
+const overlap = (a0: number, a1: number, b0: number, b1: number) =>
+  Math.min(a1, b1) - Math.max(a0, b0);
+
+/** The empty space between two boxes. */
+function gap(a: Box, b: Box): number {
+  return Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right),
+    Math.max(0, a.top - b.bottom, b.top - a.bottom),
+  );
+}
+
+function nameOf(element: Element): string {
+  const text = element.getAttribute("aria-label") ?? element.textContent ?? "";
+  return `${element.localName} "${text.replaceAll(/\s+/g, " ").trim().slice(0, 30)}"`;
+}
+
+/** The parent as drawn: through slots and out of shadow roots. */
+function parentOf(element: Element): Element | null {
+  const root = element.getRootNode();
+  return (
+    element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
+  );
+}
+
+function contains(outer: Element, inner: Element | null): boolean {
+  for (let at = inner; at; at = parentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Pages do not change shape during a trip, so finding what is in shadow roots is done once. */
+let shadows: ShadowRoot[] | null = null;
+
+function clickables(): Element[] {
+  if (!shadows) {
+    shadows = [];
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (const root of roots) {
+      for (const { shadowRoot, localName } of root.querySelectorAll("*")) {
+        if (shadowRoot && localName !== "handheld-ui") {
+          roots.push(shadowRoot);
+          shadows.push(shadowRoot);
+        }
+      }
+    }
+  }
+  return [document, ...shadows].flatMap((root) => Array.from(root.querySelectorAll(CLICKABLE)));
+}
+
+function hitAt(x: number, y: number): Element | null {
+  let hit = document.elementFromPoint(x, y);
+  for (;;) {
+    const inner = hit?.shadowRoot?.elementFromPoint(x, y);
+    if (!inner || inner === hit) {
+      return hit;
+    }
+    hit = inner;
+  }
+}
+
+/** Everything a person would call clickable that can be seen and hit right now. */
+function visible(): Element[] {
+  return clickables().filter((element) => {
+    if (element.matches(":disabled, [aria-hidden=true]") || element.closest("[inert]")) {
+      return false;
+    }
+    const box = boxOf(element);
+    const { x, y } = middle(box);
+    if (width(box) < 8 || height(box) < 8 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+      return false;
+    }
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+      return false;
+    }
+    const hit = hitAt(x, y);
+    return hit !== null && (contains(element, hit) || contains(hit, element));
+  });
+}
+
+const frame = () =>
+  new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+
+function isBox(value: unknown): value is Box {
+  return typeof value === "object" && value !== null && "left" in value && "bottom" in value;
+}
+
+function field(source: object, name: string): unknown {
+  return name in source ? Reflect.get(source, name) : undefined;
+}
+
+export async function runSessions(
+  agent: Driven,
+  seed: number,
+  trips: number,
+): Promise<BenchResult> {
+  const next = random(seed);
+  const result: BenchResult = {
+    trips: 0,
+    arrived: 0,
+    presses: 0,
+    moves: 0,
+    deadEnds: 0,
+    backwards: 0,
+    skipped: 0,
+    reversals: 0,
+    reversed: 0,
+    times: [],
+    clickable: 0,
+    failures: [],
+  };
+  const focused = (): Element | null => {
+    const focus = field(agent, "focus");
+    return focus instanceof Element ? focus : null;
+  };
+  const ring = (): Box | null => {
+    if (!focused()) {
+      return null;
+    }
+    const locate: unknown = field(agent, "focusRect");
+    const box: unknown = typeof locate === "function" ? locate.call(agent) : null;
+    return isBox(box) ? { ...box } : null;
+  };
+  const isInside = (): boolean => field(agent, "inside") instanceof Element;
+  const rest = async (): Promise<void> => {
+    const scroller = field(agent, "scroller");
+    for (let wait = 0; wait < 40; wait += 1) {
+      const moving: unknown =
+        scroller && typeof scroller === "object" ? field(scroller, "isMoving") : null;
+      if (typeof moving !== "function" || moving.call(scroller) !== true) {
+        break;
+      }
+      await frame();
+    }
+  };
+  const scrolled = (): number => {
+    let total = scrollX + scrollY;
+    for (let at = focused(); at; at = at.parentElement) {
+      total += at.scrollTop + at.scrollLeft;
+    }
+    return total;
+  };
+
+  const press = async (dir: Dir): Promise<"moved" | "scrolled" | "stuck"> => {
+    const from = ring();
+    const focus = focused();
+    const scroll = scrolled();
+    const before = visible();
+    const boxes = new Map(before.map((element) => [element, boxOf(element)]));
+    const started = performance.now();
+    await agent.run({ type: "move", dir });
+    result.times.push(performance.now() - started);
+    result.moves += 1;
+    await rest();
+    const to = ring();
+    const after = focused();
+    const hasScrolled = Math.abs(scrolled() - scroll) > 2;
+    if (after === focus) {
+      if (hasScrolled) {
+        return "scrolled";
+      }
+      if (from) {
+        const beyond = [...boxes].filter(
+          ([element, box]) =>
+            element !== focus &&
+            (dir === "left"
+              ? box.right <= from.left + 8
+              : dir === "right"
+                ? box.left >= from.right - 8
+                : dir === "up"
+                  ? box.bottom <= from.top + 8
+                  : box.top >= from.bottom - 8),
+        );
+        if (beyond.length > 0) {
+          result.deadEnds += 1;
+        }
+      }
+      return "stuck";
+    }
+    if (from && to && after) {
+      // Compared where things were before any scrolling.
+      const at = boxes.get(after) ?? null;
+      const [a, b] = [middle(from), at ? middle(at) : null];
+      if (b) {
+        const along =
+          dir === "left"
+            ? a.x - b.x
+            : dir === "right"
+              ? b.x - a.x
+              : dir === "up"
+                ? a.y - b.y
+                : b.y - a.y;
+        if (along < -8 && !isInside()) {
+          result.backwards += 1;
+        }
+        const vertical = dir === "up" || dir === "down";
+        // The whole ring, card and all: what is inside a card is stepped over on purpose.
+        const shift = at ? at.top - boxOf(after).top : 0;
+        const target = at && { ...to, top: to.top + shift, bottom: to.bottom + shift };
+        if (vertical && target) {
+          const [low, high] =
+            dir === "down" ? [from.bottom, target.top] : [target.bottom, from.top];
+          const passed = [...boxes].some(
+            ([element, box]) =>
+              element !== after &&
+              element !== focus &&
+              element.localName === after.localName &&
+              box.top >= low - 2 &&
+              box.bottom <= high + 2 &&
+              overlap(box.left, box.right, target.left, target.right) >
+                Math.min(width(box), width(target)) * 0.5 &&
+              overlap(box.left, box.right, from.left, from.right) > 0,
+          );
+          if (passed) {
+            result.skipped += 1;
+          }
+        }
+      }
+    }
+    return "moved";
+  };
+
+  /** Whether the ring is on what they wanted, or on the card that A opens it from. */
+  const isThere = (goal: Element): boolean => {
+    const focus = focused();
+    if (!focus) {
+      return false;
+    }
+    if (contains(goal, focus) || contains(focus, goal)) {
+      return true;
+    }
+    return (
+      focus instanceof HTMLAnchorElement &&
+      goal instanceof HTMLAnchorElement &&
+      focus.href === goal.href
+    );
+  };
+
+  await agent.run({ type: "wake" });
+  await rest();
+  for (let trip = 0; trip < trips; trip += 1) {
+    const here = focused();
+    const isFar = trip % 3 === 2;
+    const all = visible();
+    result.clickable = Math.max(result.clickable, all.length);
+    let pool = all;
+    if (isFar) {
+      // Something further down, seen while scrolling past it earlier.
+      pool = clickables().filter((element) => {
+        const { top, bottom, right, left } = boxOf(element);
+        return (
+          bottom - top >= 8 &&
+          right - left >= 8 &&
+          top > innerHeight &&
+          top < innerHeight * 2.5 &&
+          left >= 0 &&
+          right <= innerWidth &&
+          !element.matches(":disabled, [aria-hidden=true]") &&
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        );
+      });
+    }
+    const goals = pool.filter((element) => element !== here && !isThere(element));
+    const goal = goals[Math.floor(next() * goals.length)];
+    if (!goal) {
+      continue;
+    }
+    result.trips += 1;
+    let count = 0;
+    const trail: string[] = [];
+    let patience = PATIENCE;
+    /** What was tried at each place without getting closer. People do not repeat what did not help. */
+    const tried = new Map<Element | null, Set<Dir | "X">>();
+    for (; count < MAX_PRESSES && !isThere(goal); count += 1) {
+      const from = ring();
+      const focus = focused();
+      if (!from) {
+        await press("down");
+        trail.push("down");
+        continue;
+      }
+      const useless = tried.get(focus) ?? new Set<Dir | "X">();
+      tried.set(focus, useless);
+      const want = boxOf(goal);
+      const aim = middle(want);
+      const isWithin =
+        aim.x > from.left && aim.x < from.right && aim.y > from.top && aim.y < from.bottom;
+      if (isWithin && !isInside() && !useless.has("X")) {
+        useless.add("X");
+        await agent.run({ type: "look-inside" });
+        await rest();
+        trail.push("X");
+        continue;
+      }
+      const at = middle(from);
+      const vertical: Dir = aim.y > at.y ? "down" : "up";
+      const horizontal: Dir = aim.x > at.x ? "right" : "left";
+      const sameRow =
+        overlap(from.top, from.bottom, want.top, want.bottom) >
+        Math.min(height(from), height(want)) * 0.5;
+      const sameColumn = want.left < from.right && want.right > from.left;
+      const wanted: Dir[] =
+        sameRow && !sameColumn ? [horizontal, vertical] : [vertical, horizontal];
+      const order = [...wanted, OPPOSITE[wanted[1] ?? "up"], OPPOSITE[wanted[0] ?? "up"]];
+      const dir = order.find((option) => !useless.has(option));
+      if (!dir) {
+        break;
+      }
+      const was = gap(from, want);
+      const scroll = scrolled();
+      const outcome = await press(dir);
+      trail.push(outcome === "stuck" ? `${dir}!` : outcome === "scrolled" ? `${dir}~` : dir);
+      const now = ring();
+      if (outcome === "stuck" || (now && gap(now, boxOf(goal)) >= was - 4)) {
+        const isScrolling = outcome !== "stuck" && Math.abs(scrolled() - scroll) > 2;
+        patience -= isScrolling ? 1 : 0;
+        if (!isScrolling || patience <= 0) {
+          useless.add(dir);
+        }
+      }
+      if (outcome === "moved" && next() < 0.15) {
+        await press(OPPOSITE[dir]);
+        const returned = ring();
+        result.reversals += 1;
+        if (
+          returned &&
+          Math.abs(width(returned) - width(from)) < 8 &&
+          Math.abs(returned.left - from.left) < 8
+        ) {
+          result.reversed += 1;
+        }
+        await press(dir);
+      }
+    }
+    if (isThere(goal)) {
+      result.arrived += 1;
+      result.presses += count;
+    } else {
+      result.failures.push(
+        `${nameOf(goal)} from ${here ? nameOf(here) : "nothing"}: ${trail.join(" ")}`,
+      );
+      const { x, y } = middle(boxOf(goal));
+      if (y > 0 && y < innerHeight) {
+        await agent.run({ type: "focus-at", x, y });
+      } else {
+        goal.scrollIntoView({ block: "center" });
+        const at = middle(boxOf(goal));
+        await agent.run({ type: "focus-at", ...at });
+      }
+      await rest();
+    }
+  }
+  return result;
+}
