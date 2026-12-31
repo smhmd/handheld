@@ -8,9 +8,10 @@ Things to know when changing it:
 
 - `src/nav/` has no DOM. A layout that goes wrong on a page becomes a few boxes in `nav.test.ts`.
 - What scrolls or stays put by itself is a region. Boxes are kept as they were surveyed and shifted by how far their region has moved, so scrolling does not make the map stale. Changes to the page do, and so does finding the focus or a chosen stop elsewhere than surveyed.
+- A move along the layout must really lead further that way. The next part of a layout can begin before the last one ends, and holding down then went round in circles. `nav.fuzz.test.ts` holds this for random layouts.
 - Turning back retraces the moves themselves, not the map.
 - After a survey, while the browser is idle, the check follows every press from every stop on screen. A stop that cannot be reached or left gets a press redirected to it, a **repair**. Every repair is a flaw in the map, and `vpx e2e/bench/run.ts` counts them.
-- Up and down, what floats over a page comes after all of the page. A repair may break that only where the page has no more to scroll.
+- Up and down, what floats over a page comes after all of the page. Endless pages have no after, so View goes to it as well. A repair may break that only where the page has no more to scroll.
 
 Judge a change by the benchmark, not by one page: `vpx e2e/bench/run.ts --ref <commit>` sends the same simulated person on the same trips with both versions.
 
