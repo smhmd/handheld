@@ -18,6 +18,14 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Stop**: where a move can land: a card, or a target that is in no card.
 
+**Map**: how the page is laid out, as rows and columns within each other with the stops as leaves. Built from a **survey**, the one reading of the page it stands on.
+
+**Region**: a part of the page that moves by itself: a shelf that scrolls sideways, a panel, a header that stays.
+
+**Lane**: the column or row the user is travelling in. Passing something wider does not change it.
+
+**Repair**: a press the check of a map had to redirect so that every stop can be reached. Always a flaw in the map.
+
 **Inside**: focus is among a card's own small targets, after stepping in with X or sideways.
 
 **Dead end**: a press that does nothing although something clickable is visible that way. Always a bug.

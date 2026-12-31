@@ -549,3 +549,20 @@ test("repeating shelves with heading links yield to their inner video cards", as
   await pad.tap("down");
   expect(await active(page)).toBe("s1v1");
 });
+
+test("controls next to a list of cards are not lost when both are in one of several alike boxes", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const card = (i: number) =>
+    `<div class="card" style="height:200px;background:#eee"><a id="c${i}" href="#c${i}" style="display:block;height:150px">Card ${i}</a><button>More</button></div>`;
+  const page = await openTestPage(`<!doctype html><title>Boxes</title><style>body{margin:0}</style>
+    <div class="box"><nav style="height:40px"><a id="deals" href="#deals" style="display:inline-block;height:40px">Deals</a></nav>
+    <main style="display:grid;grid-template-columns:repeat(3,300px);gap:16px">${[0, 1, 2, 3, 4, 5].map(card).join("")}</main></div>
+    <div class="box"><p>Words</p></div><div class="box"><p>Words</p></div>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("c0");
+  await pad.tap("up");
+  expect(await active(page)).toBe("deals");
+});

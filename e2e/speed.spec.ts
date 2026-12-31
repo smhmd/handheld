@@ -60,3 +60,34 @@ test("a wobbling trigger scrolls without searching the page", async ({
   expect(await opened.evaluate(() => scrollY)).toBeGreaterThan(50);
   expect(await asked(pad)).toBeLessThan(100);
 });
+
+test("moving on a page that has not changed does not read it again", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const cards = Array.from(
+    { length: 300 },
+    (_, i) => `<div style="height:60px"><p><a id="s${i}" href="#${i}">Story ${i}</a></p></div>`,
+  ).join("");
+  const opened = await openTestPage(`<!doctype html><title>Still</title><main>${cards}</main>`);
+  const pad = await connectPad(opened);
+  await pad.tap("down", 2);
+  await pad.evaluate(`(() => {
+    const read = globalThis.getComputedStyle;
+    globalThis.styles = 0;
+    globalThis.getComputedStyle = (...given) => { globalThis.styles += 1; return read(...given); };
+  })()`);
+  await pad.tap("down", 4);
+  await expect(opened.locator("#s5")).toBeFocused();
+  // Fewer than there are elements on the page, for four presses together.
+  expect(await pad.evaluate<number>("globalThis.styles")).toBeLessThan(900);
+  // Something new is noticed all the same.
+  await opened.evaluate(() => {
+    document
+      .querySelector("#s5")
+      ?.closest("div")
+      ?.insertAdjacentHTML("afterend", '<p><a id="new" href="#new">Just in</a></p>');
+  });
+  await pad.tap("down");
+  await expect(opened.locator("#new")).toBeFocused();
+});
