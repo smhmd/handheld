@@ -139,7 +139,7 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
   // Back in a shelf or a sidebar, people expect to be where they were in it.
   const isKept = isVertical(dir)
     ? place.region?.scrolls === "x"
-    : place.region !== undefined || (place.axis === "y" && place.parent?.region === undefined);
+    : place.region !== undefined || place.axis === "y";
   if (
     isKept &&
     last !== undefined &&

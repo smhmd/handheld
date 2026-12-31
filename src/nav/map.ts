@@ -216,7 +216,9 @@ function arrange(members: readonly Place[]): Place {
   }
   const columns = cut(parts, "x", COLUMN_GAP);
   const rows = cut(parts, "y");
-  if (columns.length > 1 && (rows.length === 1 || !isGrid(columns))) {
+  // With nothing beside anything, it is one list, however its items are aligned.
+  const isList = rows.length === parts.length;
+  if (columns.length > 1 && !isList && (rows.length === 1 || !isGrid(columns))) {
     return join("x", columns.map(arrange));
   }
   if (rows.length > 1) {
