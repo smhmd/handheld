@@ -1,6 +1,6 @@
 # 01 Navigation that knows how a page is laid out
 
-Status: ready-for-agent
+Status: ready-for-human
 
 ## Goal
 

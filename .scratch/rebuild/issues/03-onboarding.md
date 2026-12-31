@@ -1,6 +1,6 @@
 # 03 A first run that gets people browsing
 
-Status: ready-for-agent
+Status: ready-for-human
 
 ## Goal
 

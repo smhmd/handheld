@@ -1,6 +1,6 @@
 # 02 Buttons that mean one thing, and video without modes
 
-Status: ready-for-agent
+Status: ready-for-human
 
 ## Goal
 

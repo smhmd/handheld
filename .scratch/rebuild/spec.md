@@ -1,6 +1,6 @@
 # Rebuild: navigation, controls, onboarding
 
-Status: ready-for-agent
+Status: ready-for-human
 
 Terms are in `CONTEXT.md`. Research behind this, with sources: `.temp/research/{navigation,gamepad-support,controls-and-onboarding}.md` in the main checkout (`/Users/me/Projects/handheld`), not committed.
 
@@ -10,9 +10,16 @@ Terms are in `CONTEXT.md`. Research behind this, with sources: `.temp/research/{
 - Holds cannot be discovered. In video, B is not on the bar, and remapped buttons do not apply.
 - There is no first run. Firefox on a Mac shows nothing at all with an Xbox cable, and the README's advice is wrong for PlayStation and Switch pads.
 
-## Measured before (commit ff5620d, `vpx e2e/bench/run.ts`)
+## Measured, before and after
 
-Trips that arrive 96.2%, presses 6.50, dead ends 0.0%, passed over 1.4%, backwards 0.1%, turning back returns 94.3%, 19.9 ms per press at the middle and 47.7 ms at the 95th percentile.
+`vpx e2e/bench/run.ts --thorough`, the same trips on 23 saved pages (before: ff5620d).
+
+|        | arrived | presses | dead ends | passed over | backwards | turning back returns | ms, middle | ms, 95% |
+| ------ | ------- | ------- | --------- | ----------- | --------- | -------------------- | ---------- | ------- |
+| before | 97.5%   | 6.23    | 0.1%      | 1.6%        | 0.2%      | 94.1%                | 19.5       | 48.7    |
+| after  | 98.7%   | 6.14    | 0.0%      | 0.8%        | 0.2%      | 98.8%                | 0.8        | 3.5     |
+
+The aim of 99% was not reached. What is left is mostly links in running text on Wikipedia, IKEA's footer, and Verge's terms bar, which floats over an endless page and is reached with View.
 
 ## Decisions
 
@@ -27,3 +34,7 @@ Trips that arrive 96.2%, presses 6.50, dead ends 0.0%, passed over 1.4%, backwar
 - `issues/01-navigation.md`: `src/agent/`, `src/shared/geometry.ts`, `e2e/bench/`
 - `issues/02-controls.md`: `src/host/`, `src/overlays/`, `src/offscreen/`, `src/agent/player.ts`
 - `issues/03-onboarding.md`: `src/welcome/`, `src/options/`, `src/popup/`, `src/background/index.ts`, README
+
+## Not verified
+
+Needs a person: any of it in a real Firefox, with a real controller, or on live video sites. First of all an Xbox controller over Bluetooth in Firefox on a current Mac, which is the welcome page's main advice there. The advice also rests on Bugzilla reports read on 2026-12-31 and will age: `src/shared/environment.ts`.
