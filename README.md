@@ -40,7 +40,7 @@ With the cursor on, the left stick moves the cursor and the D-pad still moves fo
 
 In a video, A plays and pauses, left and right seek, X is captions or Skip, View is fullscreen, and up goes to the site's own buttons. In fullscreen the bumpers seek 30 seconds, the triggers scrub, and the right stick is the volume. A page about one video opens these controls by itself; down goes on to the page.
 
-On the on-screen keyboard, X deletes, Y is space, LB and RB move the caret, LT is shift, RT symbols, View is voice and Menu is enter.
+On the on-screen keyboard, X deletes, Y is space, LB and RB move the caret, LT is shift, RT symbols and Menu is enter.
 
 Cloud gaming and games that fill the page get the controller automatically. If a page is judged wrongly, hold View + Menu; the choice is remembered for that site.
 
@@ -50,7 +50,7 @@ Browsers do not let extensions operate permission prompts, `alert()` boxes, file
 
 ## Privacy
 
-Nothing leaves the browser, with one exception: voice typing uses Chrome's speech recognition, which may send audio to Google while it listens.
+Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 
 ## Project structure
 
@@ -62,7 +62,7 @@ Nothing leaves the browser, with one exception: voice typing uses Chrome's speec
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).
 - `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
-- `src/offscreen/`: speech recognition, and reading the pad on browser pages.
+- `src/offscreen/`: reading the pad on browser pages (Chrome only).
 - `src/overlays/`: quick menu and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
 - `src/shared/`: settings, messages, spatial scoring.
@@ -79,8 +79,11 @@ vp run build        # Typecheck + production build into dist/chrome/ and dist/fi
 vp check            # Format, lint, and typecheck
 vp test --run       # Run unit tests (Vitest + happy-dom)
 vp run test:e2e     # Build + run headless Chromium extension E2E tests
-vp run pack         # Build and zip dist/chrome/ and dist/firefox/ into release/
+vp run build:release # Production build, as uploaded to the stores
+vp run pack         # Zip both builds and their source into release/
 ```
+
+Building needs Node 24 and [Vite+](https://viteplus.dev). To publish a new version, see [docs/releasing.md](docs/releasing.md).
 
 ## License
 

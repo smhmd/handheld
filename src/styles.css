@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Only src/, or words in the docs would add classes to the build. */
+@import "tailwindcss" source("./");
 
 @theme {
   --color-ground: #0d0f14;

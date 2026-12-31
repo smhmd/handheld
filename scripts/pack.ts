@@ -1,21 +1,44 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import pkg from "../package.json" with { type: "json" };
 
-const TARGETS = ["chrome", "firefox"] as const;
+/**
+ * Zips the last commit's source, then builds both extensions from that zip, so the source that
+ * reviewers get always produces the files that were uploaded.
+ */
+
+function run(command: string, args: string[], cwd = process.cwd()): void {
+  execFileSync(command, args, { cwd, stdio: ["ignore", "ignore", "inherit"] });
+}
+
+if (execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "") {
+  throw new Error("Commit your changes first: only committed code is packed.");
+}
+
 const releaseDir = path.resolve("release");
 fs.mkdirSync(releaseDir, { recursive: true });
 
-for (const target of TARGETS) {
-  const distDir = path.resolve("dist", target);
-  if (!fs.existsSync(path.join(distDir, "manifest.json"))) {
-    throw new Error(`dist/${target}/manifest.json not found. Run \`vp run build\` first.`);
-  }
-  const archiveName = `${pkg.name}-${pkg.version}-${target}.zip`;
-  const archivePath = path.join(releaseDir, archiveName);
-  fs.rmSync(archivePath, { force: true });
-  execFileSync("zip", ["-r", "-q", archivePath, "."], { cwd: distDir });
-  console.log(`Packed ${target}: ${path.relative(process.cwd(), archivePath)}`);
+function archivePath(name: string): string {
+  const file = path.join(releaseDir, `${pkg.name}-${pkg.version}-${name}.zip`);
+  fs.rmSync(file, { force: true });
+  return file;
 }
+
+const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), "handheld-pack-"));
+try {
+  const source = archivePath("source");
+  run("git", ["archive", "--format=zip", "-o", source, "HEAD"]);
+  run("unzip", ["-q", source, "-d", buildDir]);
+  run("vp", ["install", "--frozen-lockfile"], buildDir);
+  run("vp", ["run", "build:release"], buildDir);
+  for (const target of ["chrome", "firefox"]) {
+    run("zip", ["-r", "-q", archivePath(target), "."], path.join(buildDir, "dist", target));
+  }
+} finally {
+  fs.rmSync(buildDir, { recursive: true, force: true });
+}
+
+console.log(`Packed ${pkg.name} ${pkg.version} into release/: chrome, firefox and source.`);
