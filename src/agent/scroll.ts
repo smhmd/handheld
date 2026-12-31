@@ -269,10 +269,12 @@ export class Scroller {
     return { x: next.x - glide.x, y: next.y - glide.y };
   }
 
-  /** Brings an element comfortably into view, in every container it is inside. */
-  reveal(element: Element): void {
+  /**
+   * Brings an element comfortably into view, in every container it is inside. `raw` is the box to
+   * show where that is not its own: a link around a picture has no height.
+   */
+  reveal(element: Element, raw: Rect = toRect(element.getBoundingClientRect())): void {
     const pending = this.pendingFor(element);
-    const raw = toRect(element.getBoundingClientRect());
     let rect: Rect = {
       left: raw.left - pending.x,
       right: raw.right - pending.x,

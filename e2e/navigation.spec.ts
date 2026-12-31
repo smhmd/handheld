@@ -456,3 +456,22 @@ test("turning back retraces several moves, though the layout alone would lead el
   }
   expect(seen).toEqual(["b", "wide", "d", "c", "d", "wide", "b", "a"]);
 });
+
+test("a picture in a link is scrolled into view whole, and down goes on from it", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page =
+    await openTestPage(`<!doctype html><title>Pictures</title><style>body{margin:0}</style>
+    <button id="first" style="display:block;height:500px;width:300px">First</button>
+    <div style="position:relative;height:400px"><a id="picture" href="#p"><img alt="Lighthouse" style="position:absolute;top:0;left:0;width:600px;height:400px"></a></div>
+    <button id="next" style="display:block;height:300px;width:300px">Next</button><div style="height:2000px"></div>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  expect(await active(page)).toBe("picture");
+  await expect
+    .poll(() => page.locator("img").evaluate((image) => image.getBoundingClientRect().bottom))
+    .toBeLessThan(720);
+  await pad.tap("down");
+  expect(await active(page)).toBe("next");
+});

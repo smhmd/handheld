@@ -620,7 +620,7 @@ export class Agent {
     this.focusRect();
     const box = this.ringElement();
     if (reveal) {
-      this.scroller.reveal(box);
+      this.scroller.reveal(box, this.focusRect());
     } else {
       // Focus appeared here rather than travelling, so travel starts from here. Below something wide
       // people expect the first item, not the one under its middle.
@@ -1399,7 +1399,7 @@ export class Agent {
       this.recover();
       return MOVED;
     }
-    this.scroller.reveal(this.ringElement());
+    this.scroller.reveal(this.ringElement(), this.focusRect());
     this.ring.show(this.ringElement());
     this.focusInPage(focus);
     return MOVED;

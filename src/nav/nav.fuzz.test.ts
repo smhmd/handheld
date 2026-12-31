@@ -5,7 +5,7 @@ import { type Direction } from "../pad/buttons.ts";
 import { type Rect } from "../shared/geometry.ts";
 import { repair } from "./check.ts";
 import { buildMap, type Group, type NavMap } from "./map.ts";
-import { anywhere, floats, next, type Position } from "./move.ts";
+import { anywhere, floats, isAhead, next, type Position } from "./move.ts";
 
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
 const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 900 };
@@ -107,6 +107,32 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
       repair(map, all, SCREEN);
       expect(spread(map, false).size, `seed ${seed}, reached`).toBe(rects.length);
       expect(spread(map, true).size, `seed ${seed}, left`).toBe(rects.length);
+    }
+  });
+}
+
+for (const [name, layout] of Object.entries({ jittered, nested })) {
+  test(`holding a direction in any ${name} layout goes on that way, never round in circles`, () => {
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const { rects, outline } = layout(random(seed));
+      const map = buildMap(rects, outline);
+      for (const at of map.leaves) {
+        for (const dir of DIRECTIONS) {
+          const found = next(dir, {
+            map,
+            at,
+            rect: at.rect,
+            lane: at.rect,
+            screen: SCREEN,
+            shifts: new Map(),
+            isOpen: () => true,
+            withFloating: true,
+            isAtEnd: true,
+          });
+          const to = found === null ? null : map.leaves[found];
+          expect(!to || isAhead(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
+        }
+      }
     }
   });
 }

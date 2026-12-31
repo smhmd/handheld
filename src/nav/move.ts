@@ -128,11 +128,20 @@ function isOnScreen(rect: Rect, screen: Rect): boolean {
   return x >= screen.left && x <= screen.right && y >= screen.top && y <= screen.bottom;
 }
 
+/**
+ * Whether a place really lies further that way. The next part of a layout can begin before the last
+ * one ends, and without this, holding a direction would go round in circles.
+ */
+const isOnward = (place: Place, dir: Direction, { rect, shifts }: Position): boolean =>
+  isAhead(rect, rectNow(place, shifts), dir);
+
 /** The stop to land on when coming into a place from outside. */
 function enter(place: Place, dir: Direction, position: Position): number | null {
   const { shifts, isOpen, screen, map } = position;
   if (place.stop !== null) {
-    return isShown(place, position) && isOpen(place.stop) ? place.stop : null;
+    return isOnward(place, dir, position) && isShown(place, position) && isOpen(place.stop)
+      ? place.stop
+      : null;
   }
   const last = place.group?.last;
   const lastPlace = last === undefined ? undefined : map.leaves[last];
@@ -144,6 +153,7 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
     isKept &&
     last !== undefined &&
     lastPlace &&
+    isOnward(lastPlace, dir, position) &&
     isShown(lastPlace, position) &&
     isOnScreen(rectNow(lastPlace, shifts), screen) &&
     isOpen(last)
@@ -200,7 +210,7 @@ function sibling(dir: Direction, position: Position): { stop: number | null; isO
       }
       // Items further along the same shelf count although they do not show.
       const found =
-        beside.stop !== null && position.isOpen(beside.stop)
+        beside.stop !== null && isOnward(beside, dir, position) && position.isOpen(beside.stop)
           ? beside.stop
           : enter(beside, dir, position);
       if (found !== null) {
