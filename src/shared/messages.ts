@@ -1,5 +1,6 @@
 import { type Direction } from "../pad/buttons.ts";
 import { type LogEntryInput, type LogStatus } from "./log.ts";
+import { type Settings } from "./settings.ts";
 
 /** What the ring is on, enough to word the prompts. */
 export interface FocusInfo {
@@ -18,6 +19,8 @@ export interface FocusInfo {
   more: boolean;
   /** Focus is among those smaller controls. */
   inside: boolean;
+  /** Something is open on the page, such as a dialog, that going back closes. */
+  closes: boolean;
 }
 
 export interface TextState {
@@ -41,7 +44,18 @@ export interface PlayerState {
    * the page is showing one large video, which is worth offering once per page.
    */
   remote: "asked" | "main" | null;
+  /** The page has a video that it is about, or that was asked for, on screen or not. */
+  watchable: boolean;
   page: string;
+  /** In seconds, as of when this was read. */
+  time: number;
+  /** Null while unknown, and "live" for a stream without an end. */
+  duration: number | "live" | null;
+  /** Whether time is passing: not while paused, nor while waiting for data. */
+  running: boolean;
+  speed: number;
+  /** Whether it is in a window of its own. Null where the browser cannot do that. */
+  floating: boolean | null;
 }
 
 export type TextOp =
@@ -57,6 +71,11 @@ export type PlayerOp =
   | { type: "start" }
   | { type: "focus" }
   | { type: "seek"; by: number }
+  /** Full screen from wherever focus is, which "leave" goes back to. */
+  | { type: "watch" }
+  | { type: "leave" }
+  | { type: "speed"; by: -1 | 1 }
+  | { type: "float" }
   | { type: "volume"; by: number }
   | { type: "fullscreen" }
   | { type: "captions" }
@@ -139,6 +158,8 @@ export type TabAction =
   | { type: "next" }
   | { type: "close"; tabId?: number }
   | { type: "reopen" }
+  /** Back through the tab's history, for pages that cannot do it themselves. */
+  | { type: "go-back" }
   | { type: "new" }
   | { type: "activate"; tabId: number }
   | { type: "open"; url: string; background?: boolean }
@@ -189,7 +210,13 @@ export type Push =
   | { to: "frame"; type: "command"; command: AgentCommand }
   | { to: "frame"; type: "event"; frameId: number; event: AgentEvent };
 
-export type OffscreenPush = { to: "offscreen"; type: "rescue"; on: boolean };
+export interface OffscreenPush {
+  to: "offscreen";
+  type: "rescue";
+  on: boolean;
+  /** Storage cannot be read there. */
+  settings?: Pick<Settings, "deadzone" | "swapConfirm" | "holdTime">;
+}
 
 export type OffscreenReport = { to: "worker"; type: "rescue-action"; action: TabAction };
 

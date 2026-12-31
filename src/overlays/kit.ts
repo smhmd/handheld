@@ -1,4 +1,6 @@
+import { type Control, type Meaning } from "../host/controls.ts";
 import { type glyphArt } from "../pad/glyph-art.ts";
+import { type GlyphName } from "../pad/glyphs.ts";
 import { type IconName } from "../pad/icons.ts";
 import { type LibraryItem } from "../shared/messages.ts";
 
@@ -23,6 +25,17 @@ export interface MenuSpec {
   /** Entries are choices, and this one is the current choice. */
   chosen?: string;
   onChoose: (id: string) => void;
+  onClose: () => void;
+}
+
+export interface ControlsSpec {
+  /** Where the user is, which decides what the buttons do. */
+  title: string;
+  /** Drawn side by side. */
+  groups: Control[][];
+  /** Draws a button as it is on the user's controller. */
+  glyph: (name: GlyphName) => HTMLElement;
+  onChoose: (meaning: Meaning) => void;
   onClose: () => void;
 }
 
@@ -58,6 +71,7 @@ export interface OverlayKit {
   /** Every family's button art, which is as big as the rest of the content script. */
   glyph: typeof glyphArt;
   menu: (container: HTMLElement, spec: MenuSpec) => Overlay;
+  controls: (container: HTMLElement, spec: ControlsSpec) => Overlay;
   launcher: (container: HTMLElement, spec: LauncherSpec) => LauncherOverlay;
 }
 

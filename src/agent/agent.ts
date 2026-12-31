@@ -56,13 +56,21 @@ import {
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
-import { consentBanner, dismiss, isPageCovered, openModal, openPopup } from "./overlays.ts";
+import {
+  consentBanner,
+  dismiss,
+  isPageCovered,
+  openModal,
+  openPopup,
+  whatIsOpen,
+} from "./overlays.ts";
 import {
   findPlayers,
   isFullscreen,
   isFeature,
   isMainEvent,
   mainPlayer,
+  newsIn,
   operatePlayer,
   readPlayer,
   type Player,
@@ -225,6 +233,18 @@ export class Agent {
       document.addEventListener(type, () => this.ring.raise(), true);
     }
     document.addEventListener("fullscreenchange", () => this.reportPlayer());
+    // The host counts the time by itself, so it has to hear when that is about to go wrong.
+    for (const type of ["seeked", "playing", "waiting", "ratechange", "loadedmetadata"]) {
+      document.addEventListener(
+        type,
+        ({ target }) => {
+          if (this.awake && target === this.currentPlayer()?.video) {
+            this.reportPlayer(true);
+          }
+        },
+        true,
+      );
+    }
     for (const type of ["play", "pause"]) {
       document.addEventListener(
         type,
@@ -278,6 +298,7 @@ export class Agent {
   }
 
   private hasMore = false;
+  private canClose = false;
 
   /**
    * Whether there is anything to look inside for takes a search. In passing, the last answer will do:
@@ -290,12 +311,14 @@ export class Agent {
     if (!inPassing) {
       const whole = this.inside || this.isText ? null : this.card;
       this.hasMore = whole !== null && this.controlsIn(whole).length > 0;
+      this.canClose = whatIsOpen(this.focus) !== null;
     }
     return {
       ...describe(this.focus),
       ...(this.isText ? { kind: "text-block" as const } : {}),
       more: this.hasMore && this.card !== null && !this.inside && !this.isText,
       inside: this.inside !== null,
+      closes: this.canClose,
     };
   }
 
@@ -463,18 +486,26 @@ export class Agent {
       return null;
     }
     const isAsked = !player.video.paused && performance.now() < this.expectPlayUntil;
-    if (isAsked || (this.arrivedOnPlayer && isFeature(player, players.length))) {
+    const isReached = isAsked || (this.arrivedOnPlayer && isFeature(player, players.length));
+    if (isReached) {
       this.expectPlayUntil = 0;
-      this.arrivedOnPlayer = false;
-      return readPlayer(player, "asked");
     }
     this.arrivedOnPlayer = false;
-    return readPlayer(player, isMainEvent(player, players.length) ? "main" : null);
+    const remote = isReached ? "asked" : isMainEvent(player, players.length) ? "main" : null;
+    if (remote) {
+      this.watchable = player.video;
+    }
+    return readPlayer(
+      player,
+      remote,
+      players.some(({ video }) => video === this.watchable),
+    );
   }
 
-  private reportPlayer(): void {
+  /** `isClockOff`: time has jumped or stopped, which is news although nothing else changed. */
+  private reportPlayer(isClockOff = false): void {
     const state = this.readPlayer();
-    if (JSON.stringify(state) !== JSON.stringify(this.playerState)) {
+    if (isClockOff || newsIn(state) !== newsIn(this.playerState)) {
       this.playerState = state;
       this.emit({ type: "player", player: state });
     }
@@ -1507,27 +1538,82 @@ export class Agent {
 
   // Players
 
+  /** The video that View goes to, for as long as it is on the page. */
+  private watchable: HTMLVideoElement | null = null;
+  /** Where focus was when View went to the video. */
+  private beforeVideo: FocusState | null = null;
+
   private currentPlayer(players = findPlayers()): Player | null {
     const { player } = this;
     const same = player && players.find(({ video }) => video === player.video);
     const main = mainPlayer(players);
-    return main && isFullscreen(main) ? main : (same ?? main);
+    return main && isFullscreen(main)
+      ? main
+      : (same ?? main ?? players.find(({ video }) => video === this.watchable) ?? null);
   }
 
-  private focusPlayer(player: Player): void {
+  /** Full screen from anywhere on the page, which stays as it is for coming back. */
+  private async watchVideo(): Promise<AgentOutcome> {
+    const players = findPlayers();
+    const player =
+      players.find(({ video }) => video === this.watchable) ?? this.currentPlayer(players);
+    if (!player) {
+      return NONE;
+    }
+    this.beforeVideo = this.state;
+    this.focusPlayer(player, false);
+    await operatePlayer(player, { type: "fullscreen" }).catch(() => {});
+    if (!document.fullscreenElement) {
+      this.leaveVideo();
+      return NONE;
+    }
+    return { type: "player" };
+  }
+
+  private leaveVideo(): AgentOutcome {
+    this.state = this.beforeVideo ?? { mode: "none" };
+    this.beforeVideo = null;
+    const { focus } = this;
+    if (!focus) {
+      return this.start();
+    }
+    if (!(focus.isConnected && isVisible(boxOf(focus)))) {
+      this.recover();
+      return MOVED;
+    }
+    this.scroller.reveal(this.ringElement());
+    this.ring.show(this.ringElement());
+    this.focusInPage(focus);
+    return MOVED;
+  }
+
+  private focusPlayer(player: Player, reveal = !isFullscreen(player)): void {
     this.state = { mode: "control", element: player.video, player };
     this.anchor = center(toRect(player.container.getBoundingClientRect()));
     // While the pad is a remote there is nothing to point at, and a frame around a film distracts.
-    this.ring.hide();
-    if (!isFullscreen(player)) {
+    this.ring.fadeInto(player.container);
+    if (reveal) {
       this.scroller.reveal(player.container);
     }
   }
 
   private async operate(op: Parameters<typeof operatePlayer>[1]): Promise<AgentOutcome> {
+    if (op.type === "watch") {
+      return this.watchVideo();
+    }
+    if (op.type === "leave") {
+      return this.leaveVideo();
+    }
     const player = this.currentPlayer();
     if (!player) {
       return NONE;
+    }
+    if (op.type === "speed" || op.type === "float") {
+      // Chosen in the menu, which leaves focus where it was.
+      return operatePlayer(player, op).then(
+        () => DONE,
+        () => NONE,
+      );
     }
     if (op.type === "controls") {
       this.focusPlayer(player);

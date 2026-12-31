@@ -1,87 +1,121 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { type PlayerOp } from "../shared/messages.ts";
+import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { playTime, repeatedSeek, STEP_SECONDS } from "./clock.ts";
+import { type Deed, type Prompt } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { type Prompt } from "./ui.ts";
+import { type Status } from "./ui.ts";
 
-const STEP_SECONDS = 10;
 const JUMP_SECONDS = 30;
 /** At full trigger. Squaring the trigger leaves fine control at the start of its travel. */
 const SCRUB_SECONDS_PER_SECOND = 90;
 const FLUSH_SECONDS = 0.15;
+/** Skip and captions share a button, and a press meant for the one must not turn on the other. */
+const AFTER_SKIP_MS = 1000;
+
+export interface PlayerOptions {
+  /** The page is about this video, so B leaves the page and not only the video. */
+  isPage: boolean;
+  /** Came from elsewhere on the page, so leaving full screen goes back there. */
+  fromPage: boolean;
+}
 
 /** The pad as a media remote. */
 export class PlayerLayer implements Layer {
   readonly name = "player";
   readonly holds = true;
+  readonly isPage: boolean;
+  readonly fromPage: boolean;
   private readonly host: HostApi;
-  private readonly isPage: boolean;
   private scrub = 0;
   private volume = 0;
   private sinceFlush = 0;
+  private soughtAt = 0;
+  private skipGoneAt = -Infinity;
 
-  /** `isPage`: the page is about this video, so B leaves the page and not only the remote. */
-  constructor(host: HostApi, isPage: boolean) {
+  constructor(host: HostApi, { isPage, fromPage }: PlayerOptions) {
     this.host = host;
     this.isPage = isPage;
+    this.fromPage = fromPage;
+  }
+
+  get place(): "video" | "fullscreen" {
+    return this.host.player?.fullscreen ? "fullscreen" : "video";
   }
 
   /** On a page, the triggers and right stick still scroll it. */
   get scrolls(): boolean {
-    return !this.host.player?.fullscreen;
+    return this.place === "video";
   }
 
-  prompts(): Prompt[] {
-    const { player } = this.host;
-    return [
-      { glyphs: ["a"], label: player?.paused ? "Play" : "Pause" },
-      { glyphs: ["x"], label: player?.skip ?? "Captions" },
-      { glyphs: ["view"], label: player?.fullscreen ? "Exit fullscreen" : "Fullscreen" },
-    ];
+  status(): Status | null {
+    const { player, playerAge } = this.host;
+    if (!player) {
+      return null;
+    }
+    return { icon: player.paused ? "pause" : "play", text: playTime(player, playerAge) };
   }
 
-  press(button: Button): boolean {
+  /** The video's state has changed from `before`. */
+  changed(before: PlayerState | null): void {
+    if (before?.skip && !this.host.player?.skip) {
+      this.skipGoneAt = performance.now();
+    }
+  }
+
+  perform(deed: Deed): boolean {
     const { player } = this.host;
-    switch (button) {
-      case "a":
+    switch (deed) {
+      case "play":
         this.operate({ type: "toggle" });
         return true;
-      case "x":
-        this.operate({ type: player?.skip ? "skip" : "captions" });
+      case "skip":
+        this.operate({ type: "skip" });
         return true;
-      case "view":
+      case "captions":
+        if (performance.now() - this.skipGoneAt > AFTER_SKIP_MS) {
+          this.operate({ type: "captions" });
+        }
+        return true;
+      case "fill-screen":
         this.operate({ type: "fullscreen" });
         return true;
-      case "lb":
-      case "rb":
-        if (!player?.fullscreen) {
-          return false;
-        }
-        this.operate({ type: "seek", by: button === "lb" ? -JUMP_SECONDS : JUMP_SECONDS });
+      case "jump-back":
+      case "jump-ahead":
+        this.operate({
+          type: "seek",
+          by: deed === "jump-back" ? -JUMP_SECONDS : JUMP_SECONDS,
+        });
         return true;
-      case "b":
+      case "mute":
+        this.operate(player?.muted ? { type: "start" } : { type: "volume", by: -1 });
+        return true;
+      case "exit-fullscreen":
         this.host.cue("back");
-        if (player?.fullscreen) {
-          void this.host.command({ type: "back" });
-          return true;
-        }
+        void this.host.command({ type: "back" });
+        return true;
+      case "leave-video":
+        this.host.cue("back");
         this.host.close(this);
         void (this.isPage ? this.host.back() : this.host.act({ type: "wake" }));
         return true;
-      case "r3":
-        this.operate(player?.muted ? { type: "start" } : { type: "volume", by: -1 });
-        return true;
-      case "l3":
-        // The page behind a video is not what this would act on.
-        return player?.fullscreen === true;
+      case "cursor":
+        // It points at the page, so the pad is done with the video.
+        this.host.close(this);
+        return false;
       default:
         return false;
     }
   }
 
-  step(dir: Direction): void {
+  step(dir: Direction, _stick: boolean, repeat: boolean): void {
     if (dir === "left" || dir === "right") {
-      this.operate({ type: "seek", by: dir === "left" ? -STEP_SECONDS : STEP_SECONDS });
+      const now = performance.now();
+      const by = repeat
+        ? repeatedSeek(this.host.player?.duration ?? null, now - this.soughtAt)
+        : STEP_SECONDS;
+      this.soughtAt = now;
+      this.operate({ type: "seek", by: dir === "left" ? -by : by });
       return;
     }
     // Below a video on a page are its comments and suggestions. In fullscreen there is only the
@@ -139,6 +173,8 @@ export class PlayerLayer implements Layer {
 /** Spatial focus inside the player, for quality menus and anything else the site offers. */
 export class PlayerControlsLayer implements Layer {
   readonly name = "player-controls";
+  readonly place = "video-buttons";
+  readonly holds = true;
   private readonly host: HostApi;
   private readonly player: PlayerLayer;
 
@@ -147,23 +183,23 @@ export class PlayerControlsLayer implements Layer {
     this.player = player;
   }
 
-  prompts(): Prompt[] {
-    return [
-      { glyphs: ["a"], label: "Select" },
-      { glyphs: ["b"], label: "Done" },
-    ];
-  }
-
-  press(button: Button): boolean {
-    if (button === "a") {
-      this.host.cue("select");
-      void this.host.act({ type: "activate" });
-    } else if (button === "b") {
-      this.host.cue("back");
-      void this.host.command({ type: "back" });
-      this.host.close(this);
+  perform(deed: Deed): boolean {
+    switch (deed) {
+      case "press":
+        this.host.cue("select");
+        void this.host.act({ type: "activate" });
+        return true;
+      case "leave-buttons":
+        this.host.cue("back");
+        this.leave();
+        return true;
+      case "fill-screen":
+      case "exit-fullscreen":
+        this.leave();
+        return this.player.perform(deed);
+      default:
+        return false;
     }
-    return button !== "menu";
   }
 
   step(dir: Direction): void {
@@ -182,6 +218,11 @@ export class PlayerControlsLayer implements Layer {
       }
       this.host.refresh();
     });
+  }
+
+  private leave(): void {
+    void this.host.command({ type: "back" });
+    this.host.close(this);
   }
 }
 

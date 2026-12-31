@@ -1,4 +1,4 @@
-import { type Rect } from "../shared/geometry.ts";
+import { type Rect, toRect } from "../shared/geometry.ts";
 import { attachStyle, HOST_TAG } from "./dom.ts";
 
 const STYLES = `
@@ -13,12 +13,16 @@ const STYLES = `
 }
 /* A layer of its own. Without one, each step it takes makes the browser sort out all the page's layers. */
 .ring.on { opacity: 1; will-change: transform; }
+/* Into a video it fades. The bar shows where the pad is from there on. */
+.ring { transition: opacity 0s; }
+.ring.fading { transition: opacity 200ms ease-out; }
 .ring.editing { border-color: #35d07f; }
 `;
 
 const GAP = 5;
 const FLIGHT_MS = 130;
 const EFFECT_MS = 140;
+const FADE_MS = 200;
 
 export type RingEffect = "press" | "bump";
 
@@ -40,6 +44,9 @@ export class Ring {
   private flight: { from: Rect; since: number } | null = null;
   private drawn: string | null = null;
   private frame = 0;
+  /** What the ring last faded into, which is where it comes back from. */
+  private fadedInto: Element | null = null;
+  private fade = 0;
 
   constructor(locate: () => Rect | null) {
     this.locate = locate;
@@ -63,16 +70,44 @@ export class Ring {
       const { borderRadius } = getComputedStyle(target);
       this.ring.style.borderRadius =
         borderRadius === "0px" ? "8px" : `calc(${borderRadius} + ${GAP}px)`;
-      if (this.shown && !reducedMotion.matches) {
-        this.flight = { from: this.shown, since: performance.now() };
+      const from = this.fadedInto?.isConnected
+        ? toRect(this.fadedInto.getBoundingClientRect())
+        : this.shown;
+      if (from && !reducedMotion.matches) {
+        this.flight = { from, since: performance.now() };
       }
+      this.fadedInto = null;
+      clearTimeout(this.fade);
     }
     this.ring.classList.add("on");
     this.frame ||= requestAnimationFrame((now) => this.follow(now));
   }
 
-  hide(): void {
+  /** Goes into a video and fades there, and the next `show` starts from it. */
+  fadeInto(target: Element): void {
+    if (this.fadedInto === target) {
+      return;
+    }
+    const wasShown = this.isShown();
+    if (wasShown) {
+      this.show(target);
+    }
+    this.fadedInto = target;
+    this.target = null;
+    this.ring.classList.add("fading");
     this.ring.classList.remove("on", "editing");
+    clearTimeout(this.fade);
+    this.fade = window.setTimeout(() => this.rest(), wasShown ? FADE_MS : 0);
+  }
+
+  hide(): void {
+    this.fadedInto = null;
+    clearTimeout(this.fade);
+    this.ring.classList.remove("on", "editing", "fading");
+    this.rest();
+  }
+
+  private rest(): void {
     this.target = null;
     this.shown = null;
     this.flight = null;

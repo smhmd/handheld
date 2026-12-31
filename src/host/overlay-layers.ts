@@ -1,5 +1,6 @@
 import { editField, readField } from "../agent/text.ts";
 import {
+  type ControlsSpec,
   type LauncherOverlay,
   type MenuSpec,
   type Overlay,
@@ -8,9 +9,10 @@ import {
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { toAddress } from "../shared/address.ts";
 import { ask, type LibraryItem, type TabAction } from "../shared/messages.ts";
+import { type Prompt } from "./controls.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { type OverlayFrame, type Prompt } from "./ui.ts";
+import { type OverlayFrame } from "./ui.ts";
 
 const ARROWS: Record<Direction, string> = {
   up: "ArrowUp",
@@ -57,7 +59,6 @@ abstract class OverlayLayer implements Layer {
   }
 
   protected abstract readonly overlay: Overlay;
-  abstract prompts(): Prompt[];
 
   press(button: Button): boolean {
     if (button === "a") {
@@ -105,9 +106,24 @@ export class MenuLayer extends OverlayLayer {
       onClose: () => host.close(this),
     });
   }
+}
 
-  prompts(): Prompt[] {
-    return [];
+/** Every button, with what it does where the user was. */
+export class ControlsLayer extends OverlayLayer {
+  readonly name = "controls";
+  protected readonly overlay: Overlay;
+
+  constructor(host: HostApi, kit: OverlayKit, spec: Omit<ControlsSpec, "onClose" | "glyph">) {
+    super(host);
+    this.overlay = kit.controls(this.frame.element, {
+      ...spec,
+      glyph: (name) => host.ui.glyph(name),
+      onChoose: (meaning) => {
+        host.close(this);
+        spec.onChoose(meaning);
+      },
+      onClose: () => host.close(this),
+    });
   }
 }
 

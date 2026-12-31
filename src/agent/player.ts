@@ -13,6 +13,7 @@ import {
 import { click } from "./pointer.ts";
 import { pressKey } from "./text.ts";
 
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const MIN_WIDTH = 220;
 const MIN_HEIGHT = 120;
 const CONTROL = "button, [role=button], [role=menuitemcheckbox], a[href]";
@@ -139,7 +140,32 @@ function findSkip(player: Player): Element | undefined {
   );
 }
 
-export function readPlayer(player: Player, remote: PlayerState["remote"]): PlayerState {
+function durationOf({ duration }: HTMLVideoElement): PlayerState["duration"] {
+  if (Number.isNaN(duration)) {
+    return null;
+  }
+  // Not a number that survives being sent to another frame.
+  return duration === Infinity ? "live" : duration;
+}
+
+function isFloating(video: HTMLVideoElement): boolean | null {
+  // Not every browser has it.
+  const canFloat = "pictureInPictureEnabled" in document && document.pictureInPictureEnabled;
+  return canFloat && !video.disablePictureInPicture
+    ? document.pictureInPictureElement === video
+    : null;
+}
+
+/** The state without what changes by itself while playing, to tell whether there is any news. */
+export function newsIn(state: PlayerState | null): string {
+  return JSON.stringify(state && { ...state, time: 0, duration: 0, running: false });
+}
+
+export function readPlayer(
+  player: Player,
+  remote: PlayerState["remote"],
+  watchable: boolean,
+): PlayerState {
   const { video } = player;
   const skip = video.paused ? undefined : findSkip(player);
   return {
@@ -149,9 +175,28 @@ export function readPlayer(player: Player, remote: PlayerState["remote"]): Playe
     fullscreen: isFullscreen(player),
     skip: skip ? nameOf(skip) : null,
     remote,
+    watchable,
+    time: video.currentTime,
+    duration: durationOf(video),
+    running: !video.paused && !video.seeking && video.readyState > video.HAVE_CURRENT_DATA,
+    speed: video.playbackRate,
+    floating: isFloating(video),
     // Links within a page change only the part after the #.
     page: location.origin + location.pathname + location.search,
   };
+}
+
+function changeSpeed(video: HTMLVideoElement, by: -1 | 1): void {
+  const at = SPEEDS.findIndex((speed) => speed >= video.playbackRate);
+  video.playbackRate = SPEEDS[(at === -1 ? SPEEDS.length : at) + by] ?? video.playbackRate;
+}
+
+async function toggleFloating(video: HTMLVideoElement): Promise<void> {
+  if (document.pictureInPictureElement === video) {
+    await document.exitPictureInPicture();
+  } else if (isFloating(video) === false) {
+    await video.requestPictureInPicture();
+  }
 }
 
 function clickMiddle(element: Element): void {
@@ -246,8 +291,17 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
       }
       break;
     }
+    case "speed":
+      changeSpeed(video, op.by);
+      break;
+    case "float":
+      await toggleFloating(video);
+      break;
+    // These only move the focus, which the agent sees to.
     case "controls":
     case "focus":
+    case "watch":
+    case "leave":
       break;
   }
 }

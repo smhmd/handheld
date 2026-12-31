@@ -1,5 +1,6 @@
 import { type Button } from "../pad/buttons.ts";
 import { type ActionId } from "../shared/actions.ts";
+import { type HoldTime } from "../shared/settings.ts";
 import { type Layer } from "./layer.ts";
 
 /** Long enough that a slow tap is never taken for one. */
@@ -7,6 +8,7 @@ export const HOLD_MS = 800;
 /** Closing costs something, so it asks for more. */
 export const CLOSE_HOLD_MS = 1300;
 export const HOLD_SHOWS_MS = 200;
+const HOLD_SCALE: Record<HoldTime, number> = { short: 0.65, normal: 1, long: 1.5 };
 
 /**
  * Lifecycle of a single button press.
@@ -17,13 +19,20 @@ export const HOLD_SHOWS_MS = 200;
  * - `done`: completed as a hold or cancelled by a chord / layer change; release is a no-op.
  */
 type PressState =
-  | { phase: "waiting"; layer: Layer | undefined; since: number; holdAction: ActionId | null }
+  | {
+      phase: "waiting";
+      layer: Layer | undefined;
+      since: number;
+      holdAction: ActionId | null;
+      onlyHold: boolean;
+    }
   | {
       phase: "showing-hold";
       layer: Layer | undefined;
       since: number;
       holdAction: ActionId;
       limit: number;
+      onlyHold: boolean;
     }
   | { phase: "tapped"; layer: Layer | undefined; used: boolean }
   | { phase: "done" };
@@ -32,6 +41,7 @@ export interface PressCallbacks {
   top(): Layer | undefined;
   hasLayer(layer: Layer): boolean;
   holdOf(button: Button): ActionId | null;
+  holdTime(): HoldTime;
   onTap(button: Button, layer: Layer | undefined): boolean;
   onHold(action: ActionId): void;
   onShowHold(button: Button, action: ActionId, durationMs: number): void;
@@ -47,14 +57,15 @@ export class PressTracker {
     this.cb = cb;
   }
 
-  press(button: Button, now: number): void {
+  /** `onlyHold`: letting go early does nothing, for a press that woke the pad. */
+  press(button: Button, now: number, onlyHold = false): void {
     const layer = this.cb.top();
     const holdAction = this.cb.holdOf(button);
     // View and Menu wait even without a hold, so the takeover chord does not trigger them.
     const waits = holdAction !== null || button === "view" || button === "menu";
     if (waits && (!layer || layer.holds)) {
-      this.presses.set(button, { phase: "waiting", layer, since: now, holdAction });
-    } else {
+      this.presses.set(button, { phase: "waiting", layer, since: now, holdAction, onlyHold });
+    } else if (!onlyHold) {
       const used = this.cb.onTap(button, layer);
       this.presses.set(button, { phase: "tapped", layer, used });
     }
@@ -79,7 +90,9 @@ export class PressTracker {
         if (!state.holdAction) {
           continue;
         }
-        const limit = state.holdAction === "close-tab" ? CLOSE_HOLD_MS : HOLD_MS;
+        const limit =
+          (state.holdAction === "close-tab" ? CLOSE_HOLD_MS : HOLD_MS) *
+          HOLD_SCALE[this.cb.holdTime()];
         const held = now - state.since;
         if (held >= limit) {
           this.presses.set(button, { phase: "done" });
@@ -92,6 +105,7 @@ export class PressTracker {
             since: state.since,
             holdAction: state.holdAction,
             limit,
+            onlyHold: state.onlyHold,
           });
           this.cb.onShowHold(button, state.holdAction, limit - HOLD_SHOWS_MS);
         }
@@ -114,7 +128,7 @@ export class PressTracker {
       this.cb.onEndHold(false);
     }
     if (state.phase === "waiting" || state.phase === "showing-hold") {
-      if (this.cb.top() === state.layer) {
+      if (this.cb.top() === state.layer && !state.onlyHold) {
         const used = this.cb.onTap(button, state.layer);
         if (used && state.layer && this.cb.hasLayer(state.layer)) {
           state.layer.release?.(button);

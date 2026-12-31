@@ -1,4 +1,5 @@
 import { type OffscreenPush } from "../shared/messages.ts";
+import { loadSettings } from "../shared/settings.ts";
 
 /** Keeps one offscreen document open while browser-page rescue is active (Chromium only). */
 
@@ -27,7 +28,8 @@ export async function acquireOffscreen(message: OffscreenPush): Promise<void> {
   }
   active = true;
   await open();
-  await chrome.runtime.sendMessage(message);
+  const { deadzone, swapConfirm, holdTime } = await loadSettings();
+  await chrome.runtime.sendMessage({ ...message, settings: { deadzone, swapConfirm, holdTime } });
 }
 
 export async function releaseOffscreen(): Promise<void> {

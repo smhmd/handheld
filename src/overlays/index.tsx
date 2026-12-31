@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { glyphArt } from "../pad/glyph-art.ts";
+import { Controls } from "./Controls.tsx";
 import { type Overlay, type OverlayKit } from "./kit.ts";
 import { Launcher, type LauncherControls } from "./Launcher.tsx";
 import { QuickMenu } from "./QuickMenu.tsx";
@@ -24,6 +25,7 @@ function show(container: HTMLElement, content: ReactNode): Overlay {
 const kit: OverlayKit = {
   glyph: glyphArt,
   menu: (container, spec) => show(container, <QuickMenu container={container} {...spec} />),
+  controls: (container, spec) => show(container, <Controls {...spec} />),
   launcher: (container, spec) => {
     const controls = createRef<LauncherControls>();
     const overlay = show(

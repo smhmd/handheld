@@ -79,18 +79,22 @@ function settle(): Promise<void> {
   });
 }
 
+/** What going back would close before anything else. */
+export function whatIsOpen(focused: Element | null): Element | null {
+  const popover = queryAll(":popover-open:not([popover=manual])").at(-1);
+  const expanded = focused?.matches("[aria-expanded=true]") ? focused : null;
+  return popover ?? openModal() ?? openMenu() ?? expanded;
+}
+
 /** Closes whatever is open on top of the page. False if nothing was, or it would not close. */
 export async function dismiss(focused: Element | null): Promise<boolean> {
-  const popovers = queryAll(":popover-open").filter((popover) => popover instanceof HTMLElement);
-  const popover = popovers.findLast((element) => element.getAttribute("popover") !== "manual");
-  if (popover) {
-    popover.hidePopover();
-    return true;
-  }
-  const open = openModal() ?? openMenu();
-  const expanded = focused?.matches("[aria-expanded=true]") ? focused : null;
-  if (!open && !expanded) {
+  const open = whatIsOpen(focused);
+  if (!open) {
     return false;
+  }
+  if (open instanceof HTMLElement && open.matches(":popover-open:not([popover=manual])")) {
+    open.hidePopover();
+    return true;
   }
   const target = document.activeElement ?? document.body;
   pressKey(target, "Escape", 27);
@@ -98,10 +102,12 @@ export async function dismiss(focused: Element | null): Promise<boolean> {
     open.requestClose();
   }
   await settle();
-  if (open ? !isShown(open) : expanded?.getAttribute("aria-expanded") !== "true") {
+  // The button that opened something, or what it opened.
+  const isButton = open === focused;
+  if (isButton ? open.getAttribute("aria-expanded") !== "true" : !isShown(open)) {
     return true;
   }
-  const close = open ? findClose(open) : expanded;
+  const close = isButton ? open : findClose(open);
   if (!close) {
     return false;
   }

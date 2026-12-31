@@ -7,21 +7,29 @@ import {
   type TabAction,
 } from "../shared/messages.ts";
 import { type Settings } from "../shared/settings.ts";
+import { type Deed, type Place, type Prompt } from "./controls.ts";
 import { type Cue } from "./feedback.ts";
-import { type Prompt, type Ui } from "./ui.ts";
+import { type Status, type Ui } from "./ui.ts";
 
 /** One meaning of the buttons. The topmost layer gets input first. */
 export interface Layer {
   readonly name: string;
+  /** Its buttons are the ones described in `controls.ts` for this place. Others use `press`. */
+  readonly place?: Place;
   /** The right stick and triggers scroll the page, as they do without any layer. */
   readonly scrolls?: boolean;
   /** Buttons with a hold keep it here, so their taps wait for release. Menus stay instant. */
   readonly holds?: boolean;
-  prompts(): Prompt[];
-  /** Return true if the button was used; otherwise the host tries the page-wide bindings. */
+  /** For layers without a place. */
+  prompts?(): Prompt[];
+  /** Shown before the prompts. Asked for every frame. */
+  status?(): Status | null;
+  /** Return true if the button was used; otherwise what it is set to do is done. */
   press?(button: Button): boolean;
+  /** Return false for what means the same everywhere, which the host does. */
+  perform?(deed: Deed): boolean;
   release?(button: Button): void;
-  step?(dir: Direction, stick: boolean): void;
+  step?(dir: Direction, stick: boolean, repeat: boolean): void;
   /** Every frame, for sticks and triggers. */
   tick?(frame: PadFrame, seconds: number): void;
   /** Whether this is the topmost layer now. Called when that may have changed. */
@@ -35,6 +43,8 @@ export interface HostApi {
   readonly ui: Ui;
   readonly settings: Settings;
   readonly player: PlayerState | null;
+  /** How long ago its state was read, in milliseconds. */
+  readonly playerAge: number;
   /** The middle of the focused control on screen. */
   readonly focusPoint: { x: number; y: number } | null;
   command(command: AgentCommand): Promise<AgentReply | null>;

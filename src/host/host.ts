@@ -1,16 +1,10 @@
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
-import { type OverlayKit } from "../overlays/kit.ts";
-import { type Button, type Direction } from "../pad/buttons.ts";
+import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
+import { type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
-import {
-  ACTION_IDS,
-  ACTIONS,
-  BINDABLE_BUTTONS,
-  isBindable,
-  type ActionId,
-} from "../shared/actions.ts";
+import { ACTION_IDS, isBindable } from "../shared/actions.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   ask,
@@ -23,15 +17,25 @@ import {
 } from "../shared/messages.ts";
 import { setSiteMode, type Settings, type SiteMode } from "../shared/settings.ts";
 import { siteMode, usesPadNatively } from "../shared/sites.ts";
+import {
+  controlOf,
+  controls,
+  type Deed,
+  meaningOf,
+  placeName,
+  prompts,
+  type Situation,
+  WAKING,
+} from "./controls.ts";
 import { CursorLayer } from "./cursor.ts";
 import { Feedback, type Cue } from "./feedback.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
-import { AdjustLayer, PlayerLayer } from "./player-layer.ts";
+import { ControlsLayer, LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
+import { AdjustLayer, PlayerLayer, type PlayerOptions } from "./player-layer.ts";
 import { PressTracker } from "./presses.ts";
 import { stickSpeed, triggerSpeed } from "./speed.ts";
-import { Ui, type Prompt } from "./ui.ts";
+import { Ui } from "./ui.ts";
 
 const FOCUS_CHECK_MS = 400;
 const REPORT_MS = 15_000;
@@ -41,17 +45,8 @@ export const MASK_EVENT = "handheld:mask";
 /** By then a page that is being left has heard of it. */
 const LEAVE_MS = 400;
 
-const VERBS: Record<FocusInfo["kind"], string> = {
-  link: "Open",
-  button: "Select",
-  text: "Type",
-  "text-block": "Look inside",
-  toggle: "Toggle",
-  select: "Choose",
-  slider: "Adjust",
-  player: "Play",
-  frame: "Enter",
-};
+/** After leaving full screen, a second press of B must not leave the page as well. */
+const AFTER_FULLSCREEN_MS = 500;
 
 export interface HostOptions {
   agent: Agent;
@@ -86,6 +81,8 @@ export class Host implements HostApi {
   readonly ui = new Ui(async () => (await loadOverlays())?.glyph ?? null);
   settings: Settings;
   player: PlayerState | null = null;
+  private playerReadAt = 0;
+  private leftFullscreenAt = -Infinity;
   focusPoint: { x: number; y: number } | null = null;
 
   private readonly agent: Agent;
@@ -96,20 +93,27 @@ export class Host implements HostApi {
   private readonly presses = new PressTracker({
     top: () => this.top(),
     hasLayer: (layer) => this.layers.includes(layer),
-    holdOf: (button) => this.holdOf(button),
+    holdOf: (button) =>
+      isBindable(button) && controlOf(button, this.situation(), this.settings).hold
+        ? this.settings.holds[button]
+        : null,
+    holdTime: () => this.settings.holdTime,
     onTap: (button, layer) => {
-      const used = layer?.press?.(button) === true;
-      if (!used && isBindable(button)) {
-        this.runAction(this.settings.taps[button]);
+      if (layer?.press?.(button) === true) {
+        return true;
       }
-      return used;
+      if (!isBindable(button) || (this.settings.taps[button] === "back" && this.isLeaving())) {
+        return false;
+      }
+      return this.perform(controlOf(button, this.situation(), this.settings).tap?.deed);
     },
     onHold: (action) => {
       this.cue("select");
-      this.runAction(action);
+      this.perform(meaningOf(action, this.situation())?.deed);
     },
     onShowHold: (button, action, durationMs) => {
-      this.ui.showHold(button, ACTIONS[action], durationMs);
+      const { label = "" } = meaningOf(action, this.situation()) ?? {};
+      this.ui.showHold(button, label, durationMs);
     },
     onEndHold: (completed) => this.ui.endHold(completed),
   });
@@ -243,6 +247,9 @@ export class Host implements HostApi {
       return;
     }
     this.handle(frame, seconds);
+    if (this.awake) {
+      this.ui.setStatus(this.top()?.status?.() ?? null);
+    }
   }
 
   /** The address bar can have focus while this window is still the one in use. */
@@ -282,13 +289,20 @@ export class Host implements HostApi {
     const wasAsleep = !this.awake;
     this.wake();
     this.reportUse();
-    if (wasAsleep && this.layers.length === 0 && (frame.step || frame.pressed.includes("a"))) {
-      // The first press only shows where focus is.
+    const now = performance.now();
+    if (
+      wasAsleep &&
+      this.layers.length === 0 &&
+      (frame.step || frame.pressed.some((button) => WAKING.has(button)))
+    ) {
+      // The first press only shows where focus is. A hold shows what is coming, so it may go on.
+      for (const button of frame.pressed) {
+        this.presses.press(button, now, true);
+      }
       void this.act({ type: "wake" });
       return;
     }
     this.ui.nudge();
-    const now = performance.now();
     for (const button of frame.pressed) {
       this.presses.press(button, now);
     }
@@ -306,9 +320,29 @@ export class Host implements HostApi {
     return this.layers.at(-1);
   }
 
-  private holdOf(button: Button): ActionId | null {
-    const action = isBindable(button) ? this.settings.holds[button] : "none";
-    return action === "none" ? null : action;
+  /** Where the user is, seen through any menu that is open. */
+  private situation(): Situation {
+    const layer = this.layers.findLast(({ place }) => place !== undefined);
+    return {
+      place: layer?.place ?? "page",
+      focus: this.focus,
+      inFrame: this.frames.length > 1,
+      player: this.player,
+      isVideoPage: this.playerLayer()?.isPage === true,
+    };
+  }
+
+  private playerLayer(): PlayerLayer | undefined {
+    return this.layers.find((layer) => layer instanceof PlayerLayer);
+  }
+
+  private isLeaving(): boolean {
+    return performance.now() - this.leftFullscreenAt < AFTER_FULLSCREEN_MS;
+  }
+
+  /** How long ago the player's state was read, in milliseconds. */
+  get playerAge(): number {
+    return performance.now() - this.playerReadAt;
   }
 
   private step({ dir, repeat, stick }: NonNullable<PadFrame["step"]>): void {
@@ -324,7 +358,7 @@ export class Host implements HostApi {
       return;
     }
     if (layer?.step) {
-      layer.step(dir, stick);
+      layer.step(dir, stick, repeat);
     } else {
       const started = performance.now();
       void this.act({ type: "move", dir }).then(() => {
@@ -378,8 +412,30 @@ export class Host implements HostApi {
 
   // Actions
 
-  private runAction(action: ActionId): void {
-    switch (action) {
+  /** True if the layer on top did it, which then hears of the release as well. */
+  private perform(deed: Deed | null | undefined): boolean {
+    if (!deed) {
+      return false;
+    }
+    if (deed === "exit-fullscreen") {
+      this.leftFullscreenAt = performance.now();
+    }
+    if (this.top()?.perform?.(deed) === true) {
+      return true;
+    }
+    this.performAnywhere(deed);
+    return false;
+  }
+
+  private performAnywhere(deed: Deed): void {
+    switch (deed) {
+      case "watch":
+        this.cue("open");
+        void this.watchVideo();
+        break;
+      case "hand-over":
+        this.togglePassthrough();
+        break;
       case "activate":
         this.cue("select");
         void this.act({ type: "activate" });
@@ -441,8 +497,20 @@ export class Host implements HostApi {
       case "new-tab":
         void this.tab({ type: "new" });
         break;
-      case "none":
+      default:
+        // The rest belong to a layer that has gone.
         break;
+    }
+  }
+
+  /** The page's video in full screen, from wherever focus is. */
+  private async watchVideo(): Promise<void> {
+    this.openPlayer({ isPage: false, fromPage: true });
+    const reply = await this.command({ type: "player", op: { type: "watch" } });
+    const layer = this.playerLayer();
+    if (reply?.outcome.type === "none" && layer?.fromPage) {
+      this.close(layer);
+      this.cue("edge");
     }
   }
 
@@ -484,7 +552,7 @@ export class Host implements HostApi {
       this.openLauncher();
       return;
     }
-    const remote = this.layers.find((layer) => layer instanceof PlayerLayer);
+    const remote = this.playerLayer();
     if (remote) {
       this.close(remote);
     }
@@ -525,7 +593,10 @@ export class Host implements HostApi {
       on: "Handheld",
       off: "Page",
     };
+    const { player } = this;
     const extras: Record<string, () => void> = {
+      float: () => void this.command({ type: "player", op: { type: "float" } }),
+      controls: () => this.openControls(),
       site: () => this.togglePassthrough(),
       settings: () => void this.tab({ type: "settings" }),
     };
@@ -546,6 +617,8 @@ export class Host implements HostApi {
               return typeof next === "string" && next ? next : undefined;
             },
           },
+          ...(player ? this.videoEntries(player) : []),
+          { id: "controls", icon: "buttons", label: "Controls" },
           {
             id: "site",
             icon: "pad",
@@ -556,8 +629,8 @@ export class Host implements HostApi {
         ],
         onChoose: (id) => {
           const action = ACTION_IDS.find((candidate) => candidate === id);
-          if (action) {
-            this.runAction(action);
+          if (action && action !== "none") {
+            this.performAnywhere(action);
           } else {
             extras[id]?.();
           }
@@ -567,14 +640,57 @@ export class Host implements HostApi {
     });
   }
 
+  private videoEntries({ speed, floating }: PlayerState): MenuEntry[] {
+    const times = (value: number): string => `${value}×`;
+    return [
+      {
+        id: "speed",
+        icon: "speed",
+        label: "Speed",
+        detail: times(speed),
+        adjust: async (by) => {
+          const reply = await this.command({ type: "player", op: { type: "speed", by } });
+          return reply?.player ? times(reply.player.speed) : undefined;
+        },
+      },
+      ...(floating === null
+        ? []
+        : [
+            {
+              id: "float",
+              icon: "float" as const,
+              label: "Picture in picture",
+              ...(floating ? { detail: "On" } : {}),
+            },
+          ]),
+    ];
+  }
+
+  private openControls(): void {
+    void this.withOverlays((kit) => {
+      const situation = this.situation();
+      this.open(
+        new ControlsLayer(this, kit, {
+          title: placeName(situation),
+          groups: controls(situation, this.settings),
+          onChoose: ({ deed }) => {
+            if (this.perform(deed)) {
+              this.top()?.release?.("a");
+            }
+          },
+        }),
+      );
+    });
+  }
+
   /** Once open, the remote stays through going in and out of fullscreen, until the user leaves it. */
-  private openPlayer(isPage = false): void {
-    if (this.layers.some((layer) => layer instanceof PlayerLayer)) {
+  private openPlayer(options: PlayerOptions = { isPage: false, fromPage: false }): void {
+    if (this.playerLayer()) {
       return;
     }
     this.remotePage = this.player?.page ?? this.remotePage;
     // Underneath anything the user has open: a video may only now have gone fullscreen.
-    this.layers.unshift(new PlayerLayer(this, isPage));
+    this.layers.unshift(new PlayerLayer(this, options));
     this.sendScroll(0, 0);
     this.refresh();
   }
@@ -712,7 +828,7 @@ export class Host implements HostApi {
         this.open(new AdjustLayer(this));
         break;
       case "player":
-        if (!this.layers.some((layer) => layer.name === "player")) {
+        if (!this.playerLayer()) {
           this.openPlayer();
           // A playing video is there to be paused. Feeds start theirs muted, which is not playing.
           const isPlaying = reply?.player && !reply.player.paused && !reply.player.muted;
@@ -781,41 +897,33 @@ export class Host implements HostApi {
     for (const candidate of this.layers) {
       candidate.onTop?.(candidate === layer);
     }
-    const prompts = layer ? layer.prompts() : this.pagePrompts();
     if (this.awake) {
-      this.ui.setPrompts(prompts, layer?.name === "player" && this.player?.fullscreen === true);
+      const isDescribed = !layer || layer.place !== undefined;
+      this.ui.setPrompts(
+        isDescribed ? prompts(this.situation(), this.settings) : (layer.prompts?.() ?? []),
+        layer?.place === "fullscreen",
+      );
     } else {
       this.ui.hide();
     }
   }
 
-  private pagePrompts(): Prompt[] {
-    const { taps } = this.settings;
-    const prompts: Prompt[] = [];
-    const add = (action: ActionId, label: string): void => {
-      const button = BINDABLE_BUTTONS.find((candidate) => taps[candidate] === action);
-      if (button) {
-        prompts.push({ glyphs: [button], label });
-      }
-    };
-    // Only what changes with the focus, and how to find the rest. The menu lists every button.
-    if (this.focus) {
-      add("activate", VERBS[this.focus.kind]);
-      if (this.focus.inside) {
-        add("back", "Step out");
-      } else if (this.focus.more) {
-        add("look-inside", "Look inside");
-      }
-    }
-    add("site-search", "Search");
-    add("menu", "Menu");
-    return prompts;
-  }
-
   private setPlayer(player: PlayerState | null): void {
+    const before = this.player;
     this.player = player;
-    const layer = this.layers.find((candidate) => candidate instanceof PlayerLayer);
+    this.playerReadAt = performance.now();
+    const layer = this.playerLayer();
+    const hasLeftFullscreen = before?.fullscreen === true && !player?.fullscreen;
+    if (hasLeftFullscreen) {
+      this.leftFullscreenAt = performance.now();
+    }
     if (!this.awake) {
+      return;
+    }
+    layer?.changed(before);
+    if (hasLeftFullscreen && layer?.fromPage) {
+      this.close(layer);
+      void this.command({ type: "player", op: { type: "leave" } }).then(() => this.refresh());
       return;
     }
     if (player?.fullscreen) {
@@ -831,7 +939,7 @@ export class Host implements HostApi {
       const isPage = player.remote === "main";
       if (!isPage || this.remotePage !== player.page) {
         this.remotePage = player.page;
-        this.openPlayer(isPage);
+        this.openPlayer({ isPage, fromPage: false });
         void this.command({ type: "player", op: { type: "focus" } });
       }
     }
@@ -908,7 +1016,7 @@ export class Host implements HostApi {
     if (layer instanceof KeyboardLayer && input === "keyboard") {
       this.close(layer);
     }
-    if (this.layers.some(({ name }) => name === "launcher" || name === "menu")) {
+    if (this.layers.some(({ name }) => ["launcher", "menu", "controls"].includes(name))) {
       return;
     }
     if (layer instanceof KeyboardLayer && input === "pointer") {

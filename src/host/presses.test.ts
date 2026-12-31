@@ -2,16 +2,18 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { type Button } from "../pad/buttons.ts";
 import { type ActionId } from "../shared/actions.ts";
+import { type HoldTime } from "../shared/settings.ts";
 import { type Layer } from "./layer.ts";
 import { CLOSE_HOLD_MS, HOLD_MS, HOLD_SHOWS_MS, PressTracker } from "./presses.ts";
 
-function harness(holds: Partial<Record<Button, ActionId>> = {}) {
+function harness(holds: Partial<Record<Button, ActionId>> = {}, holdTime: HoldTime = "normal") {
   const events: string[] = [];
   const layers: Layer[] = [];
   const tracker = new PressTracker({
     top: () => layers.at(-1),
     hasLayer: (layer) => layers.includes(layer),
     holdOf: (button) => holds[button] ?? null,
+    holdTime: () => holdTime,
     onTap: (button, layer) => {
       events.push(`tap:${button}:${layer?.name ?? "page"}`);
       return layer?.press?.(button) === true;
@@ -40,6 +42,35 @@ describe("PressTracker", () => {
       "end:true",
       "hold:launcher",
     ]);
+  });
+
+  test("the setting makes both holds shorter or longer", () => {
+    for (const [holdTime, scale] of [["short", 0.65] as const, ["long", 1.5] as const]) {
+      for (const [action, ms] of [
+        ["launcher", HOLD_MS] as const,
+        ["close-tab", CLOSE_HOLD_MS] as const,
+      ]) {
+        const { tracker, events } = harness({ y: action }, holdTime);
+        tracker.press("y", 0);
+        tracker.tick(ms * scale - 1);
+        expect(events).not.toContain(`hold:${action}`);
+        tracker.tick(ms * scale);
+        expect(events).toContain(`hold:${action}`);
+      }
+    }
+  });
+
+  test("a press that wakes the pad can be held, but does nothing as a tap", () => {
+    const { tracker, events } = harness({ y: "launcher" });
+    tracker.press("y", 0, true);
+    tracker.press("a", 0, true);
+    tracker.tick(50);
+    tracker.release("y");
+    tracker.release("a");
+    expect(events).toEqual([]);
+    tracker.press("y", 100, true);
+    tracker.tick(100 + HOLD_MS);
+    expect(events).toContain("hold:launcher");
   });
 
   test("releasing during a hold cancels the ring and still fires a tap", () => {

@@ -75,6 +75,16 @@ async function toggleBookmark(tab: chrome.tabs.Tab): Promise<void> {
   }
 }
 
+/** Closes a tab that another one opened. Answers whether it did. */
+async function returnToOpener({ id, openerTabId }: chrome.tabs.Tab): Promise<boolean> {
+  if (id === undefined || openerTabId === undefined) {
+    return false;
+  }
+  await chrome.tabs.update(openerTabId, { active: true });
+  await chrome.tabs.remove(id);
+  return true;
+}
+
 /** `from` is the tab that asked. Without one, as in a rescue, the active tab is meant. */
 export async function runTabAction(
   action: TabAction,
@@ -96,6 +106,10 @@ export async function runTabAction(
       break;
     case "reopen":
       await chrome.sessions.restore();
+      break;
+    case "go-back":
+      // Rejects when there is no page to go back to.
+      await chrome.tabs.goBack(tab.id).catch(() => returnToOpener(tab));
       break;
     case "new":
       await chrome.tabs.create({
@@ -127,12 +141,7 @@ export async function runTabAction(
       await search(action.query, action.background ?? false, tab);
       break;
     case "return-to-opener":
-      if (tab.openerTabId === undefined) {
-        return false;
-      }
-      await chrome.tabs.update(tab.openerTabId, { active: true });
-      await chrome.tabs.remove(tab.id);
-      return true;
+      return returnToOpener(tab);
     case "went": {
       const ahead = action.isNew ? 0 : await pagesAhead(tab.id);
       await chrome.storage.session.set({ [aheadKey(tab.id)]: Math.max(0, ahead - action.by) });

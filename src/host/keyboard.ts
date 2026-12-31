@@ -4,7 +4,7 @@ import { type PadFrame } from "../pad/reader.ts";
 import { type TextOp, type TextState } from "../shared/messages.ts";
 import { FocusList } from "./focus-list.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { h, type Prompt } from "./ui.ts";
+import { h } from "./ui.ts";
 
 const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"];
 const SYMBOLS = ["1234567890", "@#$%&*-+()", "!\"':;/\\_=~", "[]{}<>|^€£"];
@@ -54,10 +54,6 @@ export class KeyboardLayer implements Layer {
     this.host.ui.keyboardParent().append(this.board);
     this.render();
     void this.host.command({ type: "make-room", bottom: this.board.offsetHeight + 24 });
-  }
-
-  prompts(): Prompt[] {
-    return [];
   }
 
   press(button: Button): boolean {

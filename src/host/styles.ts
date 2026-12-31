@@ -11,11 +11,14 @@ export const HOST_STYLES = `
 dialog.layer { pointer-events: auto; }
 dialog.layer::backdrop { background: #05070c8c; }
 .bar {
-  position: absolute; right: calc(10 * var(--u)); bottom: calc(10 * var(--u)); max-width: calc(100vw - 20px);
+  position: absolute; display: flex; gap: calc(16 * var(--u)); align-items: center; right: calc(10 * var(--u)); bottom: calc(10 * var(--u)); max-width: calc(100vw - 20px);
   padding: calc(7 * var(--u)) calc(13 * var(--u)); border-radius: calc(19 * var(--u));
   background: #0b0d12c7; opacity: 0; transition: opacity 180ms;
 }
 .bar.on { opacity: 1; }
+.status { display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(13.5 * var(--u)); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status[hidden] { display: none; }
+.status .art { width: 1.15em; height: 1.15em; }
 .prompts { display: flex; gap: calc(13 * var(--u)); align-items: center; white-space: nowrap; font-size: calc(13.5 * var(--u)); }
 .prompt { display: flex; gap: calc(8 * var(--u)); align-items: center; }
 .slot { display: block; flex: none; min-width: calc(23 * var(--u)); height: calc(23 * var(--u)); }
@@ -55,6 +58,23 @@ dialog.layer::backdrop { background: #05070c8c; }
 .item button { display: grid; place-items: center; width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin: calc(-4 * var(--u)) 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .item button .art { width: 1em; height: 1em; }
 .item button + .detail { min-width: 3.2em; margin: 0 calc(-8 * var(--u)); text-align: center; font-variant-numeric: tabular-nums; }
+/* As large as fits, so it never has to scroll however large everything else is set. */
+.controls {
+  --c: min(var(--u), 100vw / 980, 100vh / 620);
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 100vw; max-height: 100vh; overflow: auto; scrollbar-width: none;
+  padding: calc(22 * var(--c)) calc(26 * var(--c)) calc(26 * var(--c)); border-radius: calc(20 * var(--c)); outline: 0; pointer-events: auto;
+  background: #14171ff7; box-shadow: 0 calc(12 * var(--c)) calc(44 * var(--c)) #000a; animation: arrive 130ms cubic-bezier(.2,.8,.2,1);
+}
+.controls h2 { margin: 0 0 calc(10 * var(--c)) calc(8 * var(--c)); font-size: calc(24 * var(--c)); font-weight: 680; }
+.control-groups { display: flex; gap: calc(34 * var(--c)); align-items: start; }
+.control-group { display: grid; grid-template-columns: auto auto; column-gap: calc(8 * var(--c)); grid-auto-rows: calc(56 * var(--c)); align-items: center; }
+.control-group.with-holds { grid-template-columns: auto auto auto; }
+.control-group > :nth-child(-n + 2), .how { align-self: end; }
+.how { padding: 0 calc(12 * var(--c)) calc(10 * var(--c)); color: var(--dim); font-size: calc(16 * var(--c)); font-weight: 650; }
+.which { display: flex; gap: calc(5 * var(--c)); padding: 0 calc(6 * var(--c)); justify-content: center; }
+.which .slot, .which .glyph { min-width: 0; height: calc(34 * var(--c)); }
+.does { padding: calc(9 * var(--c)) calc(12 * var(--c)); font-size: calc(20 * var(--c)); white-space: nowrap; }
+.does.item { border-radius: calc(10 * var(--c)); }
 .launcher {
   position: absolute; left: 50%; top: calc(18 * var(--u)); translate: -50% 0; display: flex; flex-direction: column; overflow: hidden;
   width: min(calc(760 * var(--u)), 95vw); max-height: calc(100vh - 36 * var(--u)); animation: arrive 130ms cubic-bezier(.2,.8,.2,1);

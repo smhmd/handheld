@@ -1,8 +1,8 @@
-import { type Button, type Direction } from "../pad/buttons.ts";
+import { type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
 import { type AgentCommand } from "../shared/messages.ts";
+import { type Deed } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { type Prompt } from "./ui.ts";
 
 const SPEED = 1100;
 /** Light tilts stay slow enough for small targets. */
@@ -36,6 +36,7 @@ type TrackState =
  */
 export class CursorLayer implements Layer {
   readonly name = "cursor";
+  readonly place = "cursor";
   readonly scrolls = true;
   readonly holds = true;
   private readonly host: HostApi;
@@ -57,16 +58,9 @@ export class CursorLayer implements Layer {
     this.draw();
   }
 
-  prompts(): Prompt[] {
-    return [
-      { glyphs: ["a"], label: "Click" },
-      { glyphs: ["r3"], label: "Done" },
-    ];
-  }
-
-  press(button: Button): boolean {
-    switch (button) {
-      case "a":
+  perform(deed: Deed): boolean {
+    switch (deed) {
+      case "click":
         this.host.cue("select");
         if (this.track.mode !== "free") {
           void this.host.act({ type: "activate" });
@@ -75,11 +69,10 @@ export class CursorLayer implements Layer {
         this.track.down = true;
         this.point("down");
         break;
-      case "x":
+      case "right-click":
         this.point("context");
         break;
-      case "b":
-      case "r3":
+      case "leave-cursor":
         this.leave();
         break;
       default:
@@ -89,8 +82,8 @@ export class CursorLayer implements Layer {
     return true;
   }
 
-  release(button: Button): void {
-    if (button === "a" && this.track.mode === "free" && this.track.down) {
+  release(): void {
+    if (this.track.mode === "free" && this.track.down) {
       this.track.down = false;
       void this.host.act(this.command("up"));
       this.draw();
