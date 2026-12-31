@@ -30,6 +30,8 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Region**: a part of the page that moves by itself: a shelf that scrolls sideways, a panel, a header that stays.
 
+**Panel**: something laid over the page beside what opened it. Going that way goes into it, whatever is level with the focus.
+
 **Lane**: the column or row the user is travelling in. Passing something wider does not change it.
 
 **Repair**: a press the check of a map had to redirect so that every stop can be reached. Always a flaw in the map.

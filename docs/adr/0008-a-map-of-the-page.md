@@ -11,6 +11,7 @@ Things to know when changing it:
 - A move along the layout must really lead further that way. The next part of a layout can begin before the last one ends, and holding down then went round in circles. `nav.fuzz.test.ts` holds this for random layouts.
 - Turning back retraces the moves themselves, not the map.
 - After a survey, while the browser is idle, the check follows every press from every stop on screen. A stop that cannot be reached or left gets a press redirected to it, a **repair**. Every repair is a flaw in the map, and `vpx e2e/bench/run.ts` counts them.
+- A **panel** laid over the page, such as what an icon opened beside itself, is a region too (`src/agent/panels.ts`): placed out of the flow, with a background or shadow, on top wherever it is hit, and hiding something. Its own box counts. If it lies straight that way, nearer than any stop that does, a press goes into it, although nothing in it may be level with where focus is. What it hides is not there to go to. Measured for every column and for every bar that stays on screen as well: fewer trips arrive, so it holds for panels only.
 - Up and down, what floats over a page comes after all of the page. Endless pages have no after, so View goes to it as well. A repair may break that only where the page has no more to scroll.
 
 ## What counts as one stop
