@@ -55,6 +55,28 @@ async function closeWelcome(context: BrowserContext): Promise<void> {
   await welcome.close();
 }
 
+/**
+ * Whoever is at this computer may be using a real controller meanwhile, and every page sees it. On
+ * our own pages it is taken away here, and on test pages by a header.
+ */
+async function hideRealPads(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (location.protocol !== "chrome-extension:") {
+      return;
+    }
+    navigator.getGamepads = () => [];
+    addEventListener(
+      "gamepadconnected",
+      (event) => {
+        if (event.isTrusted) {
+          event.stopImmediatePropagation();
+        }
+      },
+      true,
+    );
+  });
+}
+
 /** Leaves the next test what a new profile would: one blank tab and nothing stored. */
 async function reset(context: BrowserContext): Promise<void> {
   const blank = await context.newPage();
@@ -90,6 +112,7 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
       });
       try {
         await closeWelcome(context);
+        await hideRealPads(context);
         await provide(context);
       } finally {
         await context.close();
@@ -127,9 +150,13 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
     let site: Site = {};
     const server = http.createServer((req, res) => {
       const html = site[req.url ?? "/"];
+      const asksForPads = Object.values(site).some((page) => page.includes("getGamepads"));
       res.writeHead(html === undefined ? 404 : 200, {
         "content-type": "text/html; charset=utf-8",
         connection: "close",
+        // Real controllers only. The fake one takes the place of what this forbids. Sites that ask
+        // for the pad themselves have to be allowed to, in frames too.
+        ...(asksForPads ? {} : { "permissions-policy": "gamepad=()" }),
       });
       res.end(html);
     });
