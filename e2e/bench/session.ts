@@ -21,9 +21,10 @@ interface Box {
   bottom: number;
 }
 
-/** A trip that did not arrive, and where each press led. */
-export interface Failure {
+/** One trip, and where each press led. */
+export interface Trip {
   trip: string;
+  hasArrived: boolean;
   trail: string[];
 }
 
@@ -43,7 +44,7 @@ export interface BenchResult {
   reversed: number;
   times: number[];
   clickable: number;
-  failures: Failure[];
+  journeys: Trip[];
 }
 
 const CLICKABLE =
@@ -174,7 +175,6 @@ export async function runSessions(
   seed: number,
   trips: number,
 ): Promise<BenchResult> {
-  const next = random(seed);
   const result: BenchResult = {
     trips: 0,
     arrived: 0,
@@ -187,7 +187,7 @@ export async function runSessions(
     reversed: 0,
     times: [],
     clickable: 0,
-    failures: [],
+    journeys: [],
   };
   const focused = (): Element | null => {
     const focus = field(agent, "focus");
@@ -323,6 +323,8 @@ export async function runSessions(
   await agent.run({ type: "wake" });
   await rest();
   for (let trip = 0; trip < trips; trip += 1) {
+    // Every version gets the same trips, whatever happened on the ones before.
+    const next = random(seed * 1000 + trip);
     const here = focused();
     const isFar = trip % 3 === 2;
     const all = visible();
@@ -422,23 +424,20 @@ export async function runSessions(
         await press(dir);
       }
     }
-    if (isThere(goal)) {
+    const hasArrived = isThere(goal);
+    if (hasArrived) {
       result.arrived += 1;
       result.presses += count;
-    } else {
-      result.failures.push({
-        trip: `to ${nameOf(goal)} ${spot(boxOf(goal))} from ${here ? nameOf(here) : "nothing"}`,
-        trail,
-      });
-      const { x, y } = middle(boxOf(goal));
-      if (y > 0 && y < innerHeight) {
-        await agent.run({ type: "focus-at", x, y });
-      } else {
-        goal.scrollIntoView({ block: "center" });
-        await agent.run({ type: "focus-at", ...middle(boxOf(goal)) });
-      }
-      await rest();
     }
+    result.journeys.push({
+      trip: `to ${nameOf(goal)} ${spot(boxOf(goal))} from ${here ? nameOf(here) : "nothing"}`,
+      hasArrived,
+      trail,
+    });
+    // The next trip starts from here, and from the same view of the page.
+    goal.scrollIntoView({ block: "center", behavior: "instant" });
+    await agent.run({ type: "focus-at", ...middle(boxOf(goal)) });
+    await rest();
   }
   return result;
 }

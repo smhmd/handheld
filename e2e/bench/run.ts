@@ -21,7 +21,7 @@ import { SITES } from "./sites.ts";
  *   vpx e2e/bench/run.ts --thorough       three times as many trips
  *   vpx e2e/bench/run.ts --profile        also what each function costs per press
  *
- * Failed trips, press by press, are in .temp/bench/result-<version>.json.
+ * Every trip, press by press, is in .temp/bench/result-<version>.json.
  */
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -232,7 +232,7 @@ async function measure(browser: Browser, file: string, script: string): Promise<
 }
 
 function merge(results: BenchResult[]): BenchResult {
-  const sum = (key: Exclude<keyof BenchResult, "times" | "failures">): number =>
+  const sum = (key: Exclude<keyof BenchResult, "times" | "journeys">): number =>
     results.reduce((total, result) => total + result[key], 0);
   return {
     trips: sum("trips"),
@@ -246,7 +246,7 @@ function merge(results: BenchResult[]): BenchResult {
     reversed: sum("reversed"),
     clickable: Math.max(...results.map(({ clickable }) => clickable)),
     times: results.flatMap(({ times }) => times),
-    failures: results.flatMap(({ failures }) => failures),
+    journeys: results.flatMap(({ journeys }) => journeys),
   };
 }
 
@@ -330,7 +330,7 @@ try {
       fs.writeFileSync(
         path.join(temp, `result-${name}.json`),
         JSON.stringify(
-          all.map(({ failures }, index) => ({ page: rows[index], failures })),
+          all.map(({ journeys }, index) => ({ page: rows[index], journeys })),
           null,
           2,
         ),
