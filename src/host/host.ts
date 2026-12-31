@@ -93,7 +93,7 @@ export class Host implements HostApi {
 
   private readonly agent: Agent;
   private readonly startPage: boolean;
-  private readonly reader = new PadReader(performance.now());
+  private readonly reader = new PadReader();
   private readonly feedback = new Feedback();
   private readonly mouse = new MousePointer();
   private readonly layers: Layer[] = [];
@@ -206,7 +206,7 @@ export class Host implements HostApi {
   onPadConnected(padId: string): void {
     if (!this.awake && !this.isPassthrough()) {
       // Browsers only show a pad once something is pressed. That press has done its job.
-      this.reader.restart(performance.now());
+      this.reader.restart();
       this.resume({ awake: true, padId, isClosing: false, hasCursor: false });
     }
     this.startPolling();
@@ -224,7 +224,7 @@ export class Host implements HostApi {
   }
 
   private restartInput(): void {
-    this.reader.restart(performance.now());
+    this.reader.restart();
     this.refreshWindowFocus();
     this.startPolling();
   }

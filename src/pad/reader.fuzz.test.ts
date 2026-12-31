@@ -8,10 +8,12 @@ import { PadReader, type PadState } from "./reader.ts";
 test("random input never doubles, invents or loses a press", () => {
   for (let seed = 1; seed <= 300; seed += 1) {
     const next = random(seed);
-    const reader = new PadReader(0);
+    const reader = new PadReader();
     const held = new Set<Button>();
     const reported = new Set<Button>();
     const options = { deadzone: 0.15, swapConfirm: false };
+    // Without a pad at first, so that whatever is down on the first reading is a press.
+    reader.read([null], 0, options);
     let now = 1000;
     let chorded = false;
     // Collected, and asserted once: an assertion for every frame would take most of the time.

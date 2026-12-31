@@ -64,7 +64,7 @@ export function applyDeadzone(x: number, y: number, deadzone: number): Stick {
 
 /** Inputs already held right after a page/tab appears are drained until released. */
 type CarryOverState =
-  | { phase: "fresh"; startedAt: number }
+  | { phase: "fresh"; until: number }
   | { phase: "draining"; buttons: Set<Button>; stick: boolean }
   | { phase: "ready" };
 
@@ -84,16 +84,20 @@ export class PadReader {
   private chord: ChordState = { phase: "idle" };
   private repeat: RepeatState = { phase: "idle" };
 
-  constructor(now: number) {
-    this.carryOver = { phase: "fresh", startedAt: now };
+  /** `until`: as in `restart`. */
+  constructor(until = Infinity) {
+    this.carryOver = { phase: "fresh", until };
   }
 
-  /** Call when the page becomes visible or gains focus: held buttons belong to what came before. */
-  restart(now: number): void {
+  /**
+   * Call when the page becomes visible or gains focus: held buttons belong to what came before,
+   * however late a slow page gets around to reading them. `until` is for when that is not certain.
+   */
+  restart(until = Infinity): void {
     this.index = null;
     this.down.clear();
     this.stickDir = null;
-    this.carryOver = { phase: "fresh", startedAt: now };
+    this.carryOver = { phase: "fresh", until };
     this.chord = { phase: "idle" };
     this.repeat = { phase: "idle" };
   }
@@ -101,7 +105,9 @@ export class PadReader {
   read(pads: readonly (PadState | null)[], now: number, options: ReaderOptions): PadFrame | null {
     const pad = this.choose(pads);
     if (!pad) {
-      this.restart(now);
+      // Browsers show a pad once something is pressed. Soon after, that is a button held since
+      // before this page showed. Later, it is meant for this page.
+      this.restart(now + CARRY_OVER_MS);
       return null;
     }
 
@@ -164,7 +170,7 @@ export class PadReader {
   ): { usableLeft: Stick; ltIgnored: boolean; rtIgnored: boolean } {
     if (this.carryOver.phase === "fresh") {
       const stickHeld = left.x !== 0 || left.y !== 0;
-      if (now - this.carryOver.startedAt < CARRY_OVER_MS && (held.size > 0 || stickHeld)) {
+      if (now < this.carryOver.until && (held.size > 0 || stickHeld)) {
         this.carryOver = { phase: "draining", buttons: new Set(held), stick: stickHeld };
       } else {
         this.carryOver = { phase: "ready" };

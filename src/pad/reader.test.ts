@@ -15,7 +15,7 @@ function pad(down: Button[] = [], axes = [0, 0, 0, 0], index = 0): PadState {
 
 /** A reader on a page that has been open long enough for presses to be new. */
 function settled(): PadReader {
-  const reader = new PadReader(0);
+  const reader = new PadReader();
   reader.read([pad()], 1000, options);
   return reader;
 }
@@ -29,12 +29,20 @@ describe("presses", () => {
   });
 
   test("the press that reveals the pad on a settled page counts", () => {
-    const reader = new PadReader(0);
+    const reader = new PadReader();
+    expect(reader.read([null], 1000, options)).toBeNull();
     expect(reader.read([pad(["a"])], 5000, options)?.pressed).toEqual(["a"]);
   });
 
+  test("what is down at the first reading is left over, however late a slow page reads", () => {
+    const reader = new PadReader();
+    expect(reader.read([pad(["a"])], 5000, options)?.pressed).toEqual([]);
+    expect(reader.read([pad()], 5010, options)?.released).toEqual([]);
+    expect(reader.read([pad(["a"])], 5020, options)?.pressed).toEqual(["a"]);
+  });
+
   test("a button held across a page change is ignored until pressed again", () => {
-    const reader = new PadReader(0);
+    const reader = new PadReader();
     expect(reader.read([pad(["rb"])], 50, options)?.pressed).toEqual([]);
     expect(reader.read([pad(["rb"])], 900, options)?.pressed).toEqual([]);
     expect(reader.read([pad()], 910, options)?.released).toEqual([]);
@@ -42,7 +50,7 @@ describe("presses", () => {
   });
 
   test("a quick fresh press right after a page change is not swallowed", () => {
-    const reader = new PadReader(0);
+    const reader = new PadReader();
     expect(reader.read([pad(["rb"])], 20, options)?.pressed).toEqual([]);
     expect(reader.read([pad()], 50, options)?.released).toEqual([]);
     expect(reader.read([pad(["rb"])], 100, options)?.pressed).toEqual(["rb"]);

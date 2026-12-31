@@ -1,7 +1,7 @@
 import { PressTracker } from "../host/presses.ts";
 import { type Button } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
-import { PadReader, type PadState } from "../pad/reader.ts";
+import { CARRY_OVER_MS, PadReader, type PadState } from "../pad/reader.ts";
 import { type OffscreenPush, type TabAction } from "../shared/messages.ts";
 import { DEFAULT_SETTINGS } from "../shared/settings.ts";
 
@@ -28,7 +28,7 @@ export class Rescue {
     now: number,
     settings: RescueSettings = DEFAULT_SETTINGS,
   ) {
-    this.reader = new PadReader(now);
+    this.reader = new PadReader(now + CARRY_OVER_MS);
     this.settings = settings;
     this.presses = new PressTracker({
       top: () => undefined,
