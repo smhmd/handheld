@@ -737,7 +737,7 @@ export class Agent {
     if (this.controls) {
       this.keepControlsShown();
     }
-    let isFresh = this.look();
+    const isFresh = this.look();
     if (!this.showFocus()) {
       return this.landOnScreen(dir);
     }
@@ -745,7 +745,6 @@ export class Agent {
     if (!isFresh && (this.planner.isSurprised || decision.type === "bump")) {
       // Something is not as surveyed. Look again before going elsewhere, or giving up.
       this.surveyor.forget();
-      isFresh = true;
       decision = this.planner.decide(dir, this.here());
     }
     switch (decision.type) {
