@@ -207,7 +207,10 @@ export class Surveyor {
       }
       this.groups.set(element, group);
     }
-    const map = buildMap(stops.map(placeOf), outline);
+    const map = buildMap(
+      stops.map(({ rect }) => rect),
+      outline,
+    );
     return { stops, map, indexOf };
   }
 
@@ -330,20 +333,6 @@ export class Surveyor {
 function isTopBar(element: Element, position: string): boolean {
   const { top, bottom } = element.getBoundingClientRect();
   return position === "sticky" ? bottom < innerHeight : top <= 0 && bottom < innerHeight * 0.3;
-}
-
-/**
- * Where a stop is on the map. The box around a link that wraps covers other words on both lines, so
- * such a link counts as its longest part.
- */
-function placeOf({ element, rect, isLoose }: Card): Rect {
-  if (!isLoose || getComputedStyle(element).display !== "inline") {
-    return rect;
-  }
-  const [longest, second] = [...element.getClientRects()]
-    .map(toRect)
-    .toSorted((a, b) => b.right - b.left - (a.right - a.left));
-  return longest && second ? longest : rect;
 }
 
 function scrollOf(element: Element): { x: number; y: number } {
