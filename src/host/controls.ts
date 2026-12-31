@@ -86,6 +86,7 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   button: "Select",
   text: "Type",
   "text-block": "Look inside",
+  group: "Open",
   toggle: "Toggle",
   select: "Choose",
   slider: "Adjust",

@@ -243,7 +243,8 @@ export function nameOf(element: Element): string {
   return name.replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-const POST = "article, [role=article]";
+/** What pages mark as a post. */
+export const POST = "article, [role=article]";
 /** How many wrappers of its own a post may have within its feed. */
 const POST_WRAPPERS = 4;
 

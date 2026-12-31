@@ -15,6 +15,7 @@ import {
   cardRect,
   centralCard,
   findCards,
+  type Holds,
   type Card,
   firstStop,
 } from "./cards.ts";
@@ -196,8 +197,9 @@ export class Agent {
     return this.state.mode === "player-controls" ? this.state.container : null;
   }
 
-  private get isText(): boolean {
-    return this.state.mode === "card" && this.state.isText;
+  /** What A goes into here, rather than pressing it. */
+  private get holds(): Holds | null {
+    return this.state.mode === "card" ? this.state.holds : null;
   }
 
   constructor(emit: (event: AgentEvent) => void) {
@@ -285,14 +287,15 @@ export class Agent {
       return null;
     }
     if (!inPassing) {
-      const whole = this.inside || this.isText ? null : this.card;
+      const whole = this.inside || this.holds ? null : this.card;
       this.hasMore = whole !== null && this.controlsIn(whole).length > 0;
       this.canClose = whatIsOpen(this.focus) !== null;
     }
     return {
       ...describe(this.focus),
-      ...(this.isText ? { kind: "text-block" as const } : {}),
-      more: this.hasMore && this.card !== null && !this.inside && !this.isText,
+      ...(this.holds === "text" ? { kind: "text-block" as const } : {}),
+      ...(this.holds === "actions" ? { kind: "group" as const } : {}),
+      more: this.hasMore && this.card !== null && !this.inside && !this.holds,
       inside: this.inside !== null,
       closes: this.canClose,
     };
@@ -599,7 +602,7 @@ export class Agent {
         card: card.element,
         element,
         player: target.player ?? null,
-        isText: card.isText === true,
+        holds: card.holds ?? null,
       };
     } else if (this.state.mode === "inside" && cardHolds(this.state.card, element)) {
       this.state = {
@@ -646,8 +649,8 @@ export class Agent {
     this.settling = window.setTimeout(() => {
       const { focus } = this;
       if (focus?.isConnected && this.awake) {
-        // A stretch of text is not one of its links, so none of them is hovered.
-        this.hover.move(this.player || this.isText ? null : focus, center(rectOf(focus)));
+        // A text is not one of its links, nor a row one of its buttons, so none of them is hovered.
+        this.hover.move(this.player || this.holds ? null : focus, center(rectOf(focus)));
         // Which can open a menu with nothing but styles, so that no change is reported.
         this.surveyor.forget();
         // Previews can vanish as the pointer leaves what opened them, taking the focus along.
@@ -846,7 +849,12 @@ export class Agent {
     const { from, lane } = step;
     const card =
       from.mode === "card"
-        ? { element: from.card, rect: cardRect(from.card), main: target, isText: from.isText }
+        ? {
+            element: from.card,
+            rect: cardRect(from.card),
+            main: target,
+            ...(from.holds ? { holds: from.holds } : {}),
+          }
         : null;
     const outcome = this.arrive(target, card, from.mode === "inside" ? from : undefined);
     this.trail = this.trail.slice(0, -1);
@@ -873,8 +881,9 @@ export class Agent {
       return NONE;
     }
     const whole = this.card ?? cardAround(focus);
-    const first = this.isText
-      ? this.present().find(({ item }) => item === focus)
+    const last = this.holds && whole && this.surveyor.lastWithin(whole);
+    const first = this.holds
+      ? this.present().find(({ item }) => item === (last ?? focus))
       : whole && this.controlsIn(whole)[0];
     if (!whole || !first) {
       // Nothing smaller in here. What a right click would do is the next best "more".
@@ -1125,7 +1134,7 @@ export class Agent {
       return landed === MOVED ? landed : { type: "edge" };
     }
     this.ring.play("press");
-    if (this.isText) {
+    if (this.holds) {
       return this.lookInside();
     }
     if (this.player) {
