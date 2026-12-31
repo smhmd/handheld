@@ -36,6 +36,8 @@ test("the player is one target, with play and seek on the pad", async ({
   const pad = await connectPad(page);
   await play(page, pad);
   expect(await pad.hud()).toContain("Pause");
+  // Beside the video's time, which goes on by itself.
+  await expect.poll(() => pad.hud()).toMatch(/0:0[1-4] \/ 2:00/);
   await pad.tap("right", 2);
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(19);
   await pad.tap("left");
@@ -43,8 +45,19 @@ test("the player is one target, with play and seek on the pad", async ({
   await pad.tap("a");
   await expect.poll(async () => (await state(page)).paused).toBe(true);
   await expect.poll(() => pad.hud()).toContain("Play");
+  // Holding goes on seeking.
+  const { time } = await state(page);
+  await pad.down("right");
+  await page.waitForTimeout(900);
+  await pad.up("right");
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(time + 13);
+  // The ring went into the video, and comes back out of it.
+  const seen = pad.watchRing(500);
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
+  const boxes = (await seen).filter((box) => box !== null);
+  expect(boxes[0]?.height).toBeGreaterThan(100);
+  expect(boxes.at(-1)?.height).toBeLessThan(60);
 });
 
 test("a page that is about a video opens the remote without a press", async ({
@@ -94,20 +107,28 @@ test("fullscreen uses the site's own button, and B leaves it", async ({
   await play(page, pad);
   await pad.tap("view");
   await expect.poll(async () => (await state(page)).full).toBe("shell");
-  await expect.poll(() => pad.hud()).toContain("Exit fullscreen");
+  await expect.poll(() => pad.hud()).toContain("Exit full screen");
   // In fullscreen the whole pad belongs to the video.
   await pad.tap("rb");
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(29);
   await pad.sticks({ ry: 1 });
   await expect.poll(async () => (await state(page)).volume).toBeLessThan(0.7);
   await pad.sticks({});
-  await pad.tap("b");
+  await pad.tap("r3");
+  await expect.poll(() => page.evaluate("document.querySelector('video').muted")).toBe(true);
+  // Pressed twice by accident, B still only leaves full screen.
+  await pad.tap("b", 2);
   await expect.poll(async () => (await state(page)).full).toBeNull();
+  await expect.poll(() => pad.hud()).toContain("Full screen");
+  expect(await pad.hud()).toContain("Captions");
   // And in and out again, without having to find the video each time.
   for (const full of ["shell", null, "shell", null]) {
     await pad.tap("view");
     await expect.poll(async () => (await state(page)).full).toBe(full);
   }
+  // Going on from the video as it is on the page, and not as it was in full screen.
+  await pad.tap("down");
+  await expect(page.locator("#next")).toBeFocused();
 });
 
 test("down reaches the site's controls and B returns to the remote", async ({
@@ -148,7 +169,7 @@ test("a page about a video is ready to seek before it plays, and again on coming
   expect((await state(page)).paused).toBe(true);
   // B gives the pad back to the page, with focus on the player.
   await pad.tap("b");
-  await expect.poll(() => pad.hud()).not.toContain("Fullscreen");
+  await expect.poll(() => pad.hud()).not.toContain("Captions");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
@@ -175,7 +196,7 @@ test("down from a video leads to what is below it, not beside it", async ({
   await pad.tap("down");
   // As on YouTube, where the video is not in the main part, focus started out beside it.
   await expect(page.locator("#side1")).toBeFocused();
-  await expect.poll(() => pad.hud()).toContain("Fullscreen");
+  await expect.poll(() => pad.hud()).toContain("Captions");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
@@ -195,4 +216,103 @@ test("walking past non-fullscreen player controls leaves the player and moves on
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
   await expect.poll(() => pad.hud()).not.toContain("Done");
+});
+
+test("View goes to the page's video from anywhere, and back to the same place", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const comments = Array.from(
+    { length: 12 },
+    (_, i) => `<p style="height:120px"><a id="c${i}" href="#c${i}">Comment ${i}</a></p>`,
+  ).join("");
+  const page = await openTestPage(site.replace("</main>", `${comments}</main>`));
+  await expect.poll(() => page.evaluate("document.querySelector('video').duration")).toBe(120);
+  const pad = await connectPad(page);
+  await pad.tap("down", 2);
+  await expect(page.locator("#next")).toBeFocused();
+  // Far enough for the video to be out of sight.
+  for (let press = 0; press < 20 && (await page.evaluate("scrollY < 700")); press += 1) {
+    await pad.tap("down");
+    await page.waitForTimeout(150);
+  }
+  await page.waitForTimeout(500);
+  const place = () => page.evaluate(() => [document.activeElement?.id, Math.round(scrollY)]);
+  const before = await place();
+  expect(before[0]).toMatch(/^c\d/);
+  await expect.poll(() => pad.hud()).toContain("Full screen");
+  for (const button of ["b", "view"] as const) {
+    await pad.tap("view");
+    await expect.poll(async () => (await state(page)).full).toBe("shell");
+    await expect.poll(() => pad.hud()).toContain("Exit full screen");
+    expect(await pad.ring()).toBeNull();
+    await pad.tap("right");
+    await pad.tap(button);
+    await expect.poll(async () => (await state(page)).full).toBeNull();
+    await expect.poll(() => pad.ring()).not.toBeNull();
+    await expect.poll(place).toEqual(before);
+    expect(await pad.hud()).toContain("Search");
+  }
+  expect((await state(page)).time).toBe(20);
+});
+
+test("X does not turn on captions right after there was something to skip", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    site
+      .replace(
+        '<button id="full"',
+        `<button aria-label="Captions" onclick="document.title='Captions'">CC</button><button id="skip" style="opacity:1">Skip intro</button><button id="full"`,
+      )
+      .replace("#bar:focus-within", "#bar"),
+  );
+  const pad = await connectPad(page);
+  await play(page, pad);
+  await expect.poll(() => pad.hud()).toContain("Skip intro");
+  await page.evaluate("skip.remove()");
+  await expect.poll(() => pad.hud()).not.toContain("Skip intro");
+  await pad.tap("x");
+  await page.waitForTimeout(1100);
+  await expect(page).toHaveTitle("Video");
+  await pad.tap("x");
+  await expect(page).toHaveTitle("Captions");
+});
+
+test("buttons keep the meaning they were given, and the menu has what has no button", async ({
+  context,
+  extensionId: _,
+  openTestPage,
+  connectPad,
+}) => {
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() =>
+    chrome.storage.local.set({ settings: { taps: { x: "activate", a: "look-inside" } } }),
+  );
+  const page = await openTestPage(site);
+  const pad = await connectPad(page);
+  await expect.poll(() => page.evaluate("document.querySelector('video').duration")).toBe(120);
+  await pad.tap("down");
+  await pad.tap("x");
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await pad.tap("x");
+  await expect.poll(async () => (await state(page)).paused).toBe(true);
+
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload");
+  await pad.tap("down", 2);
+  expect(await pad.menuFocus()).toBe("Speed");
+  await pad.tap("right", 2);
+  await expect.poll(() => pad.hud()).toContain("1.5×");
+  expect(await page.evaluate("document.querySelector('video').playbackRate")).toBe(1.5);
+  await pad.tap("b");
+  // Beside a page, the right stick is the cursor.
+  await pad.tap("r3");
+  await expect.poll(() => pad.hud()).toContain("Right click");
+  // Which full screen puts away.
+  await pad.tap("view");
+  await expect.poll(async () => (await state(page)).full).toBe("shell");
+  await expect.poll(() => pad.hud()).toContain("Exit full screen");
+  expect(await pad.hud()).not.toContain("Right click");
 });

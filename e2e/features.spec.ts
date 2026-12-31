@@ -1,8 +1,20 @@
 import { type Page } from "@playwright/test";
 
 import { expect, test } from "./extension.ts";
+import { type FakePad } from "./pad.ts";
 
 const active = (page: Page) => page.evaluate(() => document.activeElement?.id);
+/** Through the menu, wherever in it the entry is. */
+async function openControls(pad: FakePad): Promise<void> {
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).not.toBe("");
+  for (let press = 0; press < 8 && (await pad.menuFocus()) !== "Controls"; press += 1) {
+    await pad.tap("down");
+  }
+  await pad.tap("a");
+  await expect.poll(() => pad.hud()).toContain("Hold");
+}
+
 const links = `<main><p><a id="one" href="#1">One</a></p><p><a id="two" href="#2">Two</a></p></main>`;
 
 test.describe("typing", () => {
@@ -180,6 +192,41 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   await expect.poll(() => pad.menuFocus()).toBe("");
   // And the page was not clicked through it.
   expect(page.url()).not.toContain("#");
+});
+
+test("Controls lists what every button does here, and choosing a line does it", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(`<!doctype html><title>Menu</title>${links}`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await openControls(pad);
+  const list = await pad.hud();
+  for (const text of ["On this page", "Open", "Close tab", "Reopen tab", "Cursor", "Scroll"]) {
+    expect(list).toContain(text);
+  }
+  expect(await pad.menuFocus()).toBe("Open");
+  // Something held, without holding it. A has no hold, so beside it is the nearest one below.
+  await pad.tap("right");
+  expect(await pad.menuFocus()).toBe("Close tab");
+  await pad.tap("down", 2);
+  expect(await pad.menuFocus()).toBe("Launcher");
+  await pad.tap("a");
+  await expect.poll(() => pad.launcherText()).toBe("");
+  await pad.tap("b");
+
+  // It is about where the user is, and fits the screen however large it is set.
+  await pad.evaluate(`chrome.storage.local.set({ settings: { hudScale: 1.6 } })`);
+  await pad.tap("r3");
+  await openControls(pad);
+  expect(await pad.hud()).toContain("Right click");
+  const fits = await pad.evaluate(`[...document.querySelectorAll("handheld-ui")]
+    .map((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".controls")).filter(Boolean)
+    .every((list) => list.scrollHeight <= list.clientHeight && list.scrollWidth <= list.clientWidth)`);
+  expect(fits).toBe(true);
+  await pad.tap("b");
+  await expect.poll(() => pad.menuFocus()).toBe("");
 });
 
 test("Settings in the menu opens the options page", async ({
@@ -368,6 +415,10 @@ test.describe("tabs and going places", () => {
       await openTestPage(`<!doctype html><title>Shop</title><header><form onsubmit="event.preventDefault();history.pushState(null,'','?q='+q.value);list.innerHTML='<h3><a id=hit href=/1>Result</a></h3>'">
       <input id="q" type="search" aria-label="Search"></form></header><main id="list"><p>Welcome</p></main>`);
     const pad = await connectPad(page);
+    // The press that wakes the pad only shows where focus is.
+    await pad.tap("y");
+    await expect.poll(() => pad.ring()).not.toBeNull();
+    expect(await pad.keyboardIsOpen()).toBe(false);
     await pad.tap("y");
     await expect(page.locator("#q")).toBeFocused();
     await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
@@ -390,6 +441,14 @@ test.describe("tabs and going places", () => {
     await pad.tap("a");
     await expect(page).toHaveTitle("Two");
     await page.waitForTimeout(400);
+    // After the mouse was used, B shows where focus is before it does anything.
+    await page.mouse.move(300, 300);
+    await page.mouse.move(340, 330);
+    await expect.poll(() => pad.hud()).toBe("");
+    await pad.tap("b");
+    await expect.poll(() => pad.ring()).not.toBeNull();
+    await page.waitForTimeout(300);
+    await expect(page).toHaveTitle("Two");
     await pad.down("b");
     await expect.poll(() => pad.holdShown()).toContain("Close tab");
     await pad.up("b");

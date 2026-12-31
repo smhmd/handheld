@@ -244,7 +244,7 @@ export function controls(situation: Situation, settings: Bound): Control[][] {
   const both: Control = {
     glyphs: ["view", "menu"],
     tap: null,
-    hold: quiet("hand-over", "Give to the page"),
+    hold: quiet("hand-over", "Give controller to page"),
   };
   return [
     [...all.slice(0, ON_BAR), both],

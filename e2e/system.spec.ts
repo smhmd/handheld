@@ -126,9 +126,20 @@ test("browser pages, where extensions cannot run, get rescue controls", async ({
   const [worker] = context.serviceWorkers();
   const listening = () => worker?.evaluate(() => chrome.offscreen.hasDocument());
   await expect.poll(listening).toBe(false);
+  const sender = await context.newPage();
+  await sender.goto(`chrome-extension://${extensionId}/popup.html`);
   const page = await context.newPage();
+  await page.goto("about:blank");
   await page.goto("chrome://version");
   await expect.poll(listening).toBe(true);
-  await page.goto("about:blank");
+  // What the document that reads the pad there sends for B.
+  await sender.evaluate(() =>
+    chrome.runtime.sendMessage({
+      to: "worker",
+      type: "rescue-action",
+      action: { type: "go-back" },
+    }),
+  );
+  await expect(page).toHaveURL("about:blank");
   await expect.poll(listening).toBe(false);
 });

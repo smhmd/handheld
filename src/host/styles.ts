@@ -11,16 +11,17 @@ export const HOST_STYLES = `
 dialog.layer { pointer-events: auto; }
 dialog.layer::backdrop { background: #05070c8c; }
 .bar {
-  position: absolute; display: flex; gap: calc(16 * var(--u)); align-items: center; right: calc(10 * var(--u)); bottom: calc(10 * var(--u)); max-width: calc(100vw - 20px);
+  position: absolute; display: flex; gap: calc(17 * var(--u)); align-items: center; right: calc(10 * var(--u)); bottom: calc(10 * var(--u)); max-width: calc(100vw - 20px);
   padding: calc(7 * var(--u)) calc(13 * var(--u)); border-radius: calc(19 * var(--u));
-  background: #0b0d12c7; opacity: 0; transition: opacity 180ms;
+  background: #0b0d12eb; opacity: 0; transition: opacity 180ms;
 }
 .bar.on { opacity: 1; }
 .status { display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(13.5 * var(--u)); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .status[hidden] { display: none; }
 .status .art { width: 1.15em; height: 1.15em; }
-.prompts { display: flex; gap: calc(13 * var(--u)); align-items: center; white-space: nowrap; font-size: calc(13.5 * var(--u)); }
-.prompt { display: flex; gap: calc(8 * var(--u)); align-items: center; }
+.prompts { display: flex; gap: calc(17 * var(--u)); align-items: center; white-space: nowrap; font-size: calc(13.5 * var(--u)); }
+.prompt { display: flex; gap: calc(5 * var(--u)); align-items: center; }
+.prompt:has(.ring) { gap: calc(11 * var(--u)); }
 .slot { display: block; flex: none; min-width: calc(23 * var(--u)); height: calc(23 * var(--u)); }
 .key .slot { height: calc(21 * var(--u)); }
 .glyph { display: block; flex: none; height: calc(23 * var(--u)); }
@@ -60,7 +61,7 @@ dialog.layer::backdrop { background: #05070c8c; }
 .item button + .detail { min-width: 3.2em; margin: 0 calc(-8 * var(--u)); text-align: center; font-variant-numeric: tabular-nums; }
 /* As large as fits, so it never has to scroll however large everything else is set. */
 .controls {
-  --c: min(var(--u), 100vw / 980, 100vh / 620);
+  --c: min(1.24 * var(--u), 100vw / 980, 100vh / 600);
   position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 100vw; max-height: 100vh; overflow: auto; scrollbar-width: none;
   padding: calc(22 * var(--c)) calc(26 * var(--c)) calc(26 * var(--c)); border-radius: calc(20 * var(--c)); outline: 0; pointer-events: auto;
   background: #14171ff7; box-shadow: 0 calc(12 * var(--c)) calc(44 * var(--c)) #000a; animation: arrive 130ms cubic-bezier(.2,.8,.2,1);

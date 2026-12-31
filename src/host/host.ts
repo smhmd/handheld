@@ -505,6 +505,11 @@ export class Host implements HostApi {
 
   /** The page's video in full screen, from wherever focus is. */
   private async watchVideo(): Promise<void> {
+    // The cursor points at the page, which is about to be out of sight.
+    const [lowest] = this.layers;
+    if (lowest) {
+      this.close(lowest);
+    }
     this.openPlayer({ isPage: false, fromPage: true });
     const reply = await this.command({ type: "player", op: { type: "watch" } });
     const layer = this.playerLayer();

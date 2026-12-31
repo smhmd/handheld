@@ -6,6 +6,8 @@ Two rules came later, from use. Rows of one list are never skipped: a control at
 
 A wrong guess at what is a card then costs one extra press (X to look inside) and never hides anything.
 
-Taps act on the page and holds on the browser. A button with a hold can only act on release, so A, the bumpers and the stick clicks have none: they are used most, in bursts, or pressed by accident. Holds fill a ring around the button on the bar and can be let go of. At 450 ms people closed tabs by accident, so a hold takes 0.8 seconds, and closing a tab 1.3.
+Taps act on the page and holds on the browser. A button with a hold can only act on release, so A, the bumpers and the stick clicks have none: they are used most, in bursts, or pressed by accident. Holds fill a ring around the button on the bar and can be let go of. At 450 ms people closed tabs by accident, so a hold takes 0.8 seconds, and closing a tab 1.3. A setting makes both shorter (0.65 times) or longer (1.5 times).
+
+Holds could not be discovered, so the Controls list in the quick menu shows them all, and does what is chosen there without holding. A press that only wakes the pad does nothing as a tap, but can still be held, since a hold shows what is coming.
 
 Considered: moving through every control, faster when held (passes every small button on the way); a button that cycles through inputs (unpredictable, and slower as pages grow).

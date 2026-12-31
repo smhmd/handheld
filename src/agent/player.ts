@@ -40,6 +40,8 @@ function containerOf(video: HTMLVideoElement): Element {
   for (const parent of ancestors(video)) {
     const rect = toRect(parent.getBoundingClientRect());
     if (
+      // Behind it the page is laid out as if the video were not there, so sizes mean nothing.
+      container === document.fullscreenElement ||
       parent === document.body ||
       parent === document.documentElement ||
       postAround(parent) === parent ||

@@ -19,26 +19,28 @@ Names are Xbox ones. The prompts on screen follow your controller, and buttons c
 
 **A tap acts on the page. Holding acts on the browser.**
 
-| Input                | Tap                                 | Hold                                             |
-| -------------------- | ----------------------------------- | ------------------------------------------------ |
-| D-pad, left stick    | Move between items, or controls     | Repeats                                          |
-| Right stick, LT, RT  | Scroll, faster the further you push |                                                  |
-| A                    | Open, select                        |                                                  |
-| B                    | Close what is open, else go back    | Close tab                                        |
-| X                    | Look inside an item, and out again  | Open in new tab                                  |
-| Y                    | Search this site                    | Address and tabs                                 |
-| LB, RB               | Previous, next tab                  |                                                  |
-| View                 | Next part of the page               | New tab                                          |
-| Menu                 | Quick menu                          | Reopen closed tab                                |
-| Left stick, pressed  | Top of the page, and back           |                                                  |
-| Right stick, pressed | Cursor, on and off                  |                                                  |
-| View + Menu          |                                     | Give the controller to the page, or take it back |
+| Input                | Tap                                                           | Hold                                             |
+| -------------------- | ------------------------------------------------------------- | ------------------------------------------------ |
+| D-pad, left stick    | Move between items, or controls                               | Repeats                                          |
+| Right stick, LT, RT  | Scroll, faster the further you push                           |                                                  |
+| A                    | Open, select                                                  |                                                  |
+| B                    | Close what is open, else go back                              | Close tab                                        |
+| X                    | Look inside an item, and out again                            | Open in new tab                                  |
+| Y                    | Search this site                                              | Address and tabs                                 |
+| LB, RB               | Previous, next tab                                            |                                                  |
+| View                 | The page's video in full screen, or the next part of the page | New tab                                          |
+| Menu                 | Quick menu                                                    | Reopen closed tab                                |
+| Left stick, pressed  | Top of the page, and back                                     |                                                  |
+| Right stick, pressed | Cursor, on and off                                            |                                                  |
+| View + Menu          |                                                               | Give the controller to the page, or take it back |
+
+The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
 
 Moving goes from item to item: a video, a post, a story. To reach the small buttons on one, press X, or go sideways where nothing else is beside it. If there is no item that way, it takes any link or button that is, so a bump means there is nothing there.
 
 With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
 
-In a video, A plays and pauses, left and right seek, X is captions or Skip, View is fullscreen, and up goes to the site's own buttons. In fullscreen the bumpers seek 30 seconds, the triggers scrub, and the right stick is the volume. A page about one video opens these controls by itself; down goes on to the page.
+In a video, A plays and pauses, left and right seek (hold to go faster), X is captions or Skip, and up goes to the site's own buttons. The bar shows the time for as long as the pad is on the video. A page about one video starts there; down goes on to the page. From anywhere on such a page View fills the screen with the video, and View or B brings you back to where you were. In full screen the bumpers seek 30 seconds, the triggers scrub, and the right stick is the volume, or mutes when pressed. Speed and picture in picture are in the quick menu.
 
 On the on-screen keyboard, X deletes, Y is space, LB and RB move the caret, LT is shift, RT symbols and Menu is enter.
 
@@ -46,7 +48,7 @@ Cloud gaming and games that fill the page get the controller automatically. If a
 
 ## What it cannot do
 
-Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (close tab) and A, Y or Menu (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
+Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (back, or held, close tab) and A, Y or Menu (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
 
 ## Privacy
 
@@ -58,12 +60,12 @@ Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 
 - `src/pad/`: reading the controller. Presses, repeats, deadzone, button art (`vp run glyphs` compiles `src/pad/sprites/`).
 - `src/agent/`: works one frame's document. Finds targets, moves focus, scrolls, clicks, types, drives players.
-- `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD.
+- `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD. `controls.ts` says what every button does where.
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).
 - `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
 - `src/offscreen/`: reading the pad on browser pages (Chrome only).
-- `src/overlays/`: quick menu and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
+- `src/overlays/`: quick menu, Controls list and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.
 - `src/shared/`: settings, messages, spatial scoring.
 - `e2e/`: Playwright tests with a fake controller (`e2e/pad.ts`), a crawler that looks for dead ends (`e2e/crawl.ts`), and random input (`e2e/fuzz.spec.ts`). To search further: `FUZZ_SEEDS=100-160 vp run test:e2e fuzz`.
