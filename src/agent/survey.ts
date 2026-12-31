@@ -4,7 +4,15 @@ import { type Shift } from "../nav/move.ts";
 import { type Rect, toRect } from "../shared/geometry.ts";
 import { type Card, findCards } from "./cards.ts";
 import { collect, type Target } from "./collect.ts";
-import { allRoots, ancestors, forgetRoots, HOST_TAG, parentOf, viewport } from "./dom.ts";
+import {
+  allRoots,
+  ancestors,
+  containsDeep,
+  forgetRoots,
+  HOST_TAG,
+  parentOf,
+  viewport,
+} from "./dom.ts";
 import { openModal, openPopup, isPageCovered } from "./overlays.ts";
 import { HOVER_ATTRIBUTE } from "./pointer.ts";
 import { isPageScroller, isStuckToScreen, pageScroll, scrollsAlong } from "./scroll.ts";
@@ -238,6 +246,12 @@ export class Surveyor {
         group.last = index;
       }
     }
+  }
+
+  /** The control that was used last in a row of them, if it is still there. */
+  lastWithin(element: Element): Element | null {
+    const last = lastIn.get(element);
+    return last && last !== element && containsDeep(element, last) ? last : null;
   }
 
   /** What lies over the page and stays there: bars, buttons in a corner. */

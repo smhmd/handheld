@@ -1,7 +1,7 @@
 import { anywhere, isAhead, isVertical, next, type Position, rectNow } from "../nav/move.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { center, contains, type Rect, toRect } from "../shared/geometry.ts";
-import { cardHolds, cardRect, type Card } from "./cards.ts";
+import { cardHolds, cardRect, type Card, type Holds } from "./cards.ts";
 import { boxOf, isClipped, type Target, zoneOf } from "./collect.ts";
 import { ancestors, isVisible, viewport } from "./dom.ts";
 import { type Player } from "./player.ts";
@@ -25,7 +25,7 @@ const JUMP_LIMIT = 0.55;
 export type FocusState =
   | { mode: "none" }
   | { mode: "control"; element: Element; player: Player | null }
-  | { mode: "card"; card: Element; element: Element; player: Player | null; isText: boolean }
+  | { mode: "card"; card: Element; element: Element; player: Player | null; holds: Holds | null }
   | { mode: "inside"; card: Element; element: Element; outside: Element; player: Player | null }
   | { mode: "player-controls"; container: Element; element: Element; owner: Player };
 

@@ -1,12 +1,15 @@
 import { area, center, type Rect, similarity, toRect } from "../shared/geometry.ts";
 import { type Target } from "./collect.ts";
 import { closest, containsDeep, nameOf, parentOf, postAround } from "./dom.ts";
+import { gather, openedPost } from "./gather.ts";
 
 /**
  * Pages repeat themselves: a grid of videos, a feed of posts, a list of results. A card is one of
  * those repeats, found by its siblings looking alike rather than by knowing the site. Moving by
  * cards skips the small controls inside them.
  */
+
+export type Holds = "text" | "actions";
 
 export interface Card {
   element: Element;
@@ -15,8 +18,8 @@ export interface Card {
   main: Target;
   /** Only a control on its own, listed here because it is a stop too. */
   isLoose?: boolean;
-  /** A stretch of text with several links. A goes in, since no one link is the main one. */
-  isText?: boolean;
+  /** Several things of which none is the main one, so A goes in: a text with links, a row of actions. */
+  holds?: Holds;
 }
 
 const MIN_SIBLINGS = 3;
@@ -95,6 +98,10 @@ function isCardSized(rect: Rect): boolean {
 
 /** The outermost repeat around an element that is not itself made of large repeats. */
 export function cardAround(element: Element, families: Families = new Map()): Element | null {
+  if (openedPost(element)) {
+    // What the page is about is there in full. Its parts are what there is to go to.
+    return null;
+  }
   const repeating: { element: Element; rect: Rect }[] = [];
   let steps = 0;
   // Where the page says what a post is, whatever repeats within one does not matter.
@@ -250,6 +257,9 @@ export function findCards(targets: readonly Target[]): Card[] {
   const families: Families = new Map();
   const cards: Card[] = [];
   for (const target of targets) {
+    if (openedPost(target.item) === target.item) {
+      continue;
+    }
     const element = cardAround(target.item, families);
     if (element) {
       groups.set(element, [...(groups.get(element) ?? []), target]);
@@ -280,7 +290,7 @@ export function findCards(targets: readonly Target[]): Card[] {
       cards.push(...members.map(standalone));
     } else {
       const rect = toRect(element.getBoundingClientRect());
-      cards.push({ element, rect, main: first, isText: true });
+      cards.push({ element, rect, main: first, holds: "text" });
     }
   }
   for (const [element, members] of groups) {
@@ -318,7 +328,7 @@ export function findCards(targets: readonly Target[]): Card[] {
     if (held.length === 0 || card.isLoose) {
       return held.length > 0;
     }
-    const heldCards = held.filter((other) => !other.isLoose && !other.isText);
+    const heldCards = held.filter((other) => !other.isLoose && !other.holds);
     const filled = heldCards.reduce((sum, other) => sum + area(other.rect), 0);
     return heldCards.length >= 2 && filled > area(card.rect) * LIST_SHARE;
   };
@@ -333,7 +343,7 @@ export function findCards(targets: readonly Target[]): Card[] {
       ({ item }) =>
         !item.matches(HEADING_LINK) && !stops.some(({ element }) => cardHolds(element, item)),
     );
-  return [...stops, ...loose.map(standalone)];
+  return gather([...stops, ...loose.map(standalone)], targets);
 }
 
 /** For each card, the others it is inside of. */
@@ -359,6 +369,20 @@ function holdersAmong(cards: readonly Card[]): Map<Card, Card[]> {
 const FRAME =
   "nav, header, footer, aside, [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [role=search]";
 
+/** In a post that is open, what it was opened for: its video, its picture, its words. */
+function openedStart(stops: readonly Card[]): Card | undefined {
+  const parts = stops.filter(({ element }) => openedPost(element) !== null);
+  return (
+    parts.find(({ main: { player, plays } }) => player ?? plays) ??
+    parts.find(
+      ({ rect, main: { item } }) =>
+        item.matches("a[href]") && area(rect) > innerWidth * innerHeight * PAIR_SCREEN_SHARE,
+    ) ??
+    parts.find(({ holds }) => holds === "text") ??
+    parts.find(({ holds }) => holds)
+  );
+}
+
 /** Where to start on a page: the first item of its content, the same on every visit. */
 export function firstStop(stops: readonly Card[], main: Element | null): Card | undefined {
   const flowing = stops.filter(({ main: { pinned } }) => !pinned);
@@ -370,7 +394,7 @@ export function firstStop(stops: readonly Card[], main: Element | null): Card | 
     return main ? containsDeep(main, element) && !(frame && containsDeep(main, frame)) : !frame;
   });
   const named = inContent.filter(({ main: { item, player } }) => player ?? nameOf(item) !== "");
-  const items = named.filter(({ isLoose, isText }) => !isLoose && !isText);
+  const items = named.filter(({ isLoose, holds }) => !isLoose && !holds);
   // The content is what the page has most of. A sidebar may start higher up, but it is smaller.
   const families = new Map<string, Card[]>();
   for (const item of items) {
@@ -382,6 +406,7 @@ export function firstStop(stops: readonly Card[], main: Element | null): Card | 
   const [content] = [...families.values()].toSorted((a, b) => weight(b) - weight(a));
   const contentStart = content && content.length > 1 ? content[0] : undefined;
   return (
+    openedStart(named) ??
     named.find(({ main: { player } }) => player) ??
     (contentStart && contentStart.rect.top < innerHeight * 0.7 ? contentStart : undefined) ??
     named[0] ??
