@@ -21,6 +21,13 @@ interface Box {
   bottom: number;
 }
 
+/** One trip, and where each press led. */
+export interface Trip {
+  trip: string;
+  hasArrived: boolean;
+  trail: string[];
+}
+
 export interface BenchResult {
   trips: number;
   arrived: number;
@@ -35,9 +42,12 @@ export interface BenchResult {
   skipped: number;
   reversals: number;
   reversed: number;
+  /** Surveys of the page, and presses that the check of their maps had to redirect. */
+  surveys: number;
+  repairs: number;
   times: number[];
   clickable: number;
-  failures: string[];
+  journeys: Trip[];
 }
 
 const CLICKABLE =
@@ -65,6 +75,9 @@ function gap(a: Box, b: Box): number {
     Math.max(0, a.top - b.bottom, b.top - a.bottom),
   );
 }
+
+const spot = ({ left, top, right, bottom }: Box): string =>
+  `@${Math.round(left)},${Math.round(top)} ${Math.round(right - left)}x${Math.round(bottom - top)}`;
 
 function nameOf(element: Element): string {
   const text = element.getAttribute("aria-label") ?? element.textContent ?? "";
@@ -118,6 +131,16 @@ function hitAt(x: number, y: number): Element | null {
   }
 }
 
+/** What stays on screen cannot have been scrolled past. */
+function isPinned(element: Element): boolean {
+  for (let above: Element | null = element; above; above = parentOf(above)) {
+    if (/fixed|sticky/.test(getComputedStyle(above).position)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Everything a person would call clickable that can be seen and hit right now. */
 function visible(): Element[] {
   return clickables().filter((element) => {
@@ -155,7 +178,6 @@ export async function runSessions(
   seed: number,
   trips: number,
 ): Promise<BenchResult> {
-  const next = random(seed);
   const result: BenchResult = {
     trips: 0,
     arrived: 0,
@@ -166,9 +188,11 @@ export async function runSessions(
     skipped: 0,
     reversals: 0,
     reversed: 0,
+    surveys: 0,
+    repairs: 0,
     times: [],
     clickable: 0,
-    failures: [],
+    journeys: [],
   };
   const focused = (): Element | null => {
     const focus = field(agent, "focus");
@@ -182,6 +206,10 @@ export async function runSessions(
     const box: unknown = typeof locate === "function" ? locate.call(agent) : null;
     return isBox(box) ? { ...box } : null;
   };
+  const where = (): string => {
+    const [focus, box] = [focused(), ring()];
+    return focus && box ? `${nameOf(focus)} ${spot(box)}` : "nothing";
+  };
   const isInside = (): boolean => field(agent, "inside") instanceof Element;
   const rest = async (): Promise<void> => {
     const scroller = field(agent, "scroller");
@@ -193,6 +221,20 @@ export async function runSessions(
       }
       await frame();
     }
+  };
+  /** What the browser finds the time for between two presses. Scripts of saved pages have no timers. */
+  const idle = (): void => {
+    const surveyor = field(agent, "surveyor");
+    const last = surveyor && typeof surveyor === "object" ? field(surveyor, "last") : null;
+    if (!surveyor || !last || typeof last !== "object" || field(last, "repairs") !== null) {
+      return;
+    }
+    const check: unknown = field(surveyor, "check");
+    if (typeof check === "function") {
+      check.call(surveyor);
+    }
+    result.surveys += 1;
+    result.repairs += Number(field(last, "repairs"));
   };
   const scrolled = (): number => {
     let total = scrollX + scrollY;
@@ -213,6 +255,7 @@ export async function runSessions(
     result.times.push(performance.now() - started);
     result.moves += 1;
     await rest();
+    idle();
     const to = ring();
     const after = focused();
     const hasScrolled = Math.abs(scrolled() - scroll) > 2;
@@ -300,6 +343,8 @@ export async function runSessions(
   await agent.run({ type: "wake" });
   await rest();
   for (let trip = 0; trip < trips; trip += 1) {
+    // Every version gets the same trips, whatever happened on the ones before.
+    const next = random(seed * 1000 + trip);
     const here = focused();
     const isFar = trip % 3 === 2;
     const all = visible();
@@ -317,7 +362,8 @@ export async function runSessions(
           left >= 0 &&
           right <= innerWidth &&
           !element.matches(":disabled, [aria-hidden=true]") &&
-          element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          !isPinned(element)
         );
       });
     }
@@ -330,6 +376,9 @@ export async function runSessions(
     let count = 0;
     const trail: string[] = [];
     let patience = PATIENCE;
+    /** The last press, if the goal is no nearer again, or stays put as the page goes by. They try sideways next. */
+    let doubted: Dir | null = null;
+    let idlePresses = 0;
     /** What was tried at each place without getting closer. People do not repeat what did not help. */
     const tried = new Map<Element | null, Set<Dir | "X">>();
     for (; count < MAX_PRESSES && !isThere(goal); count += 1) {
@@ -337,7 +386,7 @@ export async function runSessions(
       const focus = focused();
       if (!from) {
         await press("down");
-        trail.push("down");
+        trail.push(`down: ${where()}`);
         continue;
       }
       const useless = tried.get(focus) ?? new Set<Dir | "X">();
@@ -350,7 +399,7 @@ export async function runSessions(
         useless.add("X");
         await agent.run({ type: "look-inside" });
         await rest();
-        trail.push("X");
+        trail.push(`X: ${where()}`);
         continue;
       }
       const at = middle(from);
@@ -361,7 +410,9 @@ export async function runSessions(
         Math.min(height(from), height(want)) * 0.5;
       const sameColumn = want.left < from.right && want.right > from.left;
       const wanted: Dir[] =
-        sameRow && !sameColumn ? [horizontal, vertical] : [vertical, horizontal];
+        (sameRow || vertical === doubted) && !sameColumn
+          ? [horizontal, vertical]
+          : [vertical, horizontal];
       const order = [...wanted, OPPOSITE[wanted[1] ?? "up"], OPPOSITE[wanted[0] ?? "up"]];
       const dir = order.find((option) => !useless.has(option));
       if (!dir) {
@@ -370,15 +421,18 @@ export async function runSessions(
       const was = gap(from, want);
       const scroll = scrolled();
       const outcome = await press(dir);
-      trail.push(outcome === "stuck" ? `${dir}!` : outcome === "scrolled" ? `${dir}~` : dir);
+      trail.push(outcome === "moved" ? `${dir}: ${where()}` : `${dir}: ${outcome}`);
       const now = ring();
       if (outcome === "stuck" || (now && gap(now, boxOf(goal)) >= was - 4)) {
-        const isScrolling = outcome !== "stuck" && Math.abs(scrolled() - scroll) > 2;
-        patience -= isScrolling ? 1 : 0;
-        if (!isScrolling || patience <= 0) {
+        patience -= outcome === "scrolled" ? 1 : 0;
+        if (outcome !== "scrolled" || patience <= 0) {
           useless.add(dir);
         }
       }
+      const isPassing = Math.abs(scrolled() - scroll) > 2;
+      const isPinnedGoal = isPassing && Math.abs(boxOf(goal).top - want.top) < 2;
+      idlePresses = now && gap(now, boxOf(goal)) >= was - 4 ? idlePresses + 1 : 0;
+      doubted = isPinnedGoal || idlePresses > 1 ? dir : null;
       if (outcome === "moved" && next() < 0.15) {
         await press(OPPOSITE[dir]);
         const returned = ring();
@@ -389,27 +443,26 @@ export async function runSessions(
           Math.abs(returned.left - from.left) < 8
         ) {
           result.reversed += 1;
+        } else {
+          trail.push(`turned back from there to ${where()}`);
         }
         await press(dir);
       }
     }
-    if (isThere(goal)) {
+    const hasArrived = isThere(goal);
+    if (hasArrived) {
       result.arrived += 1;
       result.presses += count;
-    } else {
-      result.failures.push(
-        `${nameOf(goal)} from ${here ? nameOf(here) : "nothing"}: ${trail.join(" ")}`,
-      );
-      const { x, y } = middle(boxOf(goal));
-      if (y > 0 && y < innerHeight) {
-        await agent.run({ type: "focus-at", x, y });
-      } else {
-        goal.scrollIntoView({ block: "center" });
-        const at = middle(boxOf(goal));
-        await agent.run({ type: "focus-at", ...at });
-      }
-      await rest();
     }
+    result.journeys.push({
+      trip: `to ${nameOf(goal)} ${spot(boxOf(goal))} from ${here ? nameOf(here) : "nothing"}`,
+      hasArrived,
+      trail,
+    });
+    // The next trip starts from here, and from the same view of the page.
+    goal.scrollIntoView({ block: "center", behavior: "instant" });
+    await agent.run({ type: "focus-at", ...middle(boxOf(goal)) });
+    await rest();
   }
   return result;
 }

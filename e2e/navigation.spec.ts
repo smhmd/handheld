@@ -437,3 +437,22 @@ test("a fixed scrollable sidebar with ripple overlays can be entered and scrolle
     await page.evaluate(() => document.querySelector("#guide")?.scrollTop ?? 0),
   ).toBeGreaterThan(100);
 });
+
+test("turning back retraces several moves, though the layout alone would lead elsewhere", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const box = (id: string, left: number, top: number, width: number) =>
+    `<a id="${id}" href="#${id}" style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:60px;background:#ccc">${id}</a>`;
+  const page = await openTestPage(`<!doctype html><title>Back</title><main>
+    ${box("a", 40, 20, 200)}${box("b", 300, 20, 200)}${box("wide", 40, 120, 460)}
+    ${box("c", 40, 220, 100)}${box("d", 160, 220, 340)}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  const seen: (string | undefined)[] = [];
+  for (const dir of ["right", "down", "down", "left", "right", "up", "up", "left"] as const) {
+    await pad.tap(dir);
+    seen.push(await active(page));
+  }
+  expect(seen).toEqual(["b", "wide", "d", "c", "d", "wide", "b", "a"]);
+});

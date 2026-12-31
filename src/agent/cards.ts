@@ -219,10 +219,14 @@ function blockAround(element: Element): Element {
   return block;
 }
 
+/** Spaces and line breaks between tags are not something to read. */
+const lengthOf = (element: Element): number =>
+  (element.textContent ?? "").replaceAll(/\s+/g, " ").trim().length;
+
 /** Whether a block is something to read with links in it, rather than a row of links. */
 function isProse(block: Element, links: readonly Target[]): boolean {
-  const inLinks = links.reduce((sum, { item }) => sum + (item.textContent?.length ?? 0), 0);
-  return links.length > 1 && (block.textContent?.length ?? 0) - inLinks > inLinks;
+  const inLinks = links.reduce((sum, { item }) => sum + lengthOf(item), 0);
+  return links.length > 1 && lengthOf(block) - inLinks > inLinks;
 }
 
 /** Whether a target is worth stopping at when it belongs to no card. */
@@ -301,29 +305,53 @@ export function findCards(targets: readonly Target[]): Card[] {
   // 2. A card that mostly consists of multiple inner cards is a container (such as a shelf), not a card.
   // 3. Any remaining card inside another card (such as a quoted post or toolbar buttons) is reached
   //    by looking inside the outer card, never as a competing top-level stop.
-  const withoutContainers = cards.filter(({ element, rect, isLoose }) => {
-    const inner = cards.filter(
-      (other) => other.element !== element && containsDeep(element, other.element),
+  const around = holdersAmong(cards);
+  const inner = new Map<Card, Card[]>();
+  for (const [card, holders] of around) {
+    for (const holder of holders) {
+      inner.set(holder, [...(inner.get(holder) ?? []), card]);
+    }
+  }
+  const isContainer = (card: Card): boolean => {
+    const held = inner.get(card) ?? [];
+    if (held.length === 0 || card.isLoose) {
+      return held.length > 0;
+    }
+    const heldCards = held.filter((other) => !other.isLoose && !other.isText);
+    const filled = heldCards.reduce((sum, other) => sum + area(other.rect), 0);
+    return heldCards.length >= 2 && filled > area(card.rect) * LIST_SHARE;
+  };
+  const kept = new Set(cards.filter((card) => !isContainer(card)));
+  const stops = [...kept].filter((card) => !around.get(card)?.some((holder) => kept.has(holder)));
+  // What else was in such a container is on its own now. The heading of a shelf is passed over, since
+  // it would come between two rows of cards every time.
+  const loose = cards
+    .filter((card) => !kept.has(card) && !card.isLoose)
+    .flatMap(({ element }) => groups.get(element) ?? [])
+    .filter(
+      ({ item }) =>
+        !item.matches(HEADING_LINK) && !stops.some(({ element }) => cardHolds(element, item)),
     );
-    if (inner.length === 0) {
-      return true;
+  return [...stops, ...loose.map(standalone)];
+}
+
+/** For each card, the others it is inside of. */
+function holdersAmong(cards: readonly Card[]): Map<Card, Card[]> {
+  const byElement = new Map(cards.map((card) => [card.element, card]));
+  const around = new Map<Element, Card[]>();
+  const holdersOf = (element: Element): Card[] => {
+    const known = around.get(element);
+    if (known) {
+      return known;
     }
-    if (isLoose) {
-      return false;
-    }
-    const innerCards = inner.filter((other) => !other.isLoose && !other.isText);
-    if (innerCards.length < 2) {
-      return true;
-    }
-    const filled = innerCards.reduce((sum, other) => sum + area(other.rect), 0);
-    return filled <= area(rect) * LIST_SHARE;
-  });
-  return withoutContainers.filter(
-    ({ element }) =>
-      !withoutContainers.some(
-        (other) => other.element !== element && containsDeep(other.element, element),
-      ),
-  );
+    const parent = parentOf(element);
+    const own = parent && byElement.get(parent);
+    const above = parent ? holdersOf(parent) : [];
+    const holders = own ? [...above, own] : above;
+    around.set(element, holders);
+    return holders;
+  };
+  return new Map(cards.map((card) => [card, holdersOf(card.element)]));
 }
 
 /** Around the content rather than part of it. */

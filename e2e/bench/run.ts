@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type CDPSession } from "@playwright/test";
 import { build } from "vite-plus";
 
 import prepareBrowser, { browserPath } from "../browser.ts";
@@ -19,8 +19,9 @@ import { SITES } from "./sites.ts";
  *   vpx e2e/bench/run.ts --ref ff5620d    also an earlier commit, for comparison
  *   vpx e2e/bench/run.ts --only github    pages whose name contains this
  *   vpx e2e/bench/run.ts --thorough       three times as many trips
+ *   vpx e2e/bench/run.ts --profile        also what each function costs per press
  *
- * Failed trips, press by press, are in .temp/bench/result-<version>.json.
+ * Every trip, press by press, is in .temp/bench/result-<version>.json.
  */
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -36,6 +37,8 @@ const SEEDS = process.argv.includes("--thorough") ? [1, 2, 3] : [1];
 const AT_ONCE = Math.max(2, Math.floor(os.availableParallelism() * 0.6));
 /** A page that takes longer than this is reported rather than waited for. */
 const PAGE_LIMIT_MS = 20_000;
+
+const isProfiling = process.argv.includes("--profile");
 
 function option(name: string): string | undefined {
   const at = process.argv.indexOf(`--${name}`);
@@ -136,6 +139,36 @@ const STUB = `globalThis.chrome = {
   storage: { onChanged: { addListener() {} } },
 };`;
 
+type Profile = Awaited<ReturnType<typeof stopProfiler>>;
+const stopProfiler = async (cdp: CDPSession) => (await cdp.send("Profiler.stop")).profile;
+
+/** Time spent in each function, what it calls included, and by itself. */
+const costs = new Map<string, { total: number; own: number }>();
+let profiledMoves = 0;
+
+/** Adds up a CPU profile by function name. Recursion counts once, at its outermost call. */
+function tally({ nodes, samples = [], timeDeltas = [] }: Profile): void {
+  const own = new Map<number, number>();
+  for (const [at, id] of samples.entries()) {
+    own.set(id, (own.get(id) ?? 0) + (timeDeltas[at] ?? 0) / 1000);
+  }
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const visit = (id: number, open: ReadonlySet<string>): number => {
+    const node = byId.get(id);
+    const name = node?.callFrame.functionName || "(anonymous)";
+    const self = own.get(id) ?? 0;
+    const inner = new Set([...open, name]);
+    const total = (node?.children ?? []).reduce((sum, child) => sum + visit(child, inner), self);
+    const cost = costs.get(name) ?? { total: 0, own: 0 };
+    costs.set(name, { total: cost.total + (open.has(name) ? 0 : total), own: cost.own + self });
+    return total;
+  };
+  const [first] = nodes;
+  if (first) {
+    visit(first.id, new Set());
+  }
+}
+
 async function measure(browser: Browser, file: string, script: string): Promise<BenchResult[]> {
   const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce" });
   try {
@@ -176,10 +209,18 @@ async function measure(browser: Browser, file: string, script: string): Promise<
     });
     try {
       const results: BenchResult[] = [];
+      if (isProfiling) {
+        await cdp.send("Profiler.enable");
+        await cdp.send("Profiler.start");
+      }
       for (const seed of SEEDS) {
         const run = evaluate(`handheldBench(${seed}, ${TRIPS})`);
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- What session.ts returns.
         results.push((await Promise.race([run, late])) as BenchResult);
+      }
+      if (isProfiling) {
+        tally(await stopProfiler(cdp));
+        profiledMoves += results.reduce((sum, { moves }) => sum + moves, 0);
       }
       return results;
     } finally {
@@ -191,7 +232,7 @@ async function measure(browser: Browser, file: string, script: string): Promise<
 }
 
 function merge(results: BenchResult[]): BenchResult {
-  const sum = (key: Exclude<keyof BenchResult, "times" | "failures">): number =>
+  const sum = (key: Exclude<keyof BenchResult, "times" | "journeys">): number =>
     results.reduce((total, result) => total + result[key], 0);
   return {
     trips: sum("trips"),
@@ -203,9 +244,11 @@ function merge(results: BenchResult[]): BenchResult {
     skipped: sum("skipped"),
     reversals: sum("reversals"),
     reversed: sum("reversed"),
+    surveys: sum("surveys"),
+    repairs: sum("repairs"),
     clickable: Math.max(...results.map(({ clickable }) => clickable)),
     times: results.flatMap(({ times }) => times),
-    failures: results.flatMap(({ failures }) => failures),
+    journeys: results.flatMap(({ journeys }) => journeys),
   };
 }
 
@@ -223,6 +266,8 @@ function row(name: string, result: BenchResult): Record<string, string> {
     skipped: percent(result.skipped, result.moves),
     backwards: percent(result.backwards, result.moves),
     "comes back": percent(result.reversed, result.reversals),
+    surveys: String(result.surveys),
+    repairs: String(result.repairs),
     "ms (half)": at(0.5),
     "ms (95%)": at(0.95),
   };
@@ -271,10 +316,25 @@ try {
       const total = merge(all);
       console.log(`\n${name}`);
       console.table([...rows, row("ALL", total)]);
+      if (isProfiling) {
+        const perPress = (ms: number): string => (ms / profiledMoves).toFixed(2);
+        console.table(
+          [...costs]
+            .toSorted(([, a], [, b]) => b.total - a.total)
+            .slice(0, 60)
+            .map(([title, cost]) => ({
+              function: title,
+              ms: perPress(cost.total),
+              own: perPress(cost.own),
+            })),
+        );
+        costs.clear();
+        profiledMoves = 0;
+      }
       fs.writeFileSync(
         path.join(temp, `result-${name}.json`),
         JSON.stringify(
-          all.map(({ failures }, index) => ({ page: rows[index], failures })),
+          all.map(({ journeys }, index) => ({ page: rows[index], journeys })),
           null,
           2,
         ),

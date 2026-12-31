@@ -79,6 +79,26 @@ export function scrollerFor(from: Element | null, x: number, y: number): Element
   return canScroll(rootScroller(), x, y) ? rootScroller() : null;
 }
 
+/** How far the page itself is scrolled, or will be. */
+export function pageScroll(
+  goal: (scroller: Element) => { x: number; y: number } = (element) => ({
+    x: element.scrollLeft,
+    y: element.scrollTop,
+  }),
+): { x: number; y: number } {
+  return goal(rootScroller());
+}
+
+/** The way an element scrolls its contents, if it has more of them than it shows. */
+export function scrollsAlong(element: Element, style: CSSStyleDeclaration): "x" | "y" | null {
+  if (scrolls(style.overflowY) && element.scrollHeight - element.clientHeight > ROUNDING) {
+    return "y";
+  }
+  return scrolls(style.overflowX) && element.scrollWidth - element.clientWidth > ROUNDING
+    ? "x"
+    : null;
+}
+
 /** Headers that slide away are stuck too: a transform just holds them above their place. */
 function isStuck(sticky: Element, offset: number): boolean {
   const { top, bottom } = sticky.getBoundingClientRect();
@@ -107,6 +127,17 @@ function isHeld(element: Element): boolean {
   return false;
 }
 
+/** Whether an element stays where it is on screen while the page scrolls. */
+export function isStuckToScreen(
+  element: Element,
+  { position, top }: CSSStyleDeclaration = getComputedStyle(element),
+): boolean {
+  return (
+    (position === "fixed" && !isHeld(element)) ||
+    (position === "sticky" && isStuck(element, Number.parseFloat(top)))
+  );
+}
+
 /** The nearest ancestor that sticks to the screen, if any. */
 export function pinnedAncestor(
   element: Element,
@@ -121,11 +152,7 @@ export function pinnedAncestor(
       break;
     }
     path.push(current);
-    const { position, top } = getComputedStyle(current);
-    if (
-      (position === "fixed" && !isHeld(current)) ||
-      (position === "sticky" && isStuck(current, Number.parseFloat(top)))
-    ) {
+    if (isStuckToScreen(current)) {
       found = current;
       break;
     }
@@ -182,6 +209,11 @@ export class Scroller {
     this.focused = focused;
   }
 
+  /** Where an element will be scrolled to once it rests. */
+  goalOf(element: Element): { x: number; y: number } {
+    return this.glides.get(element) ?? { x: element.scrollLeft, y: element.scrollTop };
+  }
+
   /** Distance the page has still to travel, so rects can be read as they will be. */
   pending(): { x: number; y: number } {
     const root = rootScroller();
@@ -208,11 +240,7 @@ export class Scroller {
         x += glide.x - current.scrollLeft;
         y += glide.y - current.scrollTop;
       }
-      const { position, top } = getComputedStyle(current);
-      if (
-        (position === "fixed" && !isHeld(current)) ||
-        (position === "sticky" && isStuck(current, Number.parseFloat(top)))
-      ) {
+      if (isStuckToScreen(current)) {
         break;
       }
     }
@@ -281,7 +309,12 @@ export class Scroller {
       };
       const x = nudge(rect.left, rect.right, area.left, area.right, MARGIN_X);
       const y = nudge(rect.top, rect.bottom, area.top, area.bottom, MARGIN_Y);
-      const moved = this.by(parent, x, y);
+      // A goal it cannot reach would make it look as if it did not scroll at all.
+      const moved = this.by(
+        parent,
+        canScroll(parent, x, 0) ? x : 0,
+        canScroll(parent, 0, y) ? y : 0,
+      );
       rect = {
         left: rect.left - moved.x,
         right: rect.right - moved.x,

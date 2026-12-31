@@ -1,0 +1,17 @@
+# Focus moves on a map of the page, and the map is checked
+
+Where a press leads used to be a score, worked out from one box for every press. It did not know that a page has columns, shelves and sidebars, so each surprise was answered with another exception. It also read the whole page for every press, 20 ms on the middle page and 50 on slow ones.
+
+Now the page is read once (`src/agent/survey.ts`) and turned into a map (`src/nav/`): rows and columns within each other, with the stops as leaves. A press takes the next place in the innermost row or column that has one. The page's own containers are the start of it, but groups whose boxes run into each other are taken apart, because what the eye sees wins over the markup. Boxes only decide which item of a row or column to enter, by the lane, and overrule the map when something plainly nearer lies straight ahead: a wrong map must not make a wrong move.
+
+Things to know when changing it:
+
+- `src/nav/` has no DOM. A layout that goes wrong on a page becomes a few boxes in `nav.test.ts`.
+- What scrolls or stays put by itself is a region. Boxes are kept as they were surveyed and shifted by how far their region has moved, so scrolling does not make the map stale. Changes to the page do, and so does finding the focus or a chosen stop elsewhere than surveyed.
+- Turning back retraces the moves themselves, not the map.
+- After a survey, while the browser is idle, the check follows every press from every stop on screen. A stop that cannot be reached or left gets a press redirected to it, a **repair**. Every repair is a flaw in the map, and `vpx e2e/bench/run.ts` counts them.
+- Up and down, what floats over a page comes after all of the page. A repair may break that only where the page has no more to scroll.
+
+Judge a change by the benchmark, not by one page: `vpx e2e/bench/run.ts --ref <commit>` sends the same simulated person on the same trips with both versions.
+
+Considered and measured: the distance `13d² + s²` that Android uses when nothing is in line (arrives as often, but takes more presses than `d + 2s`); placing a link that wraps by its longest line (fewer arrive, on Wikipedia).
