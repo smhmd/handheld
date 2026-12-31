@@ -252,9 +252,7 @@ function straightAhead(dir: Direction, position: Position): number | null {
 /** What lies that way at all, by the measure Android uses: straight counts for much more than near. */
 export function anywhere(dir: Direction, position: Position): number | null {
   const lane = laneOf(position, dir);
-  return first(
-    ranked(dir, position, (to, distance) => 13 * distance ** 2 + offLane(lane, to) ** 2),
-  );
+  return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
 }
 
 /**

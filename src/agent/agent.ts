@@ -61,7 +61,14 @@ import {
 import { click, contextMenu, Hover, press, release } from "./pointer.ts";
 import { recall, remember } from "./recall.ts";
 import { Ring } from "./ring.ts";
-import { isOnScreen, isPageScroller, pinnedAncestor, Scroller, scrollerFor } from "./scroll.ts";
+import {
+  coveredEdges,
+  isOnScreen,
+  isPageScroller,
+  pinnedAncestor,
+  Scroller,
+  scrollerFor,
+} from "./scroll.ts";
 import { type Chart, type Survey, Surveyor } from "./survey.ts";
 import {
   editField,
@@ -1200,9 +1207,19 @@ export class Agent {
       const raw = { ...option, rect: option.player ? option.rect : zoneOf(option.item) };
       // Scrolling cannot bring a pinned element on screen, so off screen it is out of reach.
       return isOnScreen(raw.rect)
-        ? this.usable(raw) !== undefined
+        ? this.usable(raw) !== undefined || (!option.pinned && this.isUnderBar(raw.rect))
         : !option.pinned && !isClipped(raw);
     });
+  }
+
+  /** Whether only a bar at the edge of the screen is in the way, and the page can scroll it clear. */
+  private isUnderBar(rect: Rect): boolean {
+    const { top, bottom } = coveredEdges();
+    const { y } = center(rect);
+    return (
+      (y < top && scrollerFor(this.focus, 0, -1) !== null) ||
+      (y > innerHeight - bottom && scrollerFor(this.focus, 0, 1) !== null)
+    );
   }
 
   /** Scrolling coasts briefly after the trigger is released. */

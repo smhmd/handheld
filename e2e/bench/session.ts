@@ -354,7 +354,7 @@ export async function runSessions(
     let count = 0;
     const trail: string[] = [];
     let patience = PATIENCE;
-    /** The last press that brought them no closer. They try the other way they had in mind next. */
+    /** The last press, if the page went by and the goal stayed put. They try sideways next. */
     let doubted: Dir | null = null;
     /** What was tried at each place without getting closer. People do not repeat what did not help. */
     const tried = new Map<Element | null, Set<Dir | "X">>();
@@ -396,6 +396,7 @@ export async function runSessions(
         break;
       }
       const was = gap(from, want);
+      const scroll = scrolled();
       const outcome = await press(dir);
       trail.push(outcome === "moved" ? `${dir}: ${where()}` : `${dir}: ${outcome}`);
       const now = ring();
@@ -403,11 +404,10 @@ export async function runSessions(
         patience -= outcome === "scrolled" ? 1 : 0;
         if (outcome !== "scrolled" || patience <= 0) {
           useless.add(dir);
-          doubted = dir;
         }
-      } else {
-        doubted = null;
       }
+      const isPassing = Math.abs(scrolled() - scroll) > 2;
+      doubted = isPassing && Math.abs(boxOf(goal).top - want.top) < 2 ? dir : null;
       if (outcome === "moved" && next() < 0.15) {
         await press(OPPOSITE[dir]);
         const returned = ring();

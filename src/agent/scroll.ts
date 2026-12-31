@@ -309,7 +309,12 @@ export class Scroller {
       };
       const x = nudge(rect.left, rect.right, area.left, area.right, MARGIN_X);
       const y = nudge(rect.top, rect.bottom, area.top, area.bottom, MARGIN_Y);
-      const moved = this.by(parent, x, y);
+      // A goal it cannot reach would make it look as if it did not scroll at all.
+      const moved = this.by(
+        parent,
+        canScroll(parent, x, 0) ? x : 0,
+        canScroll(parent, 0, y) ? y : 0,
+      );
       rect = {
         left: rect.left - moved.x,
         right: rect.right - moved.x,
