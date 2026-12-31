@@ -28,6 +28,8 @@ export interface LogStatus {
 }
 
 export const LOG_KEY = "devLog";
+/** When the log being made was started, or 0. In local storage. */
+export const RECORDING_KEY = "recordingSince";
 const MAX_ENTRIES = 300;
 
 export function emptyLogSession(): LogSession {

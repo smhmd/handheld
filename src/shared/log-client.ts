@@ -1,4 +1,4 @@
-import { isLogSession, LOG_KEY, type LogEntryInput } from "./log.ts";
+import { type LogEntryInput, RECORDING_KEY } from "./log.ts";
 import { ask } from "./messages.ts";
 
 let recording = false;
@@ -17,10 +17,11 @@ export function watchLogRecording(): void {
   void ask("log-status", {}).then((status) => {
     recording = status?.recording === true;
   });
+  // The log itself is in session storage, and pages never hear of changes there.
   chrome.storage.onChanged.addListener((changes, area) => {
-    const change = changes[LOG_KEY];
-    if (area === "session" && change) {
-      recording = isLogSession(change.newValue) && change.newValue.recording;
+    const change = changes[RECORDING_KEY];
+    if (area === "local" && change) {
+      recording = Boolean(change.newValue);
     }
   });
 }

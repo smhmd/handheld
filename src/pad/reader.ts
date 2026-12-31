@@ -21,6 +21,8 @@ export interface PadFrame {
   rt: number;
   /** View and Menu have been held together long enough. Reported once per hold. */
   chord: boolean;
+  /** All that is down, with what has been since before this page showed and counts for nothing. */
+  down: Button[];
   /** The user is doing something with the pad right now. */
   active: boolean;
 }
@@ -142,6 +144,7 @@ export class PadReader {
       lt: lt > TRIGGER_REST ? lt : 0,
       rt: rt > TRIGGER_REST ? rt : 0,
       chord,
+      down: [...held, ...(this.carryOver.phase === "draining" ? this.carryOver.buttons : [])],
       active:
         held.size > 0 ||
         released.length > 0 ||

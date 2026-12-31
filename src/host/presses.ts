@@ -71,6 +71,12 @@ export class PressTracker {
     }
   }
 
+  /** Whether a button is still on its way to a hold. */
+  isPending(button: Button): boolean {
+    const phase = this.presses.get(button)?.phase;
+    return phase === "waiting" || phase === "showing-hold";
+  }
+
   /** Advances pending holds and cancels any press whose layer changed or joined a chord. */
   tick(now: number): void {
     const pending = [...this.presses].filter(

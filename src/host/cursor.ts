@@ -1,6 +1,6 @@
 import { type Direction } from "../pad/buttons.ts";
 import { type PadFrame } from "../pad/reader.ts";
-import { type AgentCommand } from "../shared/messages.ts";
+import { type AgentCommand, ask } from "../shared/messages.ts";
 import { type Deed } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 
@@ -55,6 +55,7 @@ export class CursorLayer implements Layer {
       : { mode: "free", moving: false, down: false, over: false, pull: null };
     this.x = focusPoint?.x ?? innerWidth / 2;
     this.y = focusPoint?.y ?? innerHeight / 2;
+    void ask("cursor", { on: true });
     this.draw();
   }
 
@@ -142,6 +143,7 @@ export class CursorLayer implements Layer {
       this.point("up");
     }
     this.host.ui.hideCursor();
+    void ask("cursor", { on: false });
   }
 
   /** The stick or a scroll has parted the cursor from focus. */

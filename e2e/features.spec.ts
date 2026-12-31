@@ -426,6 +426,97 @@ test.describe("tabs and going places", () => {
     await expect.poll(frontTab).toBe("First");
   });
 
+  test("one press moves one tab, though every open page sees the same controller", async ({
+    context,
+    frontTab,
+    openTestPage,
+    connectPad,
+  }) => {
+    const first = await openTestPage(`<!doctype html><title>Tab 0</title><a href="#">x</a>`);
+    const pages = [first];
+    for (let index = 1; index < 6; index += 1) {
+      const page = await context.newPage();
+      await page.goto(first.url());
+      await page.evaluate((name) => {
+        document.title = name;
+      }, `Tab ${index}`);
+      pages.push(page);
+    }
+    await first.bringToFront();
+    // Under Playwright every tab counts as visible, as two do in Chrome's split view.
+    const pads = await Promise.all(pages.map((page) => connectPad(page)));
+    const press = async (): Promise<void> => {
+      await Promise.all(pads.map((pad) => pad.down("rb")));
+      await Promise.all(pads.map((pad) => pad.up("rb")));
+    };
+    for (const title of ["Tab 1", "Tab 2", "Tab 3"]) {
+      await press();
+      await first.waitForTimeout(150);
+      expect(await frontTab()).toBe(title);
+    }
+  });
+
+  test("holding B goes on from tab to tab with a ring for each, and letting go stops it", async ({
+    context,
+    frontTab,
+    openTestPage,
+    connectPad,
+  }) => {
+    test.setTimeout(30_000);
+    const first = await openTestPage(`<!doctype html><title>Tab 0</title><a href="#">x</a>`);
+    const pages = [first];
+    for (const name of ["Tab 1", "Tab 2"]) {
+      const page = await context.newPage();
+      await page.goto(first.url());
+      await page.evaluate((title) => {
+        document.title = title;
+      }, name);
+      pages.push(page);
+    }
+    const [zero, one, two] = pages;
+    const pad = await connectPad(two ?? first);
+    await pad.tap("down");
+    // The same controller, seen by the tab that comes next.
+    const closed = two?.waitForEvent("close");
+    await pad.down("b");
+    await closed;
+    await expect.poll(frontTab).toBe("Tab 1");
+    const next = await connectPad(one ?? first, ["b"]);
+    await next.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await expect.poll(() => next.holdShown()).toContain("Close tab");
+    await next.up("b");
+    await first.waitForTimeout(1500);
+    expect(one?.isClosed()).toBe(false);
+    expect(zero?.isClosed()).toBe(false);
+  });
+
+  test("the cursor stays on in the next tab, until it is turned off", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const first = await openTestPage(`<!doctype html><title>One</title><a href="#">x</a>`);
+    const second = await context.newPage();
+    await second.goto(first.url());
+    const pad = await connectPad(first);
+    const other = await connectPad(second);
+    const shows = (on: FakePad): Promise<boolean> =>
+      on.evaluate(`[...document.querySelectorAll("handheld-ui")]
+        .some((host) => chrome.dom.openOrClosedShadowRoot(host).querySelector(".cursor.on"))`);
+    // Playwright's tabs never hide, so they have to be told that they show.
+    const arrive = (on: FakePad): Promise<void> =>
+      on.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await first.bringToFront();
+    await pad.tap("down");
+    await pad.tap("r3");
+    await expect.poll(() => shows(pad)).toBe(true);
+    await arrive(other);
+    await expect.poll(() => shows(other)).toBe(true);
+    await other.tap("r3");
+    await arrive(pad);
+    await expect.poll(() => shows(pad)).toBe(false);
+  });
+
   test("Y searches the site itself, and results get focus", async ({
     openTestPage,
     connectPad,
@@ -557,6 +648,27 @@ test.describe("tabs and going places", () => {
     expect(await pad.launcherText()).toBe("g");
     await pad.tap("b");
     await expect.poll(() => pad.launcherText()).toBe(null);
+  });
+
+  test("our own new tab closes like any other, by holding B", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(`<!doctype html><title>Page</title><a href="#">x</a>`);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    const opening = context.waitForEvent("page");
+    await pad.hold("view");
+    const start = await opening;
+    const startPad = await connectPad(start);
+    await expect.poll(() => startPad.launcherText()).not.toBeNull();
+    const closed = start.waitForEvent("close");
+    await startPad.tap("b");
+    expect(start.isClosed()).toBe(false);
+    await startPad.down("b");
+    await expect.poll(() => startPad.holdShown()).toContain("Close tab");
+    await closed;
   });
 
   test("a new tab opens on the start page and can be left by pad", async ({

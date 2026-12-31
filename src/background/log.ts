@@ -3,6 +3,7 @@ import {
   emptyLogSession,
   isLogSession,
   LOG_KEY,
+  RECORDING_KEY,
   renderLog,
   type LogEntryInput,
   type LogSession,
@@ -27,6 +28,11 @@ async function write(session: LogSession): Promise<void> {
   await chrome.storage.session.set({ [LOG_KEY]: session });
 }
 
+async function setRecording(session: LogSession): Promise<void> {
+  await write(session);
+  await chrome.storage.local.set({ [RECORDING_KEY]: session.recording ? session.startedAt : 0 });
+}
+
 function statusOf(session: LogSession): LogStatus {
   return { recording: session.recording, count: session.entries.length };
 }
@@ -48,7 +54,7 @@ export function startLog(): Promise<LogStatus> {
       entries: [],
       dropped: 0,
     };
-    await write(next);
+    await setRecording(next);
     return statusOf(next);
   });
 }
@@ -57,7 +63,7 @@ export function stopLog(): Promise<{ status: LogStatus; text: string }> {
   return serialized(async () => {
     const current = await read();
     const next: LogSession = { ...current, recording: false };
-    await write(next);
+    await setRecording(next);
     return { status: statusOf(next), text: renderLog(next, browserLabel()) };
   });
 }

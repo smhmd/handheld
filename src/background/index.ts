@@ -1,4 +1,9 @@
-import { type OffscreenReport, type Push, type Request } from "../shared/messages.ts";
+import {
+  type OffscreenReport,
+  type PadSession,
+  type Push,
+  type Request,
+} from "../shared/messages.ts";
 import { find, readLibrary } from "./library.ts";
 import { copyLog, logStatus, pushLog, startLog, stopLog } from "./log.ts";
 import { releaseOffscreen, acquireOffscreen } from "./offscreen.ts";
@@ -8,6 +13,8 @@ type Sender = chrome.runtime.MessageSender;
 
 /** How long after the last pad use another page still starts with its focus showing. */
 const RESUME_MS = 60_000;
+/** How long the next page has to show up for a hold that closed a tab to go on there. */
+const CLOSING_MS = 2000;
 
 /** Frames that have introduced themselves but not yet been matched to an <iframe>. */
 const announced = new Map<string, { tabId: number; frameId: number }>();
@@ -21,21 +28,31 @@ async function push(tabId: number, frameId: number, message: Push): Promise<unkn
   }
 }
 
-async function readSession(): Promise<{ awakeAt: number; padId: string }> {
-  const { awakeAt, padId } = await chrome.storage.session.get(["awakeAt", "padId"]);
+async function readSession(): Promise<PadSession> {
+  const { awakeAt, padId, closedAt, hasCursor } = await chrome.storage.session.get([
+    "awakeAt",
+    "padId",
+    "closedAt",
+    "hasCursor",
+  ]);
+  const isWithin = (since: unknown, ms: number): boolean =>
+    typeof since === "number" && Date.now() - since < ms;
   return {
-    awakeAt: typeof awakeAt === "number" ? awakeAt : 0,
+    awake: isWithin(awakeAt, RESUME_MS),
     padId: typeof padId === "string" ? padId : "",
+    isClosing: isWithin(closedAt, CLOSING_MS),
+    hasCursor: hasCursor === true,
   };
 }
 
 async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<unknown> {
   const tabId = tab?.id;
   switch (message.type) {
-    case "hello": {
-      const { awakeAt, padId } = await readSession();
-      return { awake: Date.now() - awakeAt < RESUME_MS, padId };
-    }
+    case "hello":
+      return readSession();
+    case "cursor":
+      await chrome.storage.session.set({ hasCursor: message.on });
+      return null;
     case "awake":
       await chrome.storage.session.set({
         awakeAt: message.awake ? Date.now() : 0,
@@ -95,7 +112,8 @@ async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<u
       }
       return null;
     default:
-      return tab === undefined ? false : (await chrome.windows.get(tab.windowId)).focused;
+      // Of two tabs shown side by side, only one is active.
+      return tab?.active === true && (await chrome.windows.get(tab.windowId)).focused;
   }
 }
 
@@ -129,8 +147,12 @@ async function rescue(action: Parameters<typeof runTabAction>[0]): Promise<void>
     return;
   }
   const tab = window.tabs?.find(({ active }) => active);
+  if (!tab || !isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
+    // Its own page reads the pad by now, and would do the same once more.
+    return;
+  }
   // An empty tab turns into the start page instead of getting one beside it.
-  if (action.type === "new" && tab?.id !== undefined && tab.url?.startsWith("chrome://newtab")) {
+  if (action.type === "new" && tab.id !== undefined && tab.url?.startsWith("chrome://newtab")) {
     await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL("start.html") });
     return;
   }

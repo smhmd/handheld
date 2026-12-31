@@ -1,7 +1,7 @@
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
 import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
-import { type Direction } from "../pad/buttons.ts";
+import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
 import { PadReader, type PadFrame } from "../pad/reader.ts";
 import { ACTION_IDS, isBindable } from "../shared/actions.ts";
@@ -12,6 +12,7 @@ import {
   type AgentEvent,
   type AgentReply,
   type FocusInfo,
+  type PadSession,
   type PlayerState,
   type TabAction,
 } from "../shared/messages.ts";
@@ -45,6 +46,8 @@ export const MASK_EVENT = "handheld:mask";
 /** By then a page that is being left has heard of it. */
 const LEAVE_MS = 400;
 
+/** How long a page may take to notice a button that is still held. */
+const CLOSING_MS = 800;
 /** After leaving full screen, a second press of B must not leave the page as well. */
 const AFTER_FULLSCREEN_MS = 500;
 
@@ -87,7 +90,7 @@ export class Host implements HostApi {
 
   private readonly agent: Agent;
   private readonly startPage: boolean;
-  private readonly reader = new PadReader(0);
+  private readonly reader = new PadReader(performance.now());
   private readonly feedback = new Feedback();
   private readonly layers: Layer[] = [];
   private readonly presses = new PressTracker({
@@ -109,6 +112,11 @@ export class Host implements HostApi {
     },
     onHold: (action) => {
       this.cue("select");
+      if (action === "close-tab") {
+        this.closing = null;
+        void this.tab({ type: "close", isHeld: true });
+        return;
+      }
       this.perform(meaningOf(action, this.situation())?.deed);
     },
     onShowHold: (button, action, durationMs) => {
@@ -158,6 +166,8 @@ export class Host implements HostApi {
     addEventListener("blur", () => {
       setTimeout(() => {
         this.lostFocus = !document.hasFocus();
+        // To the address bar, or to another window that has the pad from now on.
+        this.refreshWindowFocus();
       });
     });
     addEventListener("focus", () => {
@@ -188,7 +198,7 @@ export class Host implements HostApi {
     if (!this.awake && !this.isPassthrough()) {
       // Browsers only show a pad once something is pressed. That press has done its job.
       this.reader.restart(performance.now());
-      this.resume(padId);
+      this.resume({ awake: true, padId, isClosing: false, hasCursor: false });
     }
     this.startPolling();
   }
@@ -284,6 +294,10 @@ export class Host implements HostApi {
       }
       return;
     }
+    const now = performance.now();
+    if (this.goOnClosing(frame, now)) {
+      return;
+    }
     if (!frame.active) {
       this.scroll(frame, seconds);
       return;
@@ -291,7 +305,6 @@ export class Host implements HostApi {
     const wasAsleep = !this.awake;
     this.wake();
     this.reportUse();
-    const now = performance.now();
     if (
       wasAsleep &&
       this.layers.length === 0 &&
@@ -316,6 +329,39 @@ export class Host implements HostApi {
       this.step(frame.step);
     }
     this.scroll(frame, seconds);
+  }
+
+  /** Until when a button that is down may be one that closed the tab before this one. */
+  private closingUntil = -Infinity;
+  private closing: Button | null = null;
+
+  /**
+   * A button held since it closed the tab before this one goes on to close this one, after the same
+   * wait and with the same ring to see it coming. Letting go stops it and does nothing else.
+   */
+  private goOnClosing({ down }: PadFrame, now: number): boolean {
+    // Our own new tab is not all there until its launcher is.
+    if (now < this.closingUntil && this.awake && !(this.startPage && !this.top())) {
+      this.closingUntil = -Infinity;
+      this.closing =
+        down.find((button) => isBindable(button) && this.settings.holds[button] === "close-tab") ??
+        null;
+    }
+    const { closing } = this;
+    if (closing === null) {
+      return false;
+    }
+    if (!down.includes(closing)) {
+      this.closing = null;
+      this.presses.release(closing);
+      return false;
+    }
+    if (!this.presses.isPending(closing)) {
+      // Something opened by itself while the page was settling, such as a video's controls.
+      this.presses.press(closing, now, true);
+    }
+    this.presses.tick(now);
+    return true;
   }
 
   private top(): Layer | undefined {
@@ -958,8 +1004,13 @@ export class Host implements HostApi {
   // Waking and yielding
 
   /** Shows focus without a press, to carry on after navigating with the pad. */
-  resume(padId: string): void {
-    if (this.awake || this.isPassthrough()) {
+  resume({ padId, isClosing, hasCursor }: PadSession): void {
+    if (this.isPassthrough()) {
+      return;
+    }
+    this.closingUntil = isClosing ? performance.now() + CLOSING_MS : -Infinity;
+    if (this.awake) {
+      this.matchCursor(hasCursor);
       return;
     }
     this.padId ||= padId;
@@ -968,6 +1019,7 @@ export class Host implements HostApi {
     if (this.startPage) {
       return;
     }
+    this.matchCursor(hasCursor);
     // Pages often fill in after loading, so there may be nothing to focus yet.
     const attempt = (delays: number[]): void => {
       void this.command({ type: "wake" }).then((reply) => {
@@ -981,11 +1033,25 @@ export class Host implements HostApi {
     attempt([500, 1000, 2000]);
   }
 
+  /** The cursor is a way to point, not something about one page, so it stays on across them. */
+  private matchCursor(isOn: boolean): void {
+    const cursor = this.layers.find((layer) => layer instanceof CursorLayer);
+    if (cursor && !isOn) {
+      this.close(cursor);
+    } else if (isOn && !cursor && !this.startPage && this.layers.length === 0) {
+      this.open(new CursorLayer(this));
+    }
+  }
+
   private wake(): void {
     if (this.awake) {
       return;
     }
     this.awake = true;
+    if (!this.startPage) {
+      // Whoever carries on with the cursor turns it on again right after this.
+      void ask("cursor", { on: false });
+    }
     this.ui.mount();
     void loadOverlays();
     this.reportedAt = -Infinity;

@@ -54,9 +54,13 @@ export class Rescue {
     const isSwapped = (id: string): boolean =>
       swapConfirm === "auto" ? detectFamily(id) === "nintendo" : swapConfirm === "on";
     const pad = pads.find((candidate) => candidate !== null);
+    if (!pad) {
+      // Not shown by the browser until something is pressed, which then is no leftover.
+      return;
+    }
     const frame = this.reader.read(pads, now, {
       deadzone,
-      swapConfirm: pad ? isSwapped(pad.id) : false,
+      swapConfirm: isSwapped(pad.id),
     });
     for (const button of frame?.pressed ?? []) {
       this.presses.press(button, now);

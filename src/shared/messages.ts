@@ -156,7 +156,8 @@ export interface Library {
 export type TabAction =
   | { type: "previous" }
   | { type: "next" }
-  | { type: "close"; tabId?: number }
+  /** `isHeld`: by holding a button, which may go on to close the next tab. */
+  | { type: "close"; tabId?: number; isHeld?: boolean }
   | { type: "reopen" }
   /** Back through the tab's history, for pages that cannot do it themselves. */
   | { type: "go-back" }
@@ -177,9 +178,20 @@ export type TabAction =
   /** The first-run page again. */
   | { type: "welcome" };
 
+/** How the controller was being used on the page before. */
+export interface PadSession {
+  awake: boolean;
+  padId: string;
+  /** Held until a tab closed, a moment ago. Still holding closes this one as well. */
+  isClosing: boolean;
+  hasCursor: boolean;
+}
+
 /** Everything a page sends to the service worker, with its answer. */
 export interface Requests {
-  hello: { request: object; reply: { awake: boolean; padId: string } };
+  hello: { request: object; reply: PadSession };
+  /** The cursor was turned on or off. It stays on from tab to tab and page to page. */
+  cursor: { request: { on: boolean }; reply: void };
   awake: { request: { awake: boolean; padId: string }; reply: void };
   "announce-frame": { request: { nonce: string }; reply: void };
   "resolve-frame": { request: { nonce: string }; reply: number | null };

@@ -1,4 +1,5 @@
 import { type TabAction } from "../shared/messages.ts";
+import { pushLog } from "./log.ts";
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -7,7 +8,23 @@ async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
   return tab;
 }
 
+function note(text: string): void {
+  if (import.meta.env.MODE !== "production") {
+    void pushLog({ weight: 1, text });
+  }
+}
+
+/** Two switches this close together are one press, seen by two pages. People take longer. */
+const SAME_PRESS_MS = 120;
+let switchedAt = -Infinity;
+
 async function switchBy(tab: chrome.tabs.Tab, by: -1 | 1): Promise<void> {
+  const now = performance.now();
+  if (now - switchedAt < SAME_PRESS_MS) {
+    note("tab switch ignored: same press");
+    return;
+  }
+  switchedAt = now;
   const tabs = (await chrome.tabs.query({ windowId: tab.windowId })).toSorted(
     (a, b) => a.index - b.index,
   );
@@ -18,6 +35,7 @@ async function switchBy(tab: chrome.tabs.Tab, by: -1 | 1): Promise<void> {
   const current = at === -1 ? tab.index : at;
   const next = tabs[(current + by + tabs.length) % tabs.length];
   if (next?.id !== undefined && next.id !== tab.id) {
+    note(`tab ${current + 1} -> ${tabs.indexOf(next) + 1} of ${tabs.length}`);
     await chrome.tabs.update(next.id, { active: true });
   }
 }
@@ -25,8 +43,12 @@ async function switchBy(tab: chrome.tabs.Tab, by: -1 | 1): Promise<void> {
 /** Closing the last tab would close the browser, which strands a controller user. */
 async function close(tabId: number): Promise<void> {
   const tabs = await chrome.tabs.query({});
+  const start = chrome.runtime.getURL("start.html");
   if (tabs.length === 1) {
-    await chrome.tabs.create({ url: chrome.runtime.getURL("start.html") });
+    if (tabs[0]?.url === start) {
+      return;
+    }
+    await chrome.tabs.create({ url: start });
   }
   await chrome.tabs.remove(tabId);
 }
@@ -85,13 +107,25 @@ async function returnToOpener({ id, openerTabId }: chrome.tabs.Tab): Promise<boo
   return true;
 }
 
+/**
+ * What only the page in front may ask for. A controller is seen by every page that shows, which in a
+ * split window is two of them, and each would act on the same press.
+ */
+const FROM_FRONT: ReadonlySet<TabAction["type"]> = new Set([
+  "previous",
+  "next",
+  "close",
+  "reopen",
+  "new",
+]);
+
 /** `from` is the tab that asked. Without one, as in a rescue, the active tab is meant. */
 export async function runTabAction(
   action: TabAction,
   from?: chrome.tabs.Tab,
 ): Promise<string | boolean | null> {
   const tab = from ?? (await activeTab());
-  if (tab?.id === undefined) {
+  if (tab?.id === undefined || (!tab.active && FROM_FRONT.has(action.type))) {
     return null;
   }
   switch (action.type) {
@@ -102,6 +136,10 @@ export async function runTabAction(
       await switchBy(tab, 1);
       break;
     case "close":
+      if (action.isHeld) {
+        // Before closing: the next page asks as soon as it shows.
+        await chrome.storage.session.set({ closedAt: Date.now() });
+      }
       await close(action.tabId ?? tab.id);
       break;
     case "reopen":

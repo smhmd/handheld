@@ -136,7 +136,7 @@ function startTopFrame(): void {
     }
     const session = await ask("hello", {});
     if (session?.awake) {
-      (await ensureHost()).resume(session.padId);
+      (await ensureHost()).resume(session);
     } else {
       host?.yieldTo("pointer");
       if (!creating && hasConnectedPad()) {
