@@ -179,51 +179,34 @@ function isUsable(element: Element, faded: boolean): boolean {
   );
 }
 
-interface PointerArea {
-  /** The outermost element with the cursor, which is what would be pressed. */
-  control: Element;
-  rect: Rect;
-}
-
 /** What an element takes over from the one around it. */
 interface Above {
   /** The nearest element with a box. */
   box: Element;
   /** The outermost element of an unbroken run with the pointer cursor. */
   control: Element | null;
-  /** Whether that control is more than a screen away. */
-  isFar: boolean;
   /** Whether a control found some other way already accounts for what is in here. */
   covers: boolean;
 }
 
-/** Whether a rect touches the screen, or comes within so many screens of it. */
-function isWithin({ left, top, right, bottom }: Rect, screens: number): boolean {
-  return (
-    bottom > -innerHeight * screens &&
-    top < innerHeight * (1 + screens) &&
-    right > -innerWidth * screens &&
-    left < innerWidth * (1 + screens)
-  );
-}
+/** Smaller things with a pointer are decoration, or part of something that was found already. */
+const MIN_SIGHTED = 14;
 
 /**
- * Where on the page a control could be found by its cursor. Reads the style of every element, which
- * on pages with many layers is still far quicker than asking what is at hundreds of points.
+ * Script-only buttons give themselves away by their cursor. Reads the style of every element, which
+ * is far quicker than asking what is at hundreds of points, and finds what is off screen too.
  */
-function pointerAreas(taken: ReadonlySet<Element>): PointerArea[] {
+function clickableBySight(taken: ReadonlySet<Element>, limits: Rect): Element[] {
   // Up to date with the page, for `childrenOf`.
   allRoots();
   const holders = new Set<Element>();
   for (const element of taken) {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      if (holders.has(parent)) {
-        break;
-      }
+    for (let parent = parentOf(element); parent && !holders.has(parent);) {
       holders.add(parent);
+      parent = parentOf(parent);
     }
   }
-  const areas: PointerArea[] = [];
+  const found = new Set<Element>();
   const visit = (element: Element, above: Above): void => {
     const style = getComputedStyle(element);
     const isPointer = style.cursor === "pointer";
@@ -240,84 +223,51 @@ function pointerAreas(taken: ReadonlySet<Element>): PointerArea[] {
     // Without a box of its own, its text is somewhere in its parent's.
     const box = display === "contents" ? above.box : element;
     let control: Element | null = null;
-    let { isFar } = above;
     if (isPointer) {
+      // The cursor is inherited: the outermost element that has it is the control.
       control = above.control ?? element;
-      const isCandidate =
+      if (
+        control === element &&
         !isCovered &&
-        control !== document.body &&
-        control !== document.documentElement &&
-        !holders.has(control);
-      isFar &&= above.control !== null && style.position !== "fixed";
-      if (isCandidate && !isFar) {
-        const rect = toRect(box.getBoundingClientRect());
-        if (isWithin(rect, 0)) {
-          areas.push({ control, rect });
-        } else if (control === element) {
-          // What is in a control this far off is not on screen either, and need not be measured.
-          isFar = area(rect) > 0 && !isWithin(rect, 1);
-        }
+        element !== document.body &&
+        element !== document.documentElement &&
+        // If there are real controls inside, those are the targets.
+        !holders.has(element) &&
+        !(element instanceof HTMLLabelElement) &&
+        isSighted(toRect(box.getBoundingClientRect()), limits)
+      ) {
+        found.add(element);
+      }
+      if (!holders.has(element) && control === element) {
+        return;
       }
     }
-    const next = { box, control, isFar, covers: isTaken || (isPointer && isCovered) };
+    const next = { box, control, covers: isTaken || (isPointer && isCovered) };
     for (const child of children) {
       visit(child, next);
     }
   };
   const root = document.documentElement;
-  visit(root, { box: root, control: null, isFar: false, covers: false });
-  return areas;
+  visit(root, { box: root, control: null, covers: false });
+  return [...found];
 }
 
-/** Once a row of samples has taken this long, finding out which of them matter is quicker. */
-const SLOW_ROW_MS = 2;
-
-/** Script-only buttons give themselves away by their cursor. Sampled, so the cost has a ceiling. */
-function clickableBySight(taken: Set<Element>): Element[] {
-  const found = new Set<Element>();
-  const columns = 24;
-  const rows = 16;
-  let areas: PointerArea[] | null = null;
-  for (let row = 0; row < rows; row += 1) {
-    const started = performance.now();
-    for (let column = 0; column < columns; column += 1) {
-      if (!areas && performance.now() - started > SLOW_ROW_MS) {
-        areas = pointerAreas(taken);
-      }
-      const x = ((column + 0.5) / columns) * innerWidth;
-      const y = ((row + 0.5) / rows) * innerHeight;
-      const isWorthAsking =
-        !areas ||
-        areas.some(
-          ({ control, rect }) =>
-            x >= rect.left &&
-            x <= rect.right &&
-            y >= rect.top &&
-            y <= rect.bottom &&
-            !found.has(control),
-        );
-      const element = isWorthAsking ? hit(x, y) : null;
-      if (!element || getComputedStyle(element).cursor !== "pointer") {
-        continue;
-      }
-      // The cursor is inherited: the outermost element that has it is the control.
-      let control = element;
-      let covered = taken.has(control);
-      for (const parent of ancestors(element)) {
-        covered ||= taken.has(parent);
-        if (covered || getComputedStyle(parent).cursor !== "pointer") {
-          break;
-        }
-        control = parent;
-      }
-      if (!covered && control !== document.body && control !== document.documentElement) {
-        found.add(control);
-      }
-    }
+function isSighted(rect: Rect, limits: Rect): boolean {
+  if (
+    rect.right - rect.left < MIN_SIGHTED ||
+    rect.bottom - rect.top < MIN_SIGHTED ||
+    !touches(rect, limits)
+  ) {
+    return false;
   }
-  const labelled = [...found].filter((element) => !(element instanceof HTMLLabelElement));
-  // If there are real controls inside, those are the targets.
-  return labelled.filter((element) => ![...taken].some((other) => element.contains(other)));
+  const { x, y } = center(rect);
+  // On screen it has to be what is there, and not something under a cover.
+  const isShown = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+  return !isShown || getComputedStyle(hit(x, y) ?? document.documentElement).cursor === "pointer";
+}
+
+function touches(a: Rect, b: Rect): boolean {
+  return a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right;
 }
 
 /** A thumbnail may still carry a little text, such as a video's length. */
@@ -393,17 +343,14 @@ export function collect({
     if (
       rect.right - rect.left >= min &&
       rect.bottom - rect.top >= min &&
-      rect.bottom > limits.top &&
-      rect.top < limits.bottom &&
-      rect.right > limits.left &&
-      rect.left < limits.right &&
+      touches(rect, limits) &&
       (!root || containsDeep(root, element)) &&
       isUsable(element, controls)
     ) {
       nearby.set(element, rect);
     }
   }
-  for (const element of clickableBySight(new Set(nearby.keys()))) {
+  for (const element of clickableBySight(new Set(nearby.keys()), limits)) {
     if ((!root || containsDeep(root, element)) && isUsable(element, controls)) {
       nearby.set(element, rectOf(element));
     }

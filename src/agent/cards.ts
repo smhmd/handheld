@@ -301,29 +301,43 @@ export function findCards(targets: readonly Target[]): Card[] {
   // 2. A card that mostly consists of multiple inner cards is a container (such as a shelf), not a card.
   // 3. Any remaining card inside another card (such as a quoted post or toolbar buttons) is reached
   //    by looking inside the outer card, never as a competing top-level stop.
-  const withoutContainers = cards.filter(({ element, rect, isLoose }) => {
-    const inner = cards.filter(
-      (other) => other.element !== element && containsDeep(element, other.element),
-    );
-    if (inner.length === 0) {
-      return true;
+  const around = holdersAmong(cards);
+  const inner = new Map<Card, Card[]>();
+  for (const [card, holders] of around) {
+    for (const holder of holders) {
+      inner.set(holder, [...(inner.get(holder) ?? []), card]);
     }
-    if (isLoose) {
-      return false;
+  }
+  const isContainer = (card: Card): boolean => {
+    const held = inner.get(card) ?? [];
+    if (held.length === 0 || card.isLoose) {
+      return held.length > 0;
     }
-    const innerCards = inner.filter((other) => !other.isLoose && !other.isText);
-    if (innerCards.length < 2) {
-      return true;
+    const heldCards = held.filter((other) => !other.isLoose && !other.isText);
+    const filled = heldCards.reduce((sum, other) => sum + area(other.rect), 0);
+    return heldCards.length >= 2 && filled > area(card.rect) * LIST_SHARE;
+  };
+  const kept = new Set(cards.filter((card) => !isContainer(card)));
+  return [...kept].filter((card) => !around.get(card)?.some((holder) => kept.has(holder)));
+}
+
+/** For each card, the others it is inside of. */
+function holdersAmong(cards: readonly Card[]): Map<Card, Card[]> {
+  const byElement = new Map(cards.map((card) => [card.element, card]));
+  const around = new Map<Element, Card[]>();
+  const holdersOf = (element: Element): Card[] => {
+    const known = around.get(element);
+    if (known) {
+      return known;
     }
-    const filled = innerCards.reduce((sum, other) => sum + area(other.rect), 0);
-    return filled <= area(rect) * LIST_SHARE;
-  });
-  return withoutContainers.filter(
-    ({ element }) =>
-      !withoutContainers.some(
-        (other) => other.element !== element && containsDeep(other.element, element),
-      ),
-  );
+    const parent = parentOf(element);
+    const own = parent && byElement.get(parent);
+    const above = parent ? holdersOf(parent) : [];
+    const holders = own ? [...above, own] : above;
+    around.set(element, holders);
+    return holders;
+  };
+  return new Map(cards.map((card) => [card, holdersOf(card.element)]));
 }
 
 /** Around the content rather than part of it. */

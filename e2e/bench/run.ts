@@ -318,7 +318,11 @@ try {
           [...costs]
             .toSorted(([, a], [, b]) => b.total - a.total)
             .slice(0, 60)
-            .map(([name, cost]) => ({ name, ms: perPress(cost.total), own: perPress(cost.own) })),
+            .map(([title, cost]) => ({
+              function: title,
+              ms: perPress(cost.total),
+              own: perPress(cost.own),
+            })),
         );
         costs.clear();
         profiledMoves = 0;
