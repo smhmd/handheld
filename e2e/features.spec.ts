@@ -108,6 +108,30 @@ test.describe("sharing the page", () => {
     expect(await active(page)).toBe("two");
   });
 
+  test("the mouse pointer is hidden while the pad is in use, and what it rests on is still found", async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const button = (id: string) =>
+      `<div id="${id}" style="cursor:pointer;width:200px;height:60px;margin:20px" onmouseenter="document.title='${id}'"><b>${id}</b></div>`;
+    const page = await openTestPage(
+      `<!doctype html><title>Page</title><button style="height:60px">First</button>${button("one")}${button("two")}`,
+    );
+    const pointer = (selector: string) =>
+      page.locator(selector).evaluate((element) => getComputedStyle(element).cursor);
+    await page.mouse.move(60, 120);
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    expect(await pointer("#one b")).toBe("none");
+    for (const title of ["one", "two"]) {
+      await pad.tap("down");
+      await expect(page).toHaveTitle(title);
+    }
+    await page.mouse.move(70, 130);
+    await page.mouse.move(80, 125);
+    await expect.poll(() => pointer("#one b")).toBe("pointer");
+  });
+
   test("a page that polls the pad gets it, until the chord takes it back and masks it", async ({
     openTestPage,
     connectPad,

@@ -1,4 +1,4 @@
-import { adoptedStyleSheetsOf, allRoots, attachStyle, type OwnedSheet } from "./dom.ts";
+import { adoptedStyleSheetsOf, allRoots, attachStyle, isOwnSheet, type OwnedSheet } from "./dom.ts";
 import { HOVER_ATTRIBUTE } from "./pointer.ts";
 
 /**
@@ -61,9 +61,8 @@ const applied = new WeakMap<Document | ShadowRoot, { owned: OwnedSheet | null; c
 export function refreshHoverStyles(): void {
   for (const root of allRoots()) {
     const own = applied.get(root);
-    const ownSheet = own?.owned?.sheet() ?? null;
     const sheets = [...root.styleSheets, ...adoptedStyleSheetsOf(root)].filter(
-      (sheet) => sheet !== ownSheet,
+      (sheet) => !isOwnSheet(sheet),
     );
     if (own?.count === sheets.length) {
       continue;

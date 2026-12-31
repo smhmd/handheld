@@ -22,6 +22,7 @@ import {
   queryAll,
   postAround,
 } from "./dom.ts";
+import { hasHand, hasHandAt } from "./mouse.ts";
 import { findPlayers, type Player } from "./player.ts";
 import { pinnedAncestor } from "./scroll.ts";
 
@@ -211,7 +212,7 @@ function clickableBySight(taken: ReadonlySet<Element>, limits: Rect): Element[] 
   const found = new Set<Element>();
   const visit = (element: Element, above: Above): void => {
     const style = getComputedStyle(element);
-    const isPointer = style.cursor === "pointer";
+    const isPointer = hasHand(element, style);
     const children = childrenOf(element);
     if (!isPointer && children.length === 0) {
       return;
@@ -265,7 +266,7 @@ function isSighted(rect: Rect, limits: Rect): boolean {
   const { x, y } = center(rect);
   // On screen it has to be what is there, and not something under a cover.
   const isShown = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
-  return !isShown || getComputedStyle(hit(x, y) ?? document.documentElement).cursor === "pointer";
+  return !isShown || hasHandAt(x, y);
 }
 
 function touches(a: Rect, b: Rect): boolean {

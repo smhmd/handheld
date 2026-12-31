@@ -262,6 +262,11 @@ export class Ui {
     this.cursor.style.translate = `${x}px ${y}px`;
   }
 
+  /** Over what is drawn here. The page has its own way. */
+  hideMouse(isHidden: boolean): void {
+    this.host.classList.toggle("by-pad", isHidden);
+  }
+
   hideCursor(): void {
     this.cursor.className = "cursor";
   }

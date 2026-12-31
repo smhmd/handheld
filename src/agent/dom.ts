@@ -10,6 +10,14 @@ export interface OwnedSheet {
   setDisabled(disabled: boolean): void;
 }
 
+const ownSheets = new WeakSet<CSSStyleSheet>();
+const ownStyles = new WeakSet<Node>();
+
+/** Whether a stylesheet is one of ours rather than the page's. */
+export function isOwnSheet(sheet: CSSStyleSheet): boolean {
+  return ownSheets.has(sheet) || (sheet.ownerNode !== null && ownStyles.has(sheet.ownerNode));
+}
+
 /** Reads `adoptedStyleSheets` safely: Firefox content scripts throw on Xray ObservableArrays. */
 export function adoptedStyleSheetsOf(root: Document | ShadowRoot): readonly CSSStyleSheet[] {
   try {
@@ -34,6 +42,7 @@ export function attachStyle(
     sheet.replaceSync(css);
     sheet.disabled = disabled;
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    ownSheets.add(sheet);
     return {
       sheet: () => sheet,
       set: (next) => sheet.replaceSync(next),
@@ -43,6 +52,7 @@ export function attachStyle(
     };
   } catch {
     const style = document.createElement("style");
+    ownStyles.add(style);
     style.textContent = css;
     if (disabled) {
       style.media = "not all";

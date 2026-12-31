@@ -2,6 +2,7 @@
 export const HOST_STYLES = `
 :host { all: initial; }
 * { box-sizing: border-box; margin: 0; }
+:host(.by-pad) * { cursor: none !important; }
 .layer {
   --u: 1px; --bg: #12151cf2; --panel: #1d222d; --text: #f4f6fb; --dim: #a9b2c3; --accent: #4c9dff;
   position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;

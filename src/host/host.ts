@@ -1,5 +1,6 @@
 import { type Agent } from "../agent/agent.ts";
 import { frameIdOf } from "../agent/frames.ts";
+import { MousePointer } from "../agent/mouse.ts";
 import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
@@ -92,6 +93,7 @@ export class Host implements HostApi {
   private readonly startPage: boolean;
   private readonly reader = new PadReader(performance.now());
   private readonly feedback = new Feedback();
+  private readonly mouse = new MousePointer();
   private readonly layers: Layer[] = [];
   private readonly presses = new PressTracker({
     top: () => this.top(),
@@ -304,6 +306,8 @@ export class Host implements HostApi {
     }
     const wasAsleep = !this.awake;
     this.wake();
+    this.mouse.hide();
+    this.ui.hideMouse(true);
     this.reportUse();
     if (
       wasAsleep &&
@@ -1084,6 +1088,7 @@ export class Host implements HostApi {
     if (!this.awake) {
       return;
     }
+    this.showMouse();
     const layer = this.top();
     // Our own overlays work with every kind of input. The keyboard makes way for a real one.
     if (layer instanceof KeyboardLayer && input === "keyboard") {
@@ -1098,8 +1103,14 @@ export class Host implements HostApi {
     this.sleep();
   }
 
+  private showMouse(): void {
+    this.mouse.show();
+    this.ui.hideMouse(false);
+  }
+
   private sleep(): void {
     this.awake = false;
+    this.showMouse();
     for (const layer of this.layers.splice(0).reverse()) {
       layer.closed?.();
     }
