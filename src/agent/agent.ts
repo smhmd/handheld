@@ -45,6 +45,7 @@ import {
   refreshRoots,
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
+import { openedPost } from "./gather.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
 import { consentBanner, dismiss, whatIsOpen } from "./overlays.ts";
 import {
@@ -91,6 +92,8 @@ const TRAIL = 32;
 const EXPECT_PLAY_MS = 5000;
 /** How long a page gets to show again what it was left from. */
 const RETURN_MS = 4000;
+/** How long the video of a post that was just opened may take to appear. */
+const LATE_MS = 4000;
 const SEARCH =
   "input[type=search], [role=searchbox], [role=search] input:not([type=hidden]), input[name=q], input[name=query], input[name=search], input[name=search_query], input[aria-label*=search i], input[placeholder*=search i], textarea[name=q]";
 const REGIONS =
@@ -247,6 +250,7 @@ export class Agent {
     if (command.type !== "sleep") {
       this.wake();
     }
+    this.lateUntil = 0;
     const isFirst = this.focus === null;
     const before =
       import.meta.env.MODE !== "production" && isLogging() && this.focus
@@ -452,8 +456,25 @@ export class Agent {
       this.recover();
     } else if (!this.focus && performance.now() < this.returnUntil) {
       this.comeBack();
+    } else if (performance.now() < this.lateUntil) {
+      this.followLateVideo();
     }
     this.reportPlayer();
+  }
+
+  /** Until when a page that swapped itself may still bring what it is about. A press ends the wait. */
+  private lateUntil = 0;
+
+  /** The video of an opened post often arrives after its text, when focus is already somewhere. */
+  private followLateVideo(): void {
+    const first = this.firstTarget();
+    if (first && (first.player ?? first.plays) && openedPost(first.item)) {
+      this.lateUntil = 0;
+      if (first.item !== this.focus) {
+        this.settleOn(first, false);
+        this.emit({ type: "focus", focus: this.describeFocus() });
+      }
+    }
   }
 
   private readPlayer(): AgentReply["player"] {
@@ -715,13 +736,16 @@ export class Agent {
       this.emit({ type: "focus", focus: this.describeFocus() });
       return;
     }
-    const nearest =
-      location.href === this.focusedAt
-        ? this.targets()
-            .toSorted((x, y) => distance(x) - distance(y))
-            .map((target) => this.usable(target))
-            .find((target) => target !== undefined)
-        : this.firstTarget();
+    const isSamePage = location.href === this.focusedAt;
+    if (!isSamePage) {
+      this.lateUntil = performance.now() + LATE_MS;
+    }
+    const nearest = isSamePage
+      ? this.targets()
+          .toSorted((x, y) => distance(x) - distance(y))
+          .map((target) => this.usable(target))
+          .find((target) => target !== undefined)
+      : this.firstTarget();
     if (nearest) {
       this.setFocus(nearest, false);
       this.emit({ type: "focus", focus: this.describeFocus() });

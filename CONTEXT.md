@@ -16,7 +16,13 @@ Browsing any web page with a controller, the way a console or TV interface works
 
 **Card**: a repeated item on a page, such as a video in a grid or a post in a feed, found by its siblings looking alike, or by the page marking it as an article. Its main target is what A does on it.
 
-**Stop**: where a move can land: a card, or a target that is in no card.
+**Stop**: where a move can land: a card, a group, a text, or a target that is in none of them.
+
+**Group**: a row of small buttons that act on something else, such as like, share and save under a video. One stop that A goes into. Rows people choose from directly are not groups: headers, navigation, tabs, filters, pages, forms.
+
+**Text**: words with links in them, as one stop. If a control shows the rest of the words, A presses that; otherwise A goes in.
+
+**Opened post**: the post a page is about, known by its time linking to the page itself. Opening it again would do nothing, so its parts are stops of their own, and focus starts on its video.
 
 **Map**: how the page is laid out, as rows and columns within each other with the stops as leaves. Built from a **survey**, the one reading of the page it stands on.
 

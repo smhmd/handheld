@@ -116,3 +116,33 @@ test("what people choose from directly is walked one by one: a header, filters, 
   await page.waitForTimeout(300);
   expect((await pad.ring())?.width).toBeLessThan(100);
 });
+
+test("the video of an opened post gets focus though it comes after the text", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const post = (i: number) =>
+    `<article style="height:120px"><a id="who${i}" href="/who${i}">Someone ${i}</a> <a class="go" id="open${i}" href="/who${i}/status/${i}" style="display:block;height:60px"><time>1h</time></a></article>`;
+  const page =
+    await openTestPage(`<!doctype html><title>Feed</title><main>${[1, 2, 3].map(post).join("")}</main><script>
+    const main = document.querySelector("main");
+    addEventListener("click", (event) => {
+      const link = event.target.closest(".go");
+      if (!link) return;
+      event.preventDefault();
+      history.pushState(null, "", link.href);
+      main.innerHTML = '<article><a id="name" href="/who" style="display:block;height:40px">Someone</a><p>Words</p><div id="media"></div><a href="' + link.href + '"><time>9:41</time></a></article>';
+      setTimeout(() => { media.innerHTML = '<div style="position:relative;width:500px;height:280px;background:#123"><button id="play" aria-label="Play this video" style="position:absolute;left:220px;top:110px;width:60px;height:60px">▶</button></div>'; }, 1200);
+    });
+  </script>`);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await page.locator(".go:focus, #who1:focus").first().waitFor();
+  if ((await active(page)) !== "open1") {
+    await pad.tap("x");
+  }
+  await expect(page.locator("#open1")).toBeFocused();
+  await pad.tap("a");
+  await expect.poll(() => active(page)).toBe("name");
+  await expect.poll(() => active(page)).toBe("play");
+});

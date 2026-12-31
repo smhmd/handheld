@@ -13,6 +13,16 @@ Things to know when changing it:
 - After a survey, while the browser is idle, the check follows every press from every stop on screen. A stop that cannot be reached or left gets a press redirected to it, a **repair**. Every repair is a flaw in the map, and `vpx e2e/bench/run.ts` counts them.
 - Up and down, what floats over a page comes after all of the page. Endless pages have no after, so View goes to it as well. A repair may break that only where the page has no more to scroll.
 
+## What counts as one stop
+
+Cards come from repetition. Three things that do not repeat are gathered afterwards (`src/agent/gather.ts`), from the finished stops, so nothing inside a card is ever touched:
+
+- A row of three or more small buttons is a **group**. A press going past costs the same either way, so a missed group costs little while a wrong one hides choices behind an extra press. In doubt there is no group: it takes `role=toolbar` or `role=group`, or icons, because words alone are usually filters. The saved pages have many rows of navigation, tabs, tags and footer links, and none of them is a group.
+- A text with one control that shows the rest of it is one stop, and A presses that control.
+- A post whose time links to the page's own address is open already. It is taken apart instead: its video or picture, its words, its actions as a group.
+
+## Judging a change
+
 Judge a change by the benchmark, not by one page: `vpx e2e/bench/run.ts --ref <commit>` sends the same simulated person on the same trips with both versions.
 
 Considered and measured: the distance `13d² + s²` that Android uses when nothing is in line (arrives as often, but takes more presses than `d + 2s`); placing a link that wraps by its longest line (fewer arrive, on Wikipedia).
