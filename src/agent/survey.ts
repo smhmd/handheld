@@ -240,6 +240,13 @@ export class Surveyor {
     }
   }
 
+  /** What lies over the page and stays there: bars, buttons in a corner. */
+  floating(): Element[] {
+    return [...this.anchors.values()].flatMap(({ element, region }) =>
+      region.floats ? [element] : [],
+    );
+  }
+
   /** The part of the page an element moves with, itself included. */
   private regionOf(element: Element): Region | null {
     const known = this.regionsAt.get(element);

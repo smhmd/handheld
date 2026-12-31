@@ -52,7 +52,8 @@ export interface BenchResult {
 
 const CLICKABLE =
   "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=switch], [role=tab], [role=combobox], [role=slider], [role=menuitem], [role=checkbox]";
-const MAX_PRESSES = 30;
+/** Enough for a list of fifty. People hold the button down for those. */
+const MAX_PRESSES = 60;
 /** Presses that only scroll, before someone concludes that this is not the way. */
 const PATIENCE = 4;
 const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" };

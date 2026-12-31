@@ -1061,6 +1061,14 @@ export class Agent {
     const regions = [...(banner ? [banner] : []), ...queryAll(REGIONS)].filter(
       (region) => isVisible(region) && region.getBoundingClientRect().height > 8,
     );
+    // Going down, bars that float over a page come after its end, which some pages never reach.
+    this.survey();
+    const floating = this.surveyor
+      .floating()
+      .filter((bar) =>
+        regions.every((region) => !containsDeep(region, bar) && !containsDeep(bar, region)),
+      );
+    regions.push(...floating);
     const { focus } = this;
     // The innermost region around the focus is the last one that contains it.
     const current = focus ? regions.findLastIndex((region) => containsDeep(region, focus)) : -1;

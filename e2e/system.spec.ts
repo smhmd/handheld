@@ -21,12 +21,16 @@ test("a game in an iframe gets the pad", async ({ openTestPage, connectPad }) =>
 
 test("View jumps between parts of the page", async ({ openTestPage, connectPad }) => {
   const page = await openTestPage(`<!doctype html><title>Parts</title>
-    <header><a id="home" href="#h">Home</a></header>${links}<footer><a id="legal" href="#l">Legal</a></footer>`);
+    <header><a id="home" href="#h">Home</a></header>${links}<footer><a id="legal" href="#l">Legal</a></footer>
+    <div style="position:fixed;right:0;bottom:0"><a id="terms" href="#t">Terms</a></div>`);
   const pad = await connectPad(page);
   await pad.tap("down");
   await expect(page.locator("#one")).toBeFocused();
   await pad.tap("view");
   await expect(page.locator("#legal")).toBeFocused();
+  // Floating over the page, so on an endless one no other press would get there.
+  await pad.tap("view");
+  await expect(page.locator("#terms")).toBeFocused();
   await pad.tap("view");
   await expect(page.locator("#home")).toBeFocused();
 });
