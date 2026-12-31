@@ -166,10 +166,14 @@ export async function runTabAction(
       const page = action.type === "settings" ? "options.html" : "welcome.html";
       const url = chrome.runtime.getURL(page);
       const existing = (await chrome.tabs.query({ windowId: tab.windowId })).find(
-        (candidate) => candidate.url === url,
+        // The first run keeps its step after the #. Asking for it again starts it over.
+        (candidate) => candidate.url?.split("#")[0] === url,
       );
       if (existing?.id !== undefined) {
-        await chrome.tabs.update(existing.id, { active: true });
+        await chrome.tabs.update(existing.id, {
+          active: true,
+          ...(existing.url === url ? {} : { url }),
+        });
       } else {
         await chrome.tabs.create({ url, openerTabId: tab.id, index: tab.index + 1 });
       }

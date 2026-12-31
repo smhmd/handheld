@@ -1,10 +1,13 @@
 /* Only src/, or words in the docs would add classes to the build. */
 @import "tailwindcss" source("./");
+@import "./controller/pad-drawing.css";
 
 @theme {
   --color-ground: #0d0f14;
   --color-raised: #262b36;
   --color-accent: #4c9dff;
+  /* What the controller is doing. The accent is only ever focus. */
+  --color-lit: #3cd0be;
 }
 
 :root {

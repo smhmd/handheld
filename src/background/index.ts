@@ -176,7 +176,10 @@ async function reinjectOpenTabs(): Promise<void> {
 
 // Chrome opens on its own new tab page, so this has to work before any website has.
 chrome.runtime.onStartup.addListener(() => updateRescue());
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install") {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+  }
   updateRescue();
   void reinjectOpenTabs();
 });

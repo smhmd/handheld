@@ -1,0 +1,167 @@
+.pad-drawing {
+  --shell: #1c212c;
+  --edge: #3b4456;
+  --dark: #0f1218;
+  overflow: visible;
+}
+.pad-drawing .body {
+  fill: var(--shell);
+  stroke: var(--edge);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.pad-drawing .detail {
+  fill: #12161e;
+  stroke: #323a49;
+  stroke-width: 2;
+}
+.pad-drawing .surface {
+  fill: #2a3140;
+  stroke: var(--edge);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  transition: fill 90ms;
+}
+.pad-drawing .trigger .surface {
+  fill: #202633;
+}
+.pad-drawing .fill {
+  fill: var(--color-lit);
+}
+.pad-drawing text {
+  fill: #aab4c6;
+  font-size: 17px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.pad-drawing .halo {
+  fill: var(--color-lit);
+  opacity: 0;
+  transition: opacity 90ms;
+}
+.pad-drawing .blank {
+  fill: #323a49;
+  transition: fill 90ms;
+}
+.pad-drawing .well {
+  fill: var(--dark);
+  stroke: var(--edge);
+  stroke-width: 2.5;
+}
+.pad-drawing .cap {
+  fill: #394255;
+}
+.pad-drawing .dish {
+  fill: #2b3241;
+}
+.pad-drawing .deadzone {
+  fill: none;
+  stroke: #ff8ac4;
+  stroke-width: 2;
+}
+.pad-drawing .dot {
+  fill: #aab4c6;
+}
+.pad-drawing .tilted .dot {
+  fill: var(--color-lit);
+}
+.pad-drawing .cross {
+  fill: #394255;
+  stroke: var(--dark);
+  stroke-width: 3;
+}
+.pad-drawing .arm {
+  fill: transparent;
+  transition: fill 90ms;
+}
+.pad-drawing .split {
+  stroke: var(--shell);
+  stroke-width: 6;
+}
+.pad-drawing .arrow {
+  fill: none;
+  stroke: #aab4c6;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pad-drawing .held > .halo {
+  opacity: 1;
+}
+.pad-drawing .arm.held {
+  fill: var(--color-lit);
+}
+.pad-drawing .bumper.held .surface {
+  fill: var(--color-lit);
+}
+.pad-drawing :is(.bumper, .trigger).held text {
+  fill: #06231f;
+}
+.pad-drawing .stick:is(.held, .tilted) .cap {
+  fill: var(--color-lit);
+}
+.pad-drawing .stick:is(.held, .tilted) .dish {
+  fill: #2aa595;
+}
+
+/* The button to press breathes until it is pressed. */
+.pad-drawing .pointed:not(.held) > .halo {
+  opacity: 0.9;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.pad-drawing :is(.bumper, .trigger, .arm).pointed:not(.held) {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.pad-drawing .arm.pointed:not(.held) {
+  fill: var(--color-lit);
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Waiting: a light wanders over the buttons, one after the other. */
+.pad-drawing.waiting .blank {
+  animation: wander 4.8s infinite;
+}
+.pad-drawing.waiting .y .blank {
+  animation-delay: 0s;
+}
+.pad-drawing.waiting .b .blank {
+  animation-delay: 0.4s;
+}
+.pad-drawing.waiting .a .blank {
+  animation-delay: 0.8s;
+}
+.pad-drawing.waiting .x .blank {
+  animation-delay: 1.2s;
+}
+.pad-drawing.waiting .menu .blank {
+  animation-delay: 1.8s;
+}
+.pad-drawing.waiting .view .blank {
+  animation-delay: 2.2s;
+}
+@keyframes wander {
+  0%,
+  16%,
+  100% {
+    fill: #323a49;
+  }
+  5% {
+    fill: var(--color-lit);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pad-drawing * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .pad-drawing.waiting .face .blank {
+    fill: var(--color-lit);
+  }
+}

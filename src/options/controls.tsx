@@ -10,29 +10,35 @@ export const buttonStyle =
 
 interface RowProps {
   label: string;
+  /** Only where the label alone leaves people guessing. */
+  hint?: ReactNode;
   labelId?: string;
   children: ReactNode;
 }
 
-export function Row({ label, labelId, children }: RowProps) {
+export function Row({ label, hint, labelId, children }: RowProps) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-6">
-      <span id={labelId}>{label}</span>
-      <span className="flex items-center gap-2">{children}</span>
+    <div className="-mx-3 my-1.5 flex min-h-13 items-center justify-between gap-6 rounded-lg px-3 py-1">
+      <span className="min-w-0">
+        <span id={labelId}>{label}</span>
+        {hint && <span className="mt-0.5 block text-sm leading-snug text-slate-400">{hint}</span>}
+      </span>
+      <span className="flex flex-none items-center gap-2">{children}</span>
     </div>
   );
 }
 
 interface FieldProps<T> {
   label: string;
+  hint?: ReactNode;
   value: T;
   onChange: (value: T) => void;
 }
 
-export function Toggle({ label, value, onChange }: FieldProps<boolean>) {
+export function Toggle({ label, hint, value, onChange }: FieldProps<boolean>) {
   const id = useId();
   return (
-    <Row label={label} labelId={id}>
+    <Row label={label} hint={hint} labelId={id}>
       <Switch.Root
         aria-labelledby={id}
         checked={value}
@@ -47,6 +53,7 @@ export function Toggle({ label, value, onChange }: FieldProps<boolean>) {
 
 export function Amount({
   label,
+  hint,
   value,
   min,
   max,
@@ -54,7 +61,7 @@ export function Amount({
 }: FieldProps<number> & { min: number; max: number }) {
   const id = useId();
   return (
-    <Row label={label} labelId={id}>
+    <Row label={label} hint={hint} labelId={id}>
       <Slider.Root
         aria-labelledby={id}
         value={value}
@@ -63,7 +70,7 @@ export function Amount({
         step={(max - min) / 20}
         onValueChange={onChange}
       >
-        <Slider.Control className="flex h-10 w-48 cursor-pointer items-center">
+        <Slider.Control className="flex h-10 w-48 cursor-pointer items-center max-sm:w-32">
           <Slider.Track className="h-1.5 w-full rounded-full bg-raised">
             <Slider.Indicator className="rounded-full bg-accent" />
             <Slider.Thumb className="size-5 rounded-full bg-white" />
@@ -106,7 +113,7 @@ export function Picker<T extends string>({
     >
       <Select.Trigger
         {...(labelId ? { "aria-labelledby": labelId } : { "aria-label": label })}
-        className={`${buttonStyle} w-48`}
+        className={`${buttonStyle} w-48 max-sm:w-32`}
       >
         <Select.Value className="flex-1 truncate text-left" />
         <Icon name="down" className="size-3.5" />
@@ -130,10 +137,13 @@ export function Picker<T extends string>({
   );
 }
 
-export function Choice<T extends string>(props: PickerProps<T>) {
+export function Choice<T extends string>({
+  hint,
+  ...props
+}: PickerProps<T> & { hint?: ReactNode }) {
   const id = useId();
   return (
-    <Row label={props.label} labelId={id}>
+    <Row label={props.label} hint={hint} labelId={id}>
       <Picker {...props} labelId={id} />
     </Row>
   );

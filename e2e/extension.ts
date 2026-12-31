@@ -43,6 +43,17 @@ async function serviceWorker(context: BrowserContext): Promise<Worker> {
   return context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
 }
 
+/** Installing opens the first run, which would come in front of whatever a test is looking at. */
+async function closeWelcome(context: BrowserContext): Promise<void> {
+  const isWelcome = (page: Page): boolean => page.url().endsWith("/welcome.html");
+  const welcome =
+    context.pages().find(isWelcome) ??
+    (await context.waitForEvent("page", {
+      predicate: (page) => page.waitForURL("**/welcome.html").then(() => true),
+    }));
+  await welcome.close();
+}
+
 /** Leaves the next test what a new profile would: one blank tab and nothing stored. */
 async function reset(context: BrowserContext): Promise<void> {
   const blank = await context.newPage();
@@ -73,6 +84,7 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
         args: [`--disable-extensions-except=${distDir}`, `--load-extension=${distDir}`],
       });
       try {
+        await closeWelcome(context);
         await provide(context);
       } finally {
         await context.close();
