@@ -54,8 +54,10 @@ const ADVERT =
 
 const MIN_SIZE = 5;
 const MIN_FRAME = 60;
-/** Links this close together with the same address are one card. */
+/** A picture and a title this close together with the same address are one card. */
 const CARD_GAP = 90;
+/** The same words twice are one link shown twice only if they nearly touch. */
+const REPEAT_GAP = 40;
 
 export interface Target extends Candidate<Element> {
   pinned: boolean;
@@ -293,7 +295,8 @@ export function mergeSameLinks<T extends Candidate<Element> & { twins?: T[] }>(
       const otherName = nameOf(other.item);
       // Two different names are two things, even when both lead to the same place.
       const sameThing = name === "" || otherName === "" || isPicture(link) || isPicture(other.item);
-      return (sameThing || name === otherName) && gap(other.rect, target.rect) < CARD_GAP;
+      const reach = sameThing ? CARD_GAP : name === otherName ? REPEAT_GAP : 0;
+      return gap(other.rect, target.rect) < reach;
     });
     if (!twin) {
       byAddress.set(link.href, [...kept, target]);

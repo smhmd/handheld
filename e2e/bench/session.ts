@@ -376,8 +376,9 @@ export async function runSessions(
     let count = 0;
     const trail: string[] = [];
     let patience = PATIENCE;
-    /** The last press, if the page went by and the goal stayed put. They try sideways next. */
+    /** The last press, if the goal is no nearer again, or stays put as the page goes by. They try sideways next. */
     let doubted: Dir | null = null;
+    let idlePresses = 0;
     /** What was tried at each place without getting closer. People do not repeat what did not help. */
     const tried = new Map<Element | null, Set<Dir | "X">>();
     for (; count < MAX_PRESSES && !isThere(goal); count += 1) {
@@ -429,7 +430,9 @@ export async function runSessions(
         }
       }
       const isPassing = Math.abs(scrolled() - scroll) > 2;
-      doubted = isPassing && Math.abs(boxOf(goal).top - want.top) < 2 ? dir : null;
+      const isPinnedGoal = isPassing && Math.abs(boxOf(goal).top - want.top) < 2;
+      idlePresses = now && gap(now, boxOf(goal)) >= was - 4 ? idlePresses + 1 : 0;
+      doubted = isPinnedGoal || idlePresses > 1 ? dir : null;
       if (outcome === "moved" && next() < 0.15) {
         await press(OPPOSITE[dir]);
         const returned = ring();

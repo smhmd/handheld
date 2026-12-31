@@ -818,14 +818,13 @@ export class Agent {
       return true;
     }
     const index = this.stopAround(survey, this.card ?? this.focus);
-    const place = index === null ? null : survey.map.leaves[index];
-    const card = index === null ? null : survey.stops[index]?.element;
-    if (!this.focus || !place || !card?.isConnected) {
+    const stop = index === null ? undefined : survey.stops[index];
+    if (!this.focus || !stop?.element.isConnected) {
       this.surveyor.forget();
       return true;
     }
-    if (card === (this.card ?? this.focus)) {
-      const surveyed = rectNow(place, this.settledShifts());
+    if (stop.element === (this.card ?? this.focus)) {
+      const surveyed = this.surveyor.rectOf(stop.element, stop.rect, this.settledShifts());
       const actual = this.settled(this.focusRect(), this.focus);
       if (
         Math.abs(surveyed.left - actual.left) > DRIFT ||

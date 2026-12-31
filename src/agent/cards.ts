@@ -322,7 +322,17 @@ export function findCards(targets: readonly Target[]): Card[] {
     return heldCards.length >= 2 && filled > area(card.rect) * LIST_SHARE;
   };
   const kept = new Set(cards.filter((card) => !isContainer(card)));
-  return [...kept].filter((card) => !around.get(card)?.some((holder) => kept.has(holder)));
+  const stops = [...kept].filter((card) => !around.get(card)?.some((holder) => kept.has(holder)));
+  // What else was in such a container is on its own now. The heading of a shelf is passed over, since
+  // it would come between two rows of cards every time.
+  const loose = cards
+    .filter((card) => !kept.has(card) && !card.isLoose)
+    .flatMap(({ element }) => groups.get(element) ?? [])
+    .filter(
+      ({ item }) =>
+        !item.matches(HEADING_LINK) && !stops.some(({ element }) => cardHolds(element, item)),
+    );
+  return [...stops, ...loose.map(standalone)];
 }
 
 /** For each card, the others it is inside of. */
