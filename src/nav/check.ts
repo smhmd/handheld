@@ -1,7 +1,17 @@
 import { type Direction } from "../pad/buttons.ts";
 import { type Rect } from "../shared/geometry.ts";
 import { type NavMap } from "./map.ts";
-import { anywhere, distanceTo, floats, isAhead, isVertical, next, type Position } from "./move.ts";
+import {
+  anywhere,
+  canLead,
+  distanceTo,
+  floats,
+  isAhead,
+  isVertical,
+  next,
+  type Position,
+  rootOf,
+} from "./move.ts";
 
 const DIRECTIONS: readonly Direction[] = ["down", "up", "right", "left"];
 
@@ -23,6 +33,7 @@ function exitsOf(map: NavMap, stop: number, screen: Rect): Exits {
     shifts: new Map(),
     isOpen: () => true,
     withFloating: floats(at),
+    isAtEnd: true,
   };
   for (const dir of DIRECTIONS) {
     const all = { ...position, withFloating: true };
@@ -91,17 +102,29 @@ export function repair(map: NavMap, stops: readonly number[], screen: Rect): num
     map.repairs.set(from, { ...map.repairs.get(from), [dir]: to });
     exits.set(from, { ...exits.get(from), [dir]: to });
   };
+  const isAllowed = (from: number, dir: Direction, to: number): boolean => {
+    const [a, b] = [map.leaves[from], map.leaves[to]];
+    return (
+      a !== undefined &&
+      b !== undefined &&
+      (rootOf(a) === rootOf(b) || canLead(a.rect, b.rect, dir))
+    );
+  };
   /** The least strained way from one set of stops to another. */
   const bridge = (from: Iterable<number>, to: readonly number[]) => {
     let best: { from: number; dir: Direction; to: number; cost: number } | null = null;
     for (const a of from) {
-      const box = boxOf(a);
-      for (const b of box ? to : []) {
-        const other = boxOf(b);
+      for (const b of to) {
+        const [box, other] = [boxOf(a), boxOf(b)];
         for (const dir of box && other ? DIRECTIONS : []) {
+          const instead = exits.get(a)?.[dir];
           const cost =
-            box && other ? strain(box, other, dir, exits.get(a)?.[dir] !== undefined) : 0;
-          if (!best || cost < best.cost) {
+            box && other && isAllowed(a, dir, b)
+              ? strain(box, other, dir, instead !== undefined) +
+                // Where that press used to lead might then be lost, and need a repair of its own.
+                (instead === undefined || isAllowed(b, dir, instead) ? 0 : 1e12)
+              : Infinity;
+          if (cost < (best?.cost ?? Infinity)) {
             best = { from: a, dir, to: b, cost };
           }
         }
@@ -124,7 +147,7 @@ export function repair(map: NavMap, stops: readonly number[], screen: Rect): num
     const instead = exits.get(way.from)?.[way.dir];
     lead(way.from, way.dir, way.to);
     // On the way to where that press used to lead, so that nothing is lost.
-    if (lost.length > 0 && instead !== undefined) {
+    if (lost.length > 0 && instead !== undefined && isAllowed(way.to, way.dir, instead)) {
       lead(way.to, way.dir, instead);
     }
     count += 1;

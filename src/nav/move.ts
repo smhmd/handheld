@@ -1,5 +1,5 @@
 import { type Direction } from "../pad/buttons.ts";
-import { center, type Rect } from "../shared/geometry.ts";
+import { center, intersection, type Rect } from "../shared/geometry.ts";
 import { type NavMap, type Place, type Region } from "./map.ts";
 
 export interface Shift {
@@ -22,6 +22,8 @@ export interface Position {
   isOpen: (stop: number) => boolean;
   /** Whether what floats over the page is in play. From the page, it is not until the page ends. */
   withFloating: boolean;
+  /** Whether the page has nothing more to scroll to that way. */
+  isAtEnd: boolean;
 }
 
 /** Straight ahead counts as plainly nearer when it is over before the other begins. */
@@ -260,15 +262,24 @@ export function anywhere(dir: Direction, position: Position): number | null {
   return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
 }
 
+/** Whether a repair between a page and what floats over it makes sense where the two are now. */
+export function canLead(from: Rect, to: Rect, dir: Direction): boolean {
+  const { left, top, right, bottom } = intersection(from, to);
+  return isAhead(from, to, dir) || (left < right && top < bottom);
+}
+
 /** Where the check decided that a press should lead, unless the page has moved since. */
-function repairOf(dir: Direction, { map, at, rect, shifts, withFloating, isOpen }: Position) {
+function repairOf(
+  dir: Direction,
+  { map, at, rect, shifts, withFloating, isAtEnd, isOpen }: Position,
+) {
   const stop = at?.stop == null ? undefined : map.repairs.get(at.stop)?.[dir];
   const leaf = stop === undefined ? undefined : map.leaves[stop];
-  if (stop === undefined || !at || !leaf || (!withFloating && floats(leaf))) {
+  if (stop === undefined || !at || !leaf || (!withFloating && !isAtEnd && floats(leaf))) {
     return null;
   }
   // What floats over a page is beside something else once that has scrolled.
-  const still = rootOf(at) === rootOf(leaf) || isAhead(rect, rectNow(leaf, shifts), dir);
+  const still = rootOf(at) === rootOf(leaf) || canLead(rect, rectNow(leaf, shifts), dir);
   return still && isOpen(stop) ? stop : null;
 }
 

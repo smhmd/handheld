@@ -74,6 +74,7 @@ function spread(map: NavMap, isBack: boolean): Set<number> {
       shifts: new Map(),
       isOpen: () => true,
       withFloating: true,
+      isAtEnd: true,
     };
     for (const dir of DIRECTIONS) {
       const inPage = { ...position, withFloating: floats(at) };

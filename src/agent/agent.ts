@@ -910,6 +910,7 @@ export class Agent {
       shifts,
       isOpen: (candidate) => open(candidate) !== undefined,
       withFloating: true,
+      isAtEnd: true,
     };
     const go = (to: number | null): Decision | null => {
       const card = to === null ? undefined : survey.stops[to];
@@ -955,6 +956,7 @@ export class Agent {
       shifts: this.settledShifts(),
       isOpen: (stop) => open(stop) !== undefined,
       withFloating: true,
+      isAtEnd: true,
     });
     const card = found === null ? undefined : chart.stops[found];
     const target = found === null ? undefined : open(found);
@@ -998,7 +1000,7 @@ export class Agent {
       const box = rectNow(leaf, shifts);
       return (y > 0 ? box.top - innerHeight : -box.bottom) <= innerHeight * JUMP_LIMIT;
     };
-    const inPage = { ...position, withFloating: isPinned };
+    const inPage = { ...position, withFloating: isPinned, isAtEnd: scroller === null };
     const beside = next(dir, inPage);
     const other = isNear(beside) ? null : anywhere(dir, inPage);
     const near = isNear(beside) ? beside : isNear(other) ? other : null;
@@ -1040,6 +1042,7 @@ export class Agent {
       shifts: this.settledShifts(),
       isOpen: (stop) => stop !== index && open(stop) !== undefined,
       withFloating: true,
+      isAtEnd: true,
     };
     const found = next(dir, position) ?? anywhere(dir, position);
     const to = found === null ? undefined : stops[found];
