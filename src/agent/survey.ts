@@ -221,7 +221,9 @@ export class Surveyor {
       return known;
     }
     const chart = this.draw(targets().map(alone));
-    repair(chart.map, [...chart.stops.keys()], viewport());
+    if (card !== document.documentElement) {
+      repair(chart.map, [...chart.stops.keys()], viewport());
+    }
     this.inner.set(card, chart);
     return chart;
   }
