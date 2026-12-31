@@ -917,7 +917,7 @@ export class Agent {
       return card && target ? { type: "go", card, target } : null;
     };
     if (vertical) {
-      return this.decideVertically(dir, position, go, stop);
+      return this.decideVertically(dir, position, go);
     }
     if (state.mode === "inside") {
       return (
@@ -975,7 +975,6 @@ export class Agent {
     dir: Direction,
     position: Position,
     go: (stop: number | null) => Decision | null,
-    stop: Card | undefined,
   ): Decision {
     const { map, rect, shifts } = position;
     const { y } = delta(dir);
@@ -1011,16 +1010,9 @@ export class Agent {
       // floating button whose scroller is the page itself jumps into the page beside it.
       return { type: "scroll", scroller, y, intoPage: isPinned && isPageScroller(scroller) };
     }
-    const hasNeighbour = next("right", position) !== null || next("left", position) !== null;
     return (
       go(beside ?? other ?? next(dir, position) ?? anywhere(dir, position)) ??
-      // In a grid, right goes to the next card, so down is the way into one.
-      (y > 0 && stop && !stop.isLoose && hasNeighbour
-        ? this.within(dir, stop.element, this.focus)
-        : null) ??
-      (stop?.isLoose === false || stop?.element === this.card ? null : this.toControl(dir)) ?? {
-        type: "bump",
-      }
+      this.toControl(dir) ?? { type: "bump" }
     );
   }
 

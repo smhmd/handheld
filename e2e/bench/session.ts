@@ -420,6 +420,8 @@ export async function runSessions(
           Math.abs(returned.left - from.left) < 8
         ) {
           result.reversed += 1;
+        } else {
+          trail.push(`turned back from there to ${where()}`);
         }
         await press(dir);
       }
