@@ -13,6 +13,8 @@ import {
  */
 export type SiteMode = "auto" | "on" | "off";
 
+export type HoldTime = "short" | "normal" | "long";
+
 export interface Settings {
   glyphs: "auto" | PadFamily;
   /** Whether the right-hand face button confirms. Auto follows the pad: on for Nintendo. */
@@ -25,6 +27,8 @@ export interface Settings {
   keyboard: boolean;
   haptics: boolean;
   sounds: boolean;
+  /** How long holding a button takes. */
+  holdTime: HoldTime;
   taps: Bindings;
   holds: Bindings;
   sites: Record<string, SiteMode>;
@@ -41,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboard: true,
   haptics: true,
   sounds: false,
+  holdTime: "normal",
   taps: DEFAULT_TAPS,
   holds: DEFAULT_HOLDS,
   sites: {},
@@ -111,6 +116,7 @@ export function parseSettings(stored: unknown): Settings {
     keyboard: boolean(raw["keyboard"], base.keyboard),
     haptics: boolean(raw["haptics"], base.haptics),
     sounds: boolean(raw["sounds"], base.sounds),
+    holdTime: pick(raw["holdTime"], ["short", "normal", "long"], base.holdTime),
     taps,
     holds,
     sites,

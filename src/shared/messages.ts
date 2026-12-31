@@ -152,7 +152,9 @@ export type TabAction =
   | { type: "zoom"; by: -1 | 0 | 1 }
   | { type: "toggle-bookmark" }
   | { type: "toggle-window-fullscreen" }
-  | { type: "settings" };
+  | { type: "settings" }
+  /** The first-run page again. */
+  | { type: "welcome" };
 
 /** Everything a page sends to the service worker, with its answer. */
 export interface Requests {

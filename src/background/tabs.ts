@@ -152,8 +152,10 @@ export async function runTabAction(
       });
       break;
     }
-    case "settings": {
-      const url = chrome.runtime.getURL("options.html");
+    case "settings":
+    case "welcome": {
+      const page = action.type === "settings" ? "options.html" : "welcome.html";
+      const url = chrome.runtime.getURL(page);
       const existing = (await chrome.tabs.query({ windowId: tab.windowId })).find(
         (candidate) => candidate.url === url,
       );
