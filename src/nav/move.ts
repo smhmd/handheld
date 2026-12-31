@@ -260,14 +260,26 @@ export function anywhere(dir: Direction, position: Position): number | null {
   return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
 }
 
+/** Where the check decided that a press should lead, unless the page has moved since. */
+function repairOf(dir: Direction, { map, at, rect, shifts, withFloating, isOpen }: Position) {
+  const stop = at?.stop == null ? undefined : map.repairs.get(at.stop)?.[dir];
+  const leaf = stop === undefined ? undefined : map.leaves[stop];
+  if (stop === undefined || !at || !leaf || (!withFloating && floats(leaf))) {
+    return null;
+  }
+  // What floats over a page is beside something else once that has scrolled.
+  const still = rootOf(at) === rootOf(leaf) || isAhead(rect, rectNow(leaf, shifts), dir);
+  return still && isOpen(stop) ? stop : null;
+}
+
 /**
  * The stop a press leads to: the next one in the layout, unless something plainly nearer lies
  * straight ahead. Sideways that means in the same row, and null if the row has ended.
  */
 export function next(dir: Direction, position: Position): number | null {
-  const { map, rect, shifts, at } = position;
-  const repaired = at?.stop == null ? undefined : map.repairs.get(at.stop)?.[dir];
-  if (repaired !== undefined && position.isOpen(repaired)) {
+  const { map, rect, shifts } = position;
+  const repaired = repairOf(dir, position);
+  if (repaired !== null) {
     return repaired;
   }
   const boxOf = (stop: number): Rect | null => {

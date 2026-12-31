@@ -42,6 +42,9 @@ export interface BenchResult {
   skipped: number;
   reversals: number;
   reversed: number;
+  /** Surveys of the page, and presses that the check of their maps had to redirect. */
+  surveys: number;
+  repairs: number;
   times: number[];
   clickable: number;
   journeys: Trip[];
@@ -185,6 +188,8 @@ export async function runSessions(
     skipped: 0,
     reversals: 0,
     reversed: 0,
+    surveys: 0,
+    repairs: 0,
     times: [],
     clickable: 0,
     journeys: [],
@@ -217,6 +222,20 @@ export async function runSessions(
       await frame();
     }
   };
+  /** What the browser finds the time for between two presses. Scripts of saved pages have no timers. */
+  const idle = (): void => {
+    const surveyor = field(agent, "surveyor");
+    const last = surveyor && typeof surveyor === "object" ? field(surveyor, "last") : null;
+    if (!surveyor || !last || typeof last !== "object" || field(last, "repairs") !== null) {
+      return;
+    }
+    const check: unknown = field(surveyor, "check");
+    if (typeof check === "function") {
+      check.call(surveyor);
+    }
+    result.surveys += 1;
+    result.repairs += Number(field(last, "repairs"));
+  };
   const scrolled = (): number => {
     let total = scrollX + scrollY;
     for (let at = focused(); at; at = at.parentElement) {
@@ -236,6 +255,7 @@ export async function runSessions(
     result.times.push(performance.now() - started);
     result.moves += 1;
     await rest();
+    idle();
     const to = ring();
     const after = focused();
     const hasScrolled = Math.abs(scrolled() - scroll) > 2;

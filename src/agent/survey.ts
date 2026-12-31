@@ -29,7 +29,8 @@ export interface Survey extends Chart {
   /** What has the page's attention, if not all of it. */
   scope: Element | null;
   targets: Target[];
-  repairs: number;
+  /** How many presses the check had to redirect. Null until it has run. */
+  repairs: number | null;
 }
 
 /** What makes a part of the page move by itself. */
@@ -160,7 +161,9 @@ export class Surveyor {
     });
     const stops = controls ? targets.map(alone) : findCards(targets);
     const chart = this.draw(stops);
-    this.last = { ...chart, scope, targets, repairs: 0 };
+    this.last = { ...chart, scope, targets, repairs: null };
+    // Nobody waits for this: the map is good enough for the next press without it.
+    requestIdleCallback(() => this.check());
     return this.last;
   }
 
@@ -218,6 +221,7 @@ export class Surveyor {
       return known;
     }
     const chart = this.draw(targets().map(alone));
+    repair(chart.map, [...chart.stops.keys()], viewport());
     this.inner.set(card, chart);
     return chart;
   }
@@ -311,13 +315,17 @@ export class Surveyor {
     };
   }
 
-  /** Makes sure all that is near the screen can be reached. Answers how many presses that took. */
-  check(chart: Chart): number {
-    const { top, bottom } = viewport();
-    const near = chart.stops.flatMap(({ rect }, index) =>
-      rect.bottom > top && rect.top < bottom ? [index] : [],
+  /** Makes sure that all on screen can be reached and left again. */
+  check(): void {
+    const { last } = this;
+    if (!last || last.repairs !== null) {
+      return;
+    }
+    const screen = viewport();
+    const near = last.map.leaves.flatMap(({ rect, stop }) =>
+      stop !== null && rect.bottom > screen.top && rect.top < screen.bottom ? [stop] : [],
     );
-    return repair(chart.map, near, viewport());
+    last.repairs = repair(last.map, near, screen);
   }
 }
 
