@@ -49,7 +49,8 @@ function isPanel(element: Element, targets: readonly Target[]): boolean {
     rect.right - rect.left >= LEAST.width &&
     rect.bottom - rect.top >= LEAST.height &&
     area(shown) > 0 &&
-    area(shown) < innerWidth * innerHeight * MOST &&
+    // All of it, or a page placed in one such box would become a panel by scrolling.
+    area(rect) < innerWidth * innerHeight * MOST &&
     // Lying over nothing, it is a part of the page like any other.
     targets.some(
       (target) =>

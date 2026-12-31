@@ -531,3 +531,29 @@ for (const [name, panelStyle, wrapper] of [
     await expect(page.locator("#panel")).toBeHidden();
   });
 }
+
+test("a page that is all in one placed box does not turn into a panel by scrolling", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const link = (id: string, left: number, top: number) =>
+    `<a id="${id}" href="#${id}" style="position:absolute;left:${left}px;top:${top}px;width:200px;height:60px;background:#ddd">${id}</a>`;
+  const page =
+    await openTestPage(`<!doctype html><title>App</title><style>body{margin:0;height:3000px}</style>
+    <div style="position:absolute;left:0;top:0;width:100vw;height:100vh;background:#fff">
+    ${Array.from({ length: 20 }, (_, i) => link(`post${i}`, 100, i * 80)).join("")}</div>
+    <div style="position:fixed;left:700px;top:0;width:220px">${link("topic", 0, 330)}</div>`);
+  await page.evaluate(() => scrollTo(0, 300));
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  for (
+    let press = 0;
+    press < 8 &&
+    (await page.evaluate(() => document.activeElement?.getBoundingClientRect().top ?? 0)) < 300;
+    press += 1
+  ) {
+    await pad.tap("down");
+  }
+  await pad.tap("right");
+  expect(await active(page)).toBe("topic");
+});
