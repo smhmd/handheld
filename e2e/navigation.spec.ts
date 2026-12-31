@@ -532,6 +532,27 @@ for (const [name, panelStyle, wrapper] of [
   });
 }
 
+test("a stick held aside goes to the item that way, a D-pad straight on, and both turn back", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(grid);
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  expect(await active(page)).toBe("c0");
+  await pad.tilt(0.68, 0.73);
+  expect(await active(page)).toBe("c4");
+  await pad.tilt(0, -1);
+  expect(await active(page)).toBe("c0");
+  // Nobody pushes a stick exactly straight.
+  await pad.tilt(0.25, 0.95);
+  expect(await active(page)).toBe("c3");
+  // Having gone aside, straight on is straight on from there.
+  await pad.tilt(0.68, 0.73);
+  await pad.tap("down");
+  expect(await active(page)).toBe("c10");
+});
+
 test("a page that is all in one placed box does not turn into a panel by scrolling", async ({
   openTestPage,
   connectPad,

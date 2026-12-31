@@ -2,6 +2,11 @@ import { type Direction } from "../pad/buttons.ts";
 import { area, center, intersection, type Rect } from "../shared/geometry.ts";
 import { type NavMap, type Place, type Region } from "./map.ts";
 
+/** A stick held within so many degrees of straight is straight: thumbs are not that exact. */
+const STRAIGHT = 20;
+/** What lies this close to where a stick points is what it points at. */
+const POINTED = 25;
+
 export interface Shift {
   x: number;
   y: number;
@@ -24,6 +29,8 @@ export interface Position {
   withFloating: boolean;
   /** Whether the page has nothing more to scroll to that way. */
   isAtEnd: boolean;
+  /** Where a stick points exactly, as a vector of length 1. The D-pad has none. */
+  aim?: Shift;
 }
 
 /** Straight ahead counts as plainly nearer when it is over before the other begins. */
@@ -94,6 +101,31 @@ export function rootOf(place: Place): Place {
 
 export function floats(place: Place): boolean {
   return rootOf(place).region?.floats === true;
+}
+
+/** How many degrees a stick is off the direction it counts as. */
+function leanOf(dir: Direction, { x, y }: Shift): number {
+  const [on, off] = isVertical(dir) ? [y, x] : [x, y];
+  return (Math.atan2(off, Math.abs(on)) * 180) / Math.PI;
+}
+
+/** Whether a stick points far enough aside for that to be meant. */
+export function isLeaning(dir: Direction, aim: Shift): boolean {
+  return Math.abs(leanOf(dir, aim)) > STRAIGHT;
+}
+
+/** Where someone leaning aside gets to by the time they are level with a place. */
+function leanedLane(dir: Direction, position: Position, to: Span): Span | null {
+  const { aim, rect } = position;
+  if (!aim || !isLeaning(dir, aim)) {
+    return null;
+  }
+  const lane = laneOf(position, dir);
+  const from = along(rect, dir);
+  const on = (to.near + to.far) / 2 - (from.near + from.far) / 2;
+  const across =
+    (lane.start + lane.end) / 2 + Math.max(0, on) * Math.tan((leanOf(dir, aim) * Math.PI) / 180);
+  return { ...lane, start: across, end: across };
 }
 
 /** The part of the lane that is still beside or below the source. */
@@ -197,12 +229,14 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
     : place.members
         .map((member) => {
           const span = along(rectNow(member, shifts), dir);
-          const off = offLane(lane, span);
+          const leaned = leanedLane(dir, position, span);
+          const off = offLane(leaned ?? lane, span);
+          const centre = leaned ? leaned.start : middle;
           return {
             member,
             // Overlap first, and whatever is nearest the middle of the lane among equals.
-            score: off > 0 ? off : -shared(lane, span),
-            tie: Math.max(0, span.start - middle, middle - span.end),
+            score: off > 0 ? off : leaned ? 0 : -shared(lane, span),
+            tie: Math.max(0, span.start - centre, centre - span.end),
           };
         })
         .toSorted((a, b) => a.score - b.score || a.tie - b.tie)
@@ -329,7 +363,30 @@ function panelAhead(dir: Direction, position: Position, nearest: Rect | null): n
 /** What lies that way at all, by the measure Android uses: straight counts for much more than near. */
 export function anywhere(dir: Direction, position: Position): number | null {
   const lane = laneOf(position, dir);
-  return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
+  return (
+    pointedAt(dir, position) ??
+    first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)))
+  );
+}
+
+/** With a stick, what lies where it points, if it points aside. */
+export function pointedAt(dir: Direction, position: Position): number | null {
+  const { aim, rect } = position;
+  if (!aim || !isLeaning(dir, aim)) {
+    return null;
+  }
+  const from = along(rect, dir);
+  const [on, across] = [(from.near + from.far) / 2, (from.start + from.end) / 2];
+  return first(
+    ranked(dir, position, (to, distance) => {
+      // The nearest point of it: something large is pointed at anywhere.
+      const wanted = across + (to.near - on) * Math.tan((leanOf(dir, aim) * Math.PI) / 180);
+      const aside = Math.min(to.end, Math.max(to.start, wanted)) - across;
+      const angle = (Math.atan2(aside, Math.max(1, to.near - on)) * 180) / Math.PI;
+      const off = Math.abs(angle - leanOf(dir, aim));
+      return off > POINTED ? null : (distance + Math.abs(aside)) * (1 + off / POINTED);
+    }),
+  );
 }
 
 /** Where the check decided that a press should lead, unless the page has moved since. */

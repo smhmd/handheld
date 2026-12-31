@@ -126,17 +126,19 @@ export class FakePad {
 
   /** Pushes the left stick one step and lets go. */
   async flick(dir: "up" | "down" | "left" | "right", times = 1): Promise<void> {
+    const x = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+    const y = dir === "up" ? -1 : dir === "down" ? 1 : 0;
     for (let count = 0; count < times; count += 1) {
-      this.axes = [
-        dir === "left" ? -1 : dir === "right" ? 1 : 0,
-        dir === "up" ? -1 : dir === "down" ? 1 : 0,
-        0,
-        0,
-      ];
-      const pushed = this.state();
-      this.axes = [0, 0, 0, 0];
-      await this.pulse(pushed);
+      await this.tilt(x, y);
     }
+  }
+
+  /** Pushes the left stick anywhere for one step, and lets go. */
+  async tilt(x: number, y: number): Promise<void> {
+    this.axes = [x, y, 0, 0];
+    const pushed = this.state();
+    this.axes = [0, 0, 0, 0];
+    await this.pulse(pushed);
   }
 
   async trigger(name: "lt" | "rt", value: number): Promise<void> {

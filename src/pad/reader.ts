@@ -14,7 +14,13 @@ export interface PadFrame {
   pressed: Button[];
   released: Button[];
   /** A step in one direction, from the D-pad or left stick. Repeats while held. */
-  step: { dir: Direction; repeat: boolean; stick: boolean } | null;
+  step: {
+    dir: Direction;
+    repeat: boolean;
+    stick: boolean;
+    /** Where the stick points exactly, as a vector of length 1. */
+    aim?: Stick;
+  } | null;
   left: Stick;
   right: Stick;
   lt: number;
@@ -247,13 +253,15 @@ export class PadReader {
     const pressed = [...held].find(isDirection);
     const dir = pressed ?? this.readStickDirection(left);
     const stick = pressed === undefined;
+    const length = Math.hypot(left.x, left.y);
+    const aim = stick && length > 0 ? { aim: { x: left.x / length, y: left.y / length } } : {};
     if (!dir) {
       this.repeat = { phase: "idle" };
       return null;
     }
     if (this.repeat.phase === "idle" || this.repeat.dir !== dir) {
       this.repeat = { phase: "held", dir, nextAt: now + REPEAT_DELAY_MS, count: 0 };
-      return { dir, repeat: false, stick };
+      return { dir, repeat: false, stick, ...aim };
     }
     if (now < this.repeat.nextAt) {
       return null;
@@ -261,7 +269,7 @@ export class PadReader {
     const count = this.repeat.count + 1;
     const delay = count < REPEATS_UNTIL_FAST ? REPEAT_SLOW_MS : REPEAT_FAST_MS;
     this.repeat = { phase: "held", dir, nextAt: now + delay, count };
-    return { dir, repeat: true, stick };
+    return { dir, repeat: true, stick, ...aim };
   }
 
   private readStickDirection({ x, y }: Stick): Direction | null {

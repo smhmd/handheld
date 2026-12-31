@@ -1,4 +1,12 @@
-import { anywhere, isAhead, isVertical, next, type Position, rectNow } from "../nav/move.ts";
+import {
+  anywhere,
+  isAhead,
+  isVertical,
+  pointedAt,
+  next,
+  type Position,
+  rectNow,
+} from "../nav/move.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { center, contains, type Rect, toRect } from "../shared/geometry.ts";
 import { cardHolds, cardRect, type Card, type Holds } from "./cards.ts";
@@ -71,6 +79,8 @@ export interface Here {
   /** The box of the control itself, whatever card it is in. */
   control: Rect | null;
   isPinned: boolean;
+  /** Where the stick points exactly, if that is what was used. */
+  aim?: { x: number; y: number };
 }
 
 /** The card focus is on or in. */
@@ -195,6 +205,7 @@ export class Planner {
       isOpen: (candidate) => open(candidate) !== undefined,
       withFloating: true,
       isAtEnd: true,
+      ...(here.aim ? { aim: here.aim } : {}),
     };
     const go = (to: number | null): Decision | null => {
       const card = to === null ? undefined : survey.stops[to];
@@ -215,6 +226,7 @@ export class Planner {
     // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
     return (
       go(next(dir, position)) ??
+      go(pointedAt(dir, position)) ??
       (stop && !stop.isLoose ? this.within(dir, stop.element, this.focus) : null) ??
       go(anywhere(dir, position)) ??
       this.toControl(dir) ?? { type: "bump" }

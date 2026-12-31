@@ -404,7 +404,7 @@ export class Host implements HostApi {
     return performance.now() - this.playerReadAt;
   }
 
-  private step({ dir, repeat, stick }: NonNullable<PadFrame["step"]>): void {
+  private step({ dir, repeat, stick, aim }: NonNullable<PadFrame["step"]>): void {
     // While a move is still being worked out, repeats would only pile up.
     if (repeat && (this.busy > 0 || performance.now() < this.restUntil)) {
       return;
@@ -420,7 +420,7 @@ export class Host implements HostApi {
       layer.step(dir, stick, repeat);
     } else {
       const started = performance.now();
-      void this.act({ type: "move", dir }).then(() => {
+      void this.act({ type: "move", dir, ...(aim ? { aim } : {}) }).then(() => {
         // The page gets as long to draw as the move took, or on a slow one it would never draw.
         const now = performance.now();
         this.restUntil = now + (now - started);

@@ -8,7 +8,7 @@ import { chromium, type Browser, type CDPSession } from "@playwright/test";
 import { build } from "vite-plus";
 
 import prepareBrowser, { browserPath } from "../browser.ts";
-import { type BenchResult } from "./session.ts";
+import { type BenchResult, type Person } from "./session.ts";
 import { SITES } from "./sites.ts";
 
 /**
@@ -17,6 +17,9 @@ import { SITES } from "./sites.ts";
  *   vpx e2e/bench/run.ts --capture        save the pages again (needs the network)
  *   vpx e2e/bench/run.ts                  the working tree
  *   vpx e2e/bench/run.ts --ref ff5620d    also an earlier commit, for comparison
+ *   vpx e2e/bench/run.ts --person stick12,aim12   with a stick that is off by 12 degrees, its angle
+ *                                    ignored or listened to, in place of a D-pad (dpad). thumb12: listened to, but
+ *                                    meant as one of four directions
  *   vpx e2e/bench/run.ts --only github    pages whose name contains this
  *   vpx e2e/bench/run.ts --thorough       three times as many trips
  *   vpx e2e/bench/run.ts --profile        also what each function costs per press
@@ -36,7 +39,7 @@ const SEEDS = process.argv.includes("--thorough") ? [1, 2, 3] : [1];
 /** Pages at once, with room left so that timings stay comparable. */
 const AT_ONCE = Math.max(2, Math.floor(os.availableParallelism() * 0.6));
 /** A page that takes longer than this is reported rather than waited for. */
-const PAGE_LIMIT_MS = 20_000;
+const PAGE_LIMIT_MS = 45_000;
 
 const isProfiling = process.argv.includes("--profile");
 
@@ -169,7 +172,21 @@ function tally({ nodes, samples = [], timeDeltas = [] }: Profile): void {
   }
 }
 
-async function measure(browser: Browser, file: string, script: string): Promise<BenchResult[]> {
+/** `aim12`: what they hold, and by how many degrees they miss with it. */
+function personFrom(text: string): Person {
+  const [, uses, error] = /^(dpad|stick|aim|thumb)(\d*)$/.exec(text) ?? [];
+  if (uses !== "dpad" && uses !== "stick" && uses !== "aim" && uses !== "thumb") {
+    throw new Error(`Nobody holds a ${text}`);
+  }
+  return { uses, error: Number(error) };
+}
+
+async function measure(
+  browser: Browser,
+  file: string,
+  script: string,
+  person: Person,
+): Promise<BenchResult[]> {
   const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
@@ -217,7 +234,7 @@ async function measure(browser: Browser, file: string, script: string): Promise<
         await cdp.send("Profiler.start");
       }
       for (const seed of SEEDS) {
-        const run = evaluate(`handheldBench(${seed}, ${TRIPS})`);
+        const run = evaluate(`handheldBench(${seed}, ${TRIPS}, ${JSON.stringify(person)})`);
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- What session.ts returns.
         results.push((await Promise.race([run, late])) as BenchResult);
       }
@@ -245,6 +262,8 @@ function merge(results: BenchResult[]): BenchResult {
     deadEnds: sum("deadEnds"),
     backwards: sum("backwards"),
     skipped: sum("skipped"),
+    surprises: sum("surprises"),
+    landings: sum("landings"),
     reversals: sum("reversals"),
     reversed: sum("reversed"),
     surveys: sum("surveys"),
@@ -268,6 +287,7 @@ function row(name: string, result: BenchResult): Record<string, string> {
     "dead ends": percent(result.deadEnds, result.moves),
     skipped: percent(result.skipped, result.moves),
     backwards: percent(result.backwards, result.moves),
+    surprises: percent(result.surprises, result.landings),
     "comes back": percent(result.reversed, result.reversals),
     surveys: String(result.surveys),
     repairs: String(result.repairs),
@@ -291,7 +311,8 @@ try {
     await capture(browser, only);
   } else {
     const refs = (option("ref") ?? "").split(",").filter(Boolean);
-    const versions = [
+    const people = (option("person") ?? "dpad").split(",");
+    const sources = [
       ...refs.map((ref) => ({ name: ref, src: sourceAt(ref) })),
       ...(process.argv.includes("--no-current")
         ? []
@@ -302,11 +323,18 @@ try {
       .filter((file) => file.endsWith(".mhtml") && file.includes(only))
       // The largest first, so that none is left running alone at the end.
       .toSorted((a, b) => sizeOf(b) - sizeOf(a));
-    for (const { name, src } of versions) {
+    const versions = sources.flatMap(({ name, src }) =>
+      people.map((held) => ({
+        name: held === "dpad" ? name : `${name}-${held}`,
+        src,
+        person: personFrom(held),
+      })),
+    );
+    for (const { name, src, person } of versions) {
       const script = await bundle(src, name);
       const measured = await pool(files, AT_ONCE, async (file) => {
         try {
-          return await measure(browser, path.join(pagesDir, file), script);
+          return await measure(browser, path.join(pagesDir, file), script, person);
         } catch (error) {
           console.log(`${file}: ${String(error).slice(0, 300)}`);
           return [];

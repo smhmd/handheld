@@ -91,7 +91,9 @@ describe("steps", () => {
     const steps = tilts.map(
       (x, index) => reader.read([pad([], [x, 0, 0, 0])], 1010 + index * 10, options)?.step,
     );
-    expect(steps.filter(Boolean)).toEqual([{ dir: "right", repeat: false, stick: true }]);
+    expect(steps.filter(Boolean)).toEqual([
+      { dir: "right", repeat: false, stick: true, aim: { x: 1, y: 0 } },
+    ]);
   });
 
   test("a slightly diagonal hold keeps its direction", () => {

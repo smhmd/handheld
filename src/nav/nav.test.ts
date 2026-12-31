@@ -96,6 +96,12 @@ class Walker {
     return found === null ? null : (this.names[found] ?? null);
   }
 
+  /** What lies that way at all. */
+  any(dir: Direction, options: Partial<Position>): string | null {
+    const found = anywhere(dir, { ...this.position(), ...options });
+    return found === null ? null : (this.names[found] ?? null);
+  }
+
   private position(): Position {
     return {
       map: this.map,
@@ -350,4 +356,38 @@ test("a panel over the page is what lies that way, even with nothing in it level
   expect(new Walker(nearer, [...outline, "between"]).from("icon").press("left")).toEqual([
     "between",
   ]);
+});
+
+describe("a stick held aside", () => {
+  /** So many degrees off a direction, to the right or down. */
+  const off = (dir: Direction, degrees: number) => {
+    const [on, across] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    const sign = dir === "up" || dir === "left" ? -1 : 1;
+    return dir === "up" || dir === "down"
+      ? { x: across, y: on * sign }
+      : { x: on * sign, y: across };
+  };
+
+  test("leads to the item of the next row that way, once it is meant", () => {
+    const from = () => new Walker(grid).from("01");
+    expect(from().only("down", { aim: off("down", 15) })).toBe("11");
+    expect(from().only("down", { aim: off("down", 44) })).toBe("12");
+    expect(from().only("down", { aim: off("down", -44) })).toBe("10");
+  });
+
+  test("does not go past something plainly nearer, nor leave the row it goes along", () => {
+    const list: Boxes = { a: [0, 0, 200, 40], b: [0, 60, 200, 40], far: [260, 400, 200, 40] };
+    expect(new Walker(list).from("a").only("down", { aim: off("down", 40) })).toBe("b");
+    expect(new Walker(grid).from("00").only("right", { aim: off("right", 40) })).toBe("01");
+  });
+
+  test("finds what it points at where the row has ended", () => {
+    const page: Boxes = {
+      a: [0, 0, 100, 40],
+      near: [130, 200, 100, 40],
+      pointed: [420, 260, 100, 40],
+    };
+    expect(new Walker(page).from("a").any("right", {})).toBe("near");
+    expect(new Walker(page).from("a").any("right", { aim: off("right", 32) })).toBe("pointed");
+  });
 });

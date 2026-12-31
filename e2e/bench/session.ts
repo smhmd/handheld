@@ -40,6 +40,9 @@ export interface BenchResult {
   backwards: number;
   /** Things right in the way, of the same kind and in the same column or row, that a move passed over. */
   skipped: number;
+  /** Moves that ended well aside of where they pointed, of those that can be told. */
+  surprises: number;
+  landings: number;
   reversals: number;
   reversed: number;
   /** Surveys of the page, and presses that the check of their maps had to redirect. */
@@ -174,10 +177,42 @@ function field(source: object, name: string): unknown {
   return name in source ? Reflect.get(source, name) : undefined;
 }
 
+/** What someone holds, and how well they point with it, in degrees. */
+export interface Person {
+  /**
+   * A D-pad; a stick pointed at the goal, whose exact angle is ignored (`stick`) or listened to
+   * (`aim`); or a stick that is listened to though they think in four directions (`thumb`).
+   */
+  uses: "dpad" | "stick" | "aim" | "thumb";
+  error: number;
+}
+
+const AXES: Record<Dir, { x: number; y: number }> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+const turned = ({ x, y }: { x: number; y: number }, degrees: number) => {
+  const by = (degrees * Math.PI) / 180;
+  return { x: x * Math.cos(by) - y * Math.sin(by), y: x * Math.sin(by) + y * Math.cos(by) };
+};
+
+/** Degrees between two directions. */
+function between(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const cos = (a.x * b.x + a.y * b.y) / (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) || 1);
+  return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+}
+
+/** A move that ends further than this from where they pointed was not what they meant. */
+const SURPRISE = 60;
+
 export async function runSessions(
   agent: Driven,
   seed: number,
   trips: number,
+  person: Person = { uses: "dpad", error: 0 },
 ): Promise<BenchResult> {
   const result: BenchResult = {
     trips: 0,
@@ -187,6 +222,8 @@ export async function runSessions(
     deadEnds: 0,
     backwards: 0,
     skipped: 0,
+    surprises: 0,
+    landings: 0,
     reversals: 0,
     reversed: 0,
     surveys: 0,
@@ -245,14 +282,21 @@ export async function runSessions(
     return total;
   };
 
-  const press = async (dir: Dir): Promise<"moved" | "scrolled" | "stuck"> => {
+  const press = async (
+    dir: Dir,
+    aim: { x: number; y: number } = AXES[dir],
+  ): Promise<"moved" | "scrolled" | "stuck"> => {
     const from = ring();
     const focus = focused();
     const scroll = scrolled();
     const before = visible();
     const boxes = new Map(before.map((element) => [element, boxOf(element)]));
     const started = performance.now();
-    await agent.run({ type: "move", dir });
+    await agent.run({
+      type: "move",
+      dir,
+      ...(person.uses === "aim" || person.uses === "thumb" ? { aim } : {}),
+    });
     result.times.push(performance.now() - started);
     result.moves += 1;
     await rest();
@@ -286,7 +330,16 @@ export async function runSessions(
       // Compared where things were before any scrolling.
       const at = boxes.get(after) ?? null;
       const [a, b] = [middle(from), at ? middle(at) : null];
-      if (b) {
+      if (b && at) {
+        const shifted = at.top - boxOf(after).top;
+        const ends = middle({ ...to, top: to.top + shifted, bottom: to.bottom + shifted });
+        // Going into something that is all around them leads nowhere in particular.
+        if (Math.hypot(ends.x - a.x, ends.y - a.y) > 8) {
+          result.landings += 1;
+          const went = { x: ends.x - a.x, y: ends.y - a.y };
+          result.surprises +=
+            between(person.uses === "thumb" ? AXES[dir] : aim, went) > SURPRISE ? 1 : 0;
+        }
         const along =
           dir === "left"
             ? a.x - b.x
@@ -415,13 +468,32 @@ export async function runSessions(
           ? [horizontal, vertical]
           : [vertical, horizontal];
       const order = [...wanted, OPPOSITE[wanted[1] ?? "up"], OPPOSITE[wanted[0] ?? "up"]];
+      /** How far their thumb is off this time, with a normal spread. */
+      const miss = (): number =>
+        Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next()) * person.error;
+      let pointed: { x: number; y: number } | undefined;
+      if (person.uses === "stick" || person.uses === "aim") {
+        // They point straight at it, more or less, and what they push is the nearest direction.
+        const towards = turned({ x: aim.x - at.x, y: aim.y - at.y }, miss());
+        const length = Math.hypot(towards.x, towards.y) || 1;
+        pointed = { x: towards.x / length, y: towards.y / length };
+        const meant = pointed;
+        order.sort((a, b) => between(AXES[a], meant) - between(AXES[b], meant));
+      }
       const dir = order.find((option) => !useless.has(option));
       if (!dir) {
         break;
       }
+      // Where that did not help before, they push straight another way.
+      const heading =
+        person.uses === "thumb"
+          ? turned(AXES[dir], Math.min(44, Math.max(-44, miss())))
+          : pointed && between(AXES[dir], pointed) <= 45
+            ? pointed
+            : AXES[dir];
       const was = gap(from, want);
       const scroll = scrolled();
-      const outcome = await press(dir);
+      const outcome = await press(dir, heading);
       trail.push(outcome === "moved" ? `${dir}: ${where()}` : `${dir}: ${outcome}`);
       const now = ring();
       if (outcome === "stuck" || (now && gap(now, boxOf(goal)) >= was - 4)) {
@@ -447,7 +519,7 @@ export async function runSessions(
         } else {
           trail.push(`turned back from there to ${where()}`);
         }
-        await press(dir);
+        await press(dir, heading);
       }
     }
     const hasArrived = isThere(goal);
