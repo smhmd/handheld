@@ -1,14 +1,6 @@
+import { anywhere, isAhead, isVertical, next, type Position, rectNow } from "../nav/move.ts";
 import { type Direction } from "../pad/buttons.ts";
-import {
-  area,
-  center,
-  gap,
-  rankCandidates,
-  toRect,
-  type Candidate,
-  type Rect,
-  similarity,
-} from "../shared/geometry.ts";
+import { area, center, contains, gap, toRect, type Rect, similarity } from "../shared/geometry.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   type AgentCommand,
@@ -49,14 +41,13 @@ import {
   hit,
   isVisible,
   nameOf,
-  parentOf,
   queryAll,
   refreshRoots,
   viewport,
 } from "./dom.ts";
 import { frameIdOf } from "./frames.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
-import { consentBanner, dismiss, isPageCovered, openModal, openPopup } from "./overlays.ts";
+import { consentBanner, dismiss } from "./overlays.ts";
 import {
   findPlayers,
   isFullscreen,
@@ -71,6 +62,7 @@ import { click, contextMenu, Hover, press, release } from "./pointer.ts";
 import { recall, remember } from "./recall.ts";
 import { Ring } from "./ring.ts";
 import { isOnScreen, isPageScroller, pinnedAncestor, Scroller, scrollerFor } from "./scroll.ts";
+import { type Chart, type Survey, Surveyor } from "./survey.ts";
 import {
   editField,
   isTextField,
@@ -82,10 +74,12 @@ import {
 
 /** Further than this past the edge of the screen, a vertical move reads on instead of jumping. */
 const JUMP_LIMIT = 0.55;
+/** Off by more than this, the focus is not where it was surveyed. */
+const DRIFT = 3;
 const PAGE_STEP = 0.5;
 const SETTLE_MS = 150;
-const ROW_MIN = 14;
-const ROW_SLACK = 4;
+/** Moves that turning back can undo, one by one. */
+const TRAIL = 32;
 /** How long after pressing play a starting video still counts as the one asked for. */
 const EXPECT_PLAY_MS = 5000;
 /** How long a page gets to show again what it was left from. */
@@ -101,6 +95,22 @@ const OPPOSITE: Record<Direction, Direction> = {
   left: "right",
   right: "left",
 };
+
+/** One move, for retracing it. */
+interface Step {
+  dir: Direction;
+  /** Where it led. If focus is elsewhere by now, this is no longer the way back. */
+  to: Element;
+  from: FocusState;
+  lane: Rect;
+}
+
+/** What a press comes down to, before anything is done about it. */
+type Decision =
+  | { type: "go"; card: Card; target: Target; inside?: { card: Element; outside: Element } }
+  | { type: "back"; step: Step; target: Target }
+  | { type: "scroll"; scroller: Element; y: number; intoPage?: boolean }
+  | { type: "bump" };
 
 const DONE: AgentOutcome = { type: "done" };
 const NONE: AgentOutcome = { type: "none" };
@@ -180,15 +190,21 @@ export class Agent {
   private state: FocusState = { mode: "none" };
   /** What opened the list or dialog that focus is in. */
   private opener: Element | null = null;
-  /** Where the last move started, for turning back. */
-  private cameFrom: { item: Element; card: Element | null; dir: Direction } | null = null;
+  /** The moves that led here, latest last. */
+  private trail: Step[] = [];
   /** Where the user is travelling, so a column survives passing through wider items. */
-  private anchor = { x: 0, y: 0 };
+  private lane: Rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  private readonly surveyor = new Surveyor();
   private editing: TextField | null = null;
   private dragging: Element | null = null;
   private awake = false;
   private watch = 0;
   private settling = 0;
+
+  /** Travel starts from a point, rather than from something with a width. */
+  private set anchor({ x, y }: { x: number; y: number }) {
+    this.lane = { left: x, right: x, top: y, bottom: y };
+  }
 
   private get focus(): Element | null {
     return this.state.mode === "none" ? null : this.state.element;
@@ -402,9 +418,7 @@ export class Agent {
 
   /** Focuses the stop a target belongs to: the whole card if it is in one. */
   private settleOn(target: Target, reveal: boolean): void {
-    const card = this.controls
-      ? undefined
-      : findCards(this.present()).find(({ element }) => cardHolds(element, target.item));
+    const card = this.cards().find(({ element }) => cardHolds(element, target.item));
     this.setFocus(card?.main ?? target, reveal, card ?? null);
   }
 
@@ -527,7 +541,11 @@ export class Agent {
 
   /** What currently has the page's attention, if not the whole page. */
   private scope(): Element | null {
-    return this.controls ?? openModal() ?? openPopup();
+    return this.survey().scope;
+  }
+
+  private survey(): Survey {
+    return this.surveyor.current(this.controls);
   }
 
   private isInScope(element: Element, scope = this.scope()): boolean {
@@ -545,13 +563,26 @@ export class Agent {
     };
   }
 
-  private targets(reach?: number, root = this.scope()): Target[] {
-    return collect({
-      root,
-      pinnedOnly: !root && isPageCovered(),
-      controls: this.controls !== null,
-      ...(reach === undefined ? {} : { reach }),
+  /** Where things will be once scrolling settles. */
+  private settledShifts(): Position["shifts"] {
+    return this.surveyor.shifts((scroller) => this.scroller.goalOf(scroller));
+  }
+
+  /** Everything surveyed that is on screen now, where it is now. */
+  private targets(): Target[] {
+    const { targets } = this.survey();
+    const shifts = this.surveyor.shifts();
+    return targets.flatMap((target) => {
+      const rect = this.surveyor.rectOf(target.item, target.rect, shifts);
+      const isShown =
+        rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
+      return isShown ? [{ ...target, rect }] : [];
     });
+  }
+
+  /** The stops on screen, made up of what can be reached. */
+  private cards(targets = this.present()): Card[] {
+    return this.controls ? [] : findCards(targets);
   }
 
   private setFocus(
@@ -561,7 +592,6 @@ export class Agent {
     inside?: { card: Element; outside: Element },
   ): void {
     const element = target.item;
-    this.cameFrom = null;
     if (this.state.mode === "player-controls") {
       this.state = {
         mode: "player-controls",
@@ -609,13 +639,15 @@ export class Agent {
       // Focus appeared here rather than travelling, so travel starts from here. Below something wide
       // people expect the first item, not the one under its middle.
       const from = this.focusRect();
-      this.anchor = center(target.rect);
+      this.lane = { ...target.rect };
       if (from.right - from.left > innerWidth * 0.5) {
-        this.anchor.x = from.left + 20;
+        this.lane.left = from.left + 20;
+        this.lane.right = this.lane.left;
       }
     }
     this.ring.show(box);
     this.focusInPage(element);
+    this.surveyor.visit(this.card ?? element);
     this.restHere();
   }
 
@@ -630,6 +662,8 @@ export class Agent {
       if (focus?.isConnected && this.awake) {
         // A stretch of text is not one of its links, so none of them is hovered.
         this.hover.move(this.player || this.isText ? null : focus, center(rectOf(focus)));
+        // Which can open a menu with nothing but styles, so that no change is reported.
+        this.surveyor.forget();
         // Previews can vanish as the pointer leaves what opened them, taking the focus along.
         this.settling = window.setTimeout(() => {
           this.check();
@@ -684,7 +718,7 @@ export class Agent {
   private recover(): void {
     const from = this.lastRect;
     const distance = ({ rect }: Target): number => (from ? gap(rect, from) : 0);
-    const opener = this.targets(0).find(({ item }) => item === this.opener);
+    const opener = this.targets().find(({ item }) => item === this.opener);
     this.opener = null;
     if (opener) {
       // A list has closed. Back to what opened it.
@@ -694,7 +728,7 @@ export class Agent {
     }
     const nearest =
       location.href === this.focusedAt
-        ? this.targets(0)
+        ? this.targets()
             .toSorted((x, y) => distance(x) - distance(y))
             .map((target) => this.usable(target))
             .find((target) => target !== undefined)
@@ -714,7 +748,7 @@ export class Agent {
 
   /** Everything on screen that focus could land on now. */
   private present(): Target[] {
-    return this.targets(0)
+    return this.targets()
       .map((target) => this.usable(target))
       .filter((target) => target !== undefined);
   }
@@ -733,106 +767,251 @@ export class Agent {
   // Moving
 
   /**
-   * One rule for every direction: the best stop that way, where a stop is a card or a control outside
-   * any card. Failing that, scroll on; failing that, any control at all, even inside the card. So a
-   * bump means there really is nothing there.
+   * One rule for every direction: the next stop that way in the layout, where a stop is a card or a
+   * control outside any card. Failing that, scroll on; failing that, anything that way, even inside
+   * the card. So a bump means there really is nothing there.
    */
   private move(dir: Direction): AgentOutcome {
     if (this.controls) {
       this.keepControlsShown();
     }
-    const scope = this.scope();
-    if (!this.showFocus(scope)) {
+    let isFresh = this.look();
+    if (!this.showFocus()) {
       return this.landOnScreen(dir);
     }
-    const { x, y } = delta(dir);
-    const vertical = y !== 0;
-    const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
-    const targets = this.targets(undefined, scope);
-    if (this.controls) {
-      return this.toControl(dir, targets, null) ?? this.bump(dir);
+    let decision = this.decide(dir);
+    if (!isFresh && (this.isSurprised || decision.type === "bump")) {
+      // Something is not as surveyed. Look again before going elsewhere, or giving up.
+      this.surveyor.forget();
+      isFresh = true;
+      decision = this.decide(dir);
     }
-    if (this.state.mode === "inside") {
-      const { card: inside, element, player } = this.state;
-      const within = this.toControl(
-        dir,
-        targets.filter(({ item }) => item !== inside && cardHolds(inside, item)),
-        null,
-      );
+    switch (decision.type) {
+      case "go":
+        return this.follow(dir, decision);
+      case "back":
+        return this.retrace(decision);
+      case "scroll":
+        return decision.intoPage ? (this.intoPage() ?? this.page(decision)) : this.page(decision);
+      default:
+        return this.bump(dir);
+    }
+  }
+
+  /** Makes sure the survey still fits what is around the focus. Answers whether it is a new one. */
+  private look(): boolean {
+    const { last } = this.surveyor;
+    const survey = this.survey();
+    if (survey !== last) {
+      return true;
+    }
+    const index = this.stopAround(survey, this.card ?? this.focus);
+    const place = index === null ? null : survey.map.leaves[index];
+    const card = index === null ? null : survey.stops[index]?.element;
+    if (!this.focus || !place || !card?.isConnected) {
+      this.surveyor.forget();
+      return true;
+    }
+    if (card === (this.card ?? this.focus)) {
+      const surveyed = rectNow(place, this.settledShifts());
+      const actual = this.settled(this.focusRect(), this.focus);
+      if (
+        Math.abs(surveyed.left - actual.left) > DRIFT ||
+        Math.abs(surveyed.top - actual.top) > DRIFT
+      ) {
+        this.surveyor.forget();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The stop an element is, or is in. */
+  private stopAround({ stops, indexOf }: Chart, element: Element | null): number | null {
+    if (!element) {
+      return null;
+    }
+    for (const around of [element, ...ancestors(element)]) {
+      const index = indexOf.get(around);
+      if (index !== undefined) {
+        return index;
+      }
+    }
+    const index = stops.findIndex((stop) => !stop.isLoose && cardHolds(stop.element, element));
+    return index === -1 ? null : index;
+  }
+
+  private isSurprised = false;
+  /** Stops that were covered when last asked, so that being so again is no news. */
+  private readonly closed = new WeakSet<Element>();
+
+  /** Answers which stops of a chart can be landed on, asking the page only once about each. */
+  private opening({ stops }: Chart): (stop: number) => Target | undefined {
+    const known = new Map<number, Target | undefined>();
+    return (stop) => {
+      const main = stops[stop]?.main;
+      if (main && !known.has(stop)) {
+        const open = this.openOption(main);
+        known.set(stop, open);
+        if (open) {
+          this.closed.delete(main.item);
+        } else if (!this.closed.has(main.item)) {
+          this.isSurprised = true;
+          this.closed.add(main.item);
+        }
+      }
+      return known.get(stop);
+    };
+  }
+
+  private decide(dir: Direction): Decision {
+    this.isSurprised = false;
+    const back = this.wayBack(dir);
+    if (back) {
+      return back;
+    }
+    const vertical = isVertical(dir);
+    const { state } = this;
+    const survey = this.survey();
+    let whole = this.card;
+    if (state.mode === "inside") {
+      const within = this.within(dir, state.card, state.outside);
       if (within) {
         return within;
       }
       // Past the last control in here is the way out, to whatever lies beyond.
-      if (!vertical) {
-        return this.sidewaysOut(dir, targets, inside);
-      }
-      this.state = { mode: "card", card: inside, element, player, isText: false };
+      whole = state.card;
     }
-    const back = this.retrace(dir, targets);
-    if (back) {
-      return back;
+    const index = this.stopAround(survey, whole ?? this.focus);
+    const stop = index === null ? undefined : survey.stops[index];
+    const place = (index === null ? null : survey.map.leaves[index]) ?? null;
+    const shifts = this.settledShifts();
+    const open = this.opening(survey);
+    const position: Position = {
+      map: survey.map,
+      at: place,
+      rect: place
+        ? rectNow(place, shifts)
+        : this.settled((whole ? cardRect(whole) : this.controlRect()) ?? this.focusRect()),
+      lane: this.lane,
+      screen: viewport(),
+      shifts,
+      isOpen: (candidate) => open(candidate) !== undefined,
+      withFloating: true,
+    };
+    const go = (to: number | null): Decision | null => {
+      const card = to === null ? undefined : survey.stops[to];
+      const target = to === null ? undefined : open(to);
+      return card && target ? { type: "go", card, target } : null;
+    };
+    if (vertical) {
+      return this.decideVertically(dir, position, go, stop);
     }
-    // Something taller than the screen is read through before moving on.
-    const { top, bottom } = this.settled(this.focusRect(), this.focus);
-    const rest = y > 0 ? bottom - innerHeight + this.scroller.bottomInset : -top;
-    if (
-      vertical &&
-      scroller &&
-      rest > innerHeight * 0.1 &&
-      bottom - top > innerHeight * 0.6 &&
-      !this.focusIsPinned()
-    ) {
-      return this.page(scroller, y);
-    }
-    // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
-    const moved =
-      this.toStop(dir, targets, scroller, !vertical) ??
-      (vertical ? null : (this.intoCard(dir, targets) ?? this.toStop(dir, targets, null)));
-    if (moved) {
-      return moved;
-    }
-    if (vertical && scroller) {
-      // A pinned element inside its own scrollable sidebar scrolls that sidebar; a sticky header
-      // or floating button whose scroller is the page itself jumps into the page beside it.
+    if (state.mode === "inside") {
       return (
-        (this.focusIsPinned() && isPageScroller(scroller) ? this.intoPage() : null) ??
-        this.page(scroller, y)
+        go(next(dir, position)) ??
+        go(anywhere(dir, position)) ??
+        this.toMain(dir, stop) ?? { type: "bump" }
       );
     }
-    return this.toControl(dir, targets, null) ?? this.bump(dir);
+    // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
+    return (
+      go(next(dir, position)) ??
+      (stop && !stop.isLoose ? this.within(dir, stop.element, this.focus) : null) ??
+      go(anywhere(dir, position)) ?? { type: "bump" }
+    );
   }
 
-  /** Sideways past a card's last control: what is beside the card, or anywhere that way, or the card. */
-  private sidewaysOut(dir: Direction, targets: readonly Target[], left: Element): AgentOutcome {
-    const beyond = targets.filter(({ item }) => !cardHolds(left, item));
-    const moved =
-      this.toStop(dir, targets, null, true, left) ??
-      this.toStop(dir, targets, null, false, left) ??
-      this.toControl(dir, beyond, null, cardRect(left));
-    if (moved) {
-      return moved;
+  private decideVertically(
+    dir: Direction,
+    position: Position,
+    go: (stop: number | null) => Decision | null,
+    stop: Card | undefined,
+  ): Decision {
+    const { map, rect, shifts } = position;
+    const { y } = delta(dir);
+    const scroller = this.controls ? null : scrollerFor(this.focus, 0, y);
+    const isPinned = this.focusIsPinned();
+    // Something taller than the screen is read through before moving on.
+    const rest = y > 0 ? rect.bottom - innerHeight + this.scroller.bottomInset : -rect.top;
+    if (
+      scroller &&
+      rest > innerHeight * 0.1 &&
+      rect.bottom - rect.top > innerHeight * 0.6 &&
+      !isPinned
+    ) {
+      return { type: "scroll", scroller, y };
     }
-    const whole = findCards(targets).find(({ element }) => element === left);
-    const open = whole && this.openOption(whole.main);
-    const from = this.controlRect();
-    const isThatWay =
-      open && from && (dir === "left" ? open.rect.left < from.left : open.rect.left >= from.right);
-    if (open && isThatWay) {
-      return this.arrive(open, whole);
+    const isNear = (to: number | null): boolean => {
+      const leaf = to === null ? undefined : map.leaves[to];
+      if (!leaf) {
+        return false;
+      }
+      const box = rectNow(leaf, shifts);
+      return (y > 0 ? box.top - innerHeight : -box.bottom) <= innerHeight * JUMP_LIMIT;
+    };
+    const inPage = { ...position, withFloating: isPinned };
+    const beside = next(dir, inPage);
+    const other = isNear(beside) ? null : anywhere(dir, inPage);
+    const near = isNear(beside) ? beside : isNear(other) ? other : null;
+    if (near !== null) {
+      return go(near) ?? { type: "bump" };
     }
-    return this.bump(dir);
+    if (scroller) {
+      // Something pinned inside its own scrollable sidebar scrolls that sidebar; a sticky header or
+      // floating button whose scroller is the page itself jumps into the page beside it.
+      return { type: "scroll", scroller, y, intoPage: isPinned && isPageScroller(scroller) };
+    }
+    const hasNeighbour = next("right", position) !== null || next("left", position) !== null;
+    return (
+      go(beside ?? other ?? next(dir, position) ?? anywhere(dir, position)) ??
+      // In a grid, right goes to the next card, so down is the way into one.
+      (y > 0 && stop && !stop.isLoose && hasNeighbour
+        ? this.within(dir, stop.element, this.focus)
+        : null) ?? { type: "bump" }
+    );
   }
 
-  /** Sideways from a card with nothing beside it: on to its own controls that way. */
-  private intoCard(dir: Direction, targets: readonly Target[]): AgentOutcome | null {
+  /** The next of a card's own controls that way, from the one that has focus. */
+  private within(dir: Direction, card: Element, outside: Element | null): Decision | null {
     const { focus } = this;
-    const whole = this.card ?? (focus && cardAround(focus));
-    if (!whole || !focus) {
+    const from = this.controlRect();
+    if (!focus || !outside || !from) {
       return null;
     }
-    const inner = targets.filter(({ item }) => item !== whole && cardHolds(whole, item));
-    // From the main link rather than the card's edge, so that right means right of it.
-    return this.toControl(dir, inner, null, this.controlRect(), { card: whole, outside: focus });
+    const chart = this.surveyor.within(card, () =>
+      this.survey().targets.filter(({ item }) => item !== card && cardHolds(card, item)),
+    );
+    const { map, stops } = chart;
+    const open = this.opening(chart);
+    const index = stops.findIndex(({ main: { item, twins } }) =>
+      [item, ...(twins ?? []).map((twin) => twin.item)].includes(focus),
+    );
+    const position: Position = {
+      map,
+      at: map.leaves[index] ?? null,
+      rect: this.settled(from, focus),
+      lane: this.lane,
+      screen: viewport(),
+      shifts: this.settledShifts(),
+      isOpen: (stop) => stop !== index && open(stop) !== undefined,
+      withFloating: true,
+    };
+    const found = next(dir, position) ?? anywhere(dir, position);
+    const to = found === null ? undefined : stops[found];
+    const target = found === null ? undefined : open(found);
+    return to && target ? { type: "go", card: to, target, inside: { card, outside } } : null;
+  }
+
+  /** From a card's controls back to the card, where its main link is that way. */
+  private toMain(dir: Direction, card: Card | undefined): Decision | null {
+    const target = card && this.openOption(card.main);
+    const from = this.controlRect();
+    const isThatWay =
+      target &&
+      from &&
+      (dir === "left" ? target.rect.left < from.left : target.rect.left >= from.right);
+    return card && target && isThatWay ? { type: "go", card, target } : null;
   }
 
   private bump(dir: Direction): AgentOutcome {
@@ -841,88 +1020,72 @@ export class Agent {
     return { type: "edge" };
   }
 
-  /** Turning straight back returns to where the last move came from, which geometry alone might not. */
-  private retrace(dir: Direction, targets: readonly Target[]): AgentOutcome | null {
-    const { cameFrom } = this;
-    if (!cameFrom || OPPOSITE[cameFrom.dir] !== dir || !cameFrom.item.isConnected) {
-      return null;
-    }
-    const target = targets.find(({ item }) => item === cameFrom.item);
-    const card = cameFrom.card?.isConnected
-      ? findCards(targets).find(({ element }) => element === cameFrom.card)
-      : null;
-    const open = target && this.openOption(target);
-    if (!open || !isOnScreen(this.settled(target.rect, target.item))) {
-      return null;
-    }
-    const outcome = this.arrive(open, card ?? null);
-    this.cameFrom = null;
+  private follow(
+    dir: Direction,
+    { card, target, inside }: Decision & { type: "go" },
+  ): AgentOutcome {
+    const { state, lane } = this;
+    const outcome = this.arrive(target, inside ? null : card, inside);
+    const to = this.settled(this.focusRect(), this.focus);
+    this.lane = isVertical(dir) ? { ...lane, top: to.top, bottom: to.bottom } : to;
+    this.trail = [...this.trail, { dir, to: target.item, from: state, lane }].slice(-TRAIL);
     return outcome;
   }
 
-  private toControl(
-    dir: Direction,
-    targets: readonly Target[],
-    scroller: Element | null,
-    from: Rect | null = this.card ? this.focusRect() : this.controlRect(),
-    enterCard?: { card: Element; outside: Element },
-  ): AgentOutcome | null {
-    const { focus } = this;
-    const whole = enterCard?.card ?? this.card;
-    const outcome = this.travel(
-      dir,
-      from,
-      targets
-        .filter(({ item, twins }) => item !== focus && !twins?.some((twin) => twin.item === focus))
-        .map((target) => ({
-          item: { target, card: null },
-          rect: target.rect,
-          pinned: target.pinned,
-        })),
-      scroller,
-    );
-    if (outcome && whole && focus && this.focus && cardHolds(whole, this.focus)) {
-      this.state = {
-        mode: "inside",
-        card: whole,
-        element: this.focus,
-        outside: enterCard?.outside ?? focus,
-        player: this.player,
-      };
+  /** Turning back returns to where each move came from, which the layout alone might not. */
+  private wayBack(dir: Direction): Decision | null {
+    const step = this.trail.at(-1);
+    if (
+      !step ||
+      OPPOSITE[step.dir] !== dir ||
+      step.to !== this.focus ||
+      step.from.mode === "none" ||
+      !step.from.element.isConnected ||
+      !isVisible(boxOf(step.from.element))
+    ) {
+      return null;
     }
-    return outcome;
+    const { from } = step;
+    const { element } = from;
+    const player = from.mode === "player-controls" ? null : from.player;
+    const target = this.openOption({
+      item: element,
+      rect: player ? toRect(player.container.getBoundingClientRect()) : zoneOf(element),
+      pinned: pinnedAncestor(element) !== null,
+      ...(player ? { player } : {}),
+    });
+    const there = this.settled(
+      from.mode === "card" ? cardRect(from.card) : (target?.rect ?? zoneOf(element)),
+      element,
+    );
+    const here = this.settled(this.focusRect(), this.focus);
+    const isThatWay =
+      isAhead(here, there, dir) ||
+      isAhead(there, here, step.dir) ||
+      contains(there, here) ||
+      contains(here, there);
+    const beyond = Math.max(there.top - innerHeight, -there.bottom);
+    if (!target || !isThatWay || beyond > (isVertical(dir) ? innerHeight * JUMP_LIMIT : 0)) {
+      return null;
+    }
+    return { type: "back", step, target };
   }
 
-  private toStop(
-    dir: Direction,
-    targets: readonly Target[],
-    scroller: Element | null,
-    sameRow = false,
-    fromCard: Element | null = this.card,
-  ): AgentOutcome | null {
-    const { focus } = this;
-    const stops = findCards(targets);
-    const current =
-      (fromCard ? stops.find(({ element }) => element === fromCard) : undefined) ??
-      (focus ? stops.find(({ element }) => cardHolds(element, focus)) : undefined);
-    return this.travel(
-      dir,
-      current?.rect ?? (fromCard ? cardRect(fromCard) : this.controlRect()),
-      stops
-        .filter((stop) => stop !== current)
-        .map((stop) => ({
-          item: { target: stop.main, card: stop },
-          rect: stop.rect,
-          pinned: stop.main.pinned,
-        })),
-      scroller,
-      sameRow,
-    );
+  private retrace({ step, target }: Decision & { type: "back" }): AgentOutcome {
+    const { from, lane } = step;
+    const card =
+      from.mode === "card"
+        ? { element: from.card, rect: cardRect(from.card), main: target, isText: from.isText }
+        : null;
+    const outcome = this.arrive(target, card, from.mode === "inside" ? from : undefined);
+    this.trail = this.trail.slice(0, -1);
+    this.lane = lane;
+    return outcome;
   }
 
   /** From something pinned to the stop beside it in the page itself. */
   private intoPage(): AgentOutcome | null {
-    const cards = findCards(this.present().filter(({ pinned }) => !pinned));
+    const cards = this.cards(this.present().filter(({ pinned }) => !pinned));
     const card = centralCard(cards, center(this.focusRect()).x);
     return card ? this.arrive(card.main, card) : null;
   }
@@ -947,14 +1110,14 @@ export class Agent {
       return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
     }
     this.setFocus(first, true, null, { card: whole, outside: focus });
-    this.anchor = center(first.rect);
+    this.lane = first.rect;
     return MOVED;
   }
 
   /** A card's controls other than the one A already presses, in reading order. */
   private controlsIn(whole: Element): Target[] {
     const box = cardRect(whole);
-    return this.targets(0)
+    return this.targets()
       .filter((target) =>
         [target, ...(target.twins ?? [])].some(({ item }) => cardHolds(whole, item)),
       )
@@ -1026,94 +1189,6 @@ export class Agent {
     return { type: "scrolled" };
   }
 
-  /** Goes to the best reachable option in a direction, or answers null if scrolling should come first. */
-  private travel(
-    dir: Direction,
-    from: Rect | null,
-    options: Candidate<{ target: Target; card: Card | null }>[],
-    scroller: Element | null,
-    sameRow = false,
-  ): AgentOutcome | null {
-    const pinned = this.focusIsPinned();
-    const { y } = delta(dir);
-    const vertical = y !== 0;
-    for (const option of options) {
-      option.rect = this.settled(option.rect, option.item.target.item);
-    }
-    const ranked = rankCandidates(
-      this.settled(from ?? this.focusRect(), this.focus),
-      dir,
-      options,
-      {
-        anchor: vertical ? this.anchor.x : this.anchor.y,
-        sourcePinned: pinned,
-        sameRow,
-        viewport: viewport(),
-      },
-    );
-    const start = this.card ?? this.focus;
-    for (const best of ranked.slice(0, 40)) {
-      const { item, rect } = (vertical && start && this.nextRow(start, best, ranked, dir)) || best;
-      const { target, card } = item;
-      const beyond = y > 0 ? rect.top - innerHeight : -rect.bottom;
-      const tooFar = vertical && beyond > innerHeight * JUMP_LIMIT;
-      if (vertical && scroller && (tooFar || (target.pinned && !pinned))) {
-        return null;
-      }
-      const open = this.openOption(target);
-      if (!open) {
-        continue;
-      }
-      const middle = center(rect);
-      const { focus: leftItem, card: leftCard } = this;
-      this.anchor = vertical ? { x: this.anchor.x, y: middle.y } : middle;
-      const outcome = this.arrive(open, card);
-      this.cameFrom = leftItem ? { item: leftItem, card: leftCard, dir } : null;
-      return outcome;
-    }
-    return null;
-  }
-
-  /**
-   * The best match by position can lie past a row of the same list whose control sits off to the
-   * side, such as a switch at the far end. Rows are not skipped, so that one comes first.
-   */
-  private nextRow<T extends Candidate<{ target: Target; card: Card | null }>>(
-    start: Element,
-    best: T,
-    options: readonly T[],
-    dir: Direction,
-  ): T | null {
-    const elementOf = ({ item }: T): Element => item.card?.element ?? item.target.item;
-    const list = [...ancestors(start)].find((parent) => containsDeep(parent, elementOf(best)));
-    const from = this.settled(this.focusRect(), this.focus);
-    const [low, high] =
-      dir === "down" ? [from.bottom, best.rect.top] : [best.rect.bottom, from.top];
-    if (!list || high - low < ROW_MIN) {
-      return null;
-    }
-    const colLeft = Math.min(from.left, best.rect.left);
-    const colRight = Math.max(from.right, best.rect.right);
-    const sameColumn = (option: T): boolean => {
-      const node = elementOf(option);
-      const row = parentOf(node);
-      const box = row && row !== list ? toRect(row.getBoundingClientRect()) : option.rect;
-      return box.right > colLeft && box.left < colRight;
-    };
-    const between = options.filter(
-      (option) =>
-        option !== best &&
-        option.pinned === best.pinned &&
-        option.rect.top >= low - ROW_SLACK &&
-        option.rect.bottom <= high + ROW_SLACK &&
-        containsDeep(list, elementOf(option)) &&
-        sameColumn(option) &&
-        this.openOption(option.item.target) !== undefined,
-    );
-    const near = (option: T): number => (dir === "down" ? option.rect.top : -option.rect.bottom);
-    return between.toSorted((a, b) => near(a) - near(b))[0] ?? null;
-  }
-
   /** The target or a stand-in for it, if it is in reach now or after scrolling. */
   private openOption(target: Target): Target | undefined {
     return [target, ...(target.twins ?? [])].find((option) => {
@@ -1141,14 +1216,16 @@ export class Agent {
         return DONE;
       }
     }
-    const cards = findCards(this.present().filter(({ pinned }) => !pinned));
-    const card = centralCard(cards, this.anchor.x || innerWidth / 2);
+    const cards = this.cards(this.present().filter(({ pinned }) => !pinned));
+    const card = centralCard(cards, center(this.lane).x || innerWidth / 2);
     if (!card) {
       return DONE;
     }
-    const x = this.anchor.x || center(card.rect).x;
+    const { left, right } = this.lane;
     this.setFocus(card.main, false, card);
-    this.anchor.x = x;
+    if (right > 0) {
+      this.lane = { ...this.lane, left, right };
+    }
     return MOVED;
   }
 
@@ -1156,14 +1233,18 @@ export class Agent {
     return this.focus !== null && pinnedAncestor(this.focus) !== null;
   }
 
-  private arrive(target: Target, card: Card | null = null): AgentOutcome {
-    this.setFocus(target, true, card);
+  private arrive(
+    target: Target,
+    card: Card | null = null,
+    inside?: { card: Element; outside: Element },
+  ): AgentOutcome {
+    this.setFocus(target, true, card, inside);
     this.arrivedOnPlayer = target.player !== undefined;
     const frameId = frameIdOf(target.item);
     return frameId === null ? MOVED : { type: "enter", frameId };
   }
 
-  private page(scroller: Element, y: number): AgentOutcome {
+  private page({ scroller, y }: { scroller: Element; y: number }): AgentOutcome {
     this.scroller.by(scroller, 0, y * innerHeight * PAGE_STEP);
     return { type: "scrolled" };
   }
@@ -1175,7 +1256,7 @@ export class Agent {
       if (first) {
         const alreadyShown = isOnScreen(first.rect, this.scroller.bottomInset);
         this.settleOn(first, !alreadyShown);
-        this.anchor = center(this.focusRect());
+        this.lane = this.focusRect();
         const frameId = this.focus && frameIdOf(this.focus);
         return frameId === null ? MOVED : { type: "enter", frameId };
       }
@@ -1187,9 +1268,9 @@ export class Agent {
     const flowing = onScreen.filter(({ pinned }) => !pinned);
     const scroller = y === 0 ? null : scrollerFor(this.focus, 0, y);
     if (flowing.length === 0 && scroller) {
-      return this.page(scroller, y);
+      return this.page({ scroller, y });
     }
-    const from = { x: this.anchor.x || innerWidth / 2, y: y < 0 ? innerHeight : 0 };
+    const from = { x: center(this.lane).x || innerWidth / 2, y: y < 0 ? innerHeight : 0 };
     const distance = ({ rect }: Target): number =>
       Math.abs(center(rect).y - from.y) +
       0.3 * Math.max(0, rect.left - from.x, from.x - rect.right);
@@ -1199,7 +1280,7 @@ export class Agent {
     if (!nearest) {
       return { type: "edge" };
     }
-    this.anchor.y = center(nearest.rect).y;
+    this.lane = { ...this.lane, top: nearest.rect.top, bottom: nearest.rect.bottom };
     const card = findCards(onScreen).find(({ element }) => cardHolds(element, nearest.item));
     return this.arrive(card?.main ?? nearest, card ?? null);
   }
@@ -1769,8 +1850,7 @@ export class Agent {
           : (center(afterRect).y - center(before.rect).y) * y < -8);
 
       if (outcome.type === "edge" || outcome.type === "none" || wentBackward) {
-        const targets = this.targets(undefined, this.scope());
-        const cards = findCards(targets);
+        const { targets, stops: cards } = this.survey();
         const scroller = this.controls ? null : scrollerFor(this.focus, x, y);
         const kind = wentBackward ? "backward" : outcome.type;
         const fromDesc = before?.desc ?? focusDesc;
