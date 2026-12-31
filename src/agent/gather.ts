@@ -34,6 +34,8 @@ const MORE =
   /^(\.{3}|…)?\s*((show|read|see|view|load)\s+)?(more|full (text|description))\s*(\.{3}|…)?$/i;
 /** Fewer letters than this is a label, not something to read on in. */
 const LEAST_TEXT = 60;
+/** A box this much larger than its text holds other things too. */
+const MOST_AROUND_TEXT = 2;
 
 const lengthOf = (element: Element): number =>
   (element.textContent ?? "").replaceAll(/\s+/g, " ").trim().length;
@@ -190,12 +192,46 @@ function textAround({ item }: Target, stops: readonly Card[]): Element | null {
   return null;
 }
 
+/**
+ * The box a text is drawn in, with the line of small links that often comes above or below it, such
+ * as a date, a place or tags.
+ */
+function wholeBox(text: Element, stops: readonly Card[]): Element {
+  let whole = text;
+  for (const box of ancestors(text)) {
+    const [own, rect] = [text, box].map((element) => toRect(element.getBoundingClientRect()));
+    if (
+      !own ||
+      !rect ||
+      box === document.body ||
+      box.matches("main, [role=main], article") ||
+      area(rect) > area(own) * MOST_AROUND_TEXT ||
+      stops.some(
+        (stop) =>
+          containsDeep(box, stop.element) &&
+          !containsDeep(text, stop.element) &&
+          !(isSmall(stop) && stop.main.item.matches("a[href]")),
+      )
+    ) {
+      break;
+    }
+    whole = box;
+  }
+  return whole;
+}
+
 /** The stops as people see them: rows of actions and texts that open up are one each. */
 export function gather(stops: readonly Card[], targets: readonly Target[]): Card[] {
   const texts = targets.filter(opensText).flatMap((main): Card[] => {
     const stop = stops.find(({ element }) => containsDeep(element, main.item));
-    const element =
-      stop?.holds === "text" ? stop.element : stop?.isLoose ? textAround(main, stops) : null;
+    const text = !stop
+      ? null
+      : stop.isLoose
+        ? textAround(main, stops)
+        : stop.holds === "text" || opensText(stop.main)
+          ? stop.element
+          : null;
+    const element = text && wholeBox(text, stops);
     return element ? [{ element, rect: toRect(element.getBoundingClientRect()), main }] : [];
   });
   const without = (some: readonly Card[], gathered: readonly Card[]): Card[] =>

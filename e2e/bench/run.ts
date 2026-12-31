@@ -202,6 +202,9 @@ async function measure(browser: Browser, file: string, script: string): Promise<
       }
       gone.remove();
     }`);
+    if (await evaluate(`document.createElement("button").matches(":disabled")`)) {
+      throw new Error("buttons are switched off on saved pages");
+    }
     await evaluate(`${script};0`);
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, reject) => {
@@ -277,7 +280,12 @@ const sizeOf = (file: string): number => fs.statSync(path.join(pagesDir, file)).
 
 prepareBrowser();
 const only = option("only") ?? "";
-const browser = await chromium.launch({ executablePath: browserPath, headless: true });
+const browser = await chromium.launch({
+  executablePath: browserPath,
+  headless: true,
+  // Without this, every button and field on a saved page counts as disabled.
+  args: ["--enable-features=MHTML_Improvements"],
+});
 try {
   if (process.argv.includes("--capture")) {
     await capture(browser, only);
