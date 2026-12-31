@@ -67,7 +67,8 @@ export function createManifest(target: BrowserTarget = "chrome"): Record<string,
       browser_specific_settings: {
         gecko: {
           id: "handheld@smhmd.dev",
-          strict_min_version: "140.0",
+          // The first version to support data_collection_permissions on Android too.
+          strict_min_version: "142.0",
           data_collection_permissions: {
             required: ["none"],
           },

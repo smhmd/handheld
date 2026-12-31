@@ -115,6 +115,9 @@ export default defineConfig({
   devtools: {
     apply: "serve",
   },
+  define: {
+    IS_FIREFOX: JSON.stringify(target === "firefox"),
+  },
   resolve: {
     alias: {
       "@": srcDir,

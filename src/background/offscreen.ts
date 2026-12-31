@@ -5,10 +5,6 @@ import { type OffscreenPush } from "../shared/messages.ts";
 let active = false;
 let opening: Promise<void> | null = null;
 
-function supported(): boolean {
-  return "offscreen" in chrome && chrome.offscreen !== undefined;
-}
-
 async function open(): Promise<void> {
   if (await chrome.offscreen.hasDocument()) {
     return;
@@ -26,7 +22,7 @@ async function open(): Promise<void> {
 }
 
 export async function acquireOffscreen(message: OffscreenPush): Promise<void> {
-  if (!supported()) {
+  if (IS_FIREFOX) {
     return;
   }
   active = true;
@@ -35,7 +31,7 @@ export async function acquireOffscreen(message: OffscreenPush): Promise<void> {
 }
 
 export async function releaseOffscreen(): Promise<void> {
-  if (!supported()) {
+  if (IS_FIREFOX) {
     return;
   }
   active = false;

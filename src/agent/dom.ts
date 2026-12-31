@@ -66,9 +66,13 @@ export function shadowOf(element: Element): ShadowRoot | null {
     return element.shadowRoot;
   }
   // Only custom elements are worth asking about: this call is slow, and most closed roots are there.
-  return element instanceof HTMLElement && element.localName.includes("-") && "dom" in chrome
-    ? chrome.dom.openOrClosedShadowRoot(element)
-    : null;
+  if (!(element instanceof HTMLElement) || !element.localName.includes("-")) {
+    return null;
+  }
+  if (IS_FIREFOX) {
+    return element.openOrClosedShadowRoot ?? null;
+  }
+  return "dom" in chrome ? chrome.dom.openOrClosedShadowRoot(element) : null;
 }
 
 const ROOTS_LIFETIME_MS = 400;
