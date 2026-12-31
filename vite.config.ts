@@ -146,6 +146,7 @@ export default defineConfig({
             ...(target === "chrome"
               ? { offscreen: fileURLToPath(new URL("./offscreen.html", import.meta.url)) }
               : {}),
+            welcome: fileURLToPath(new URL("./welcome.html", import.meta.url)),
             start: fileURLToPath(new URL("./start.html", import.meta.url)),
           },
         },

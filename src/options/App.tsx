@@ -1,11 +1,11 @@
 import { useId, useRef } from "react";
 
+import { Glyph } from "../controller/Glyph.tsx";
 import { Icon } from "../overlays/Icon.tsx";
 import { glyphLabel } from "../pad/glyphs.ts";
 import { ACTIONS, BINDABLE_BUTTONS } from "../shared/actions.ts";
 import { type Settings } from "../shared/settings.ts";
 import { Amount, buttonStyle, Choice, Picker, Row, Toggle } from "./controls.tsx";
-import { Glyph } from "./Glyph.tsx";
 import { useSettings } from "./use-settings.ts";
 
 export interface OptionsAppProps {
