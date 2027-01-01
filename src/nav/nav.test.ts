@@ -2,7 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { type Direction } from "../pad/buttons.ts";
 import { type Rect } from "../shared/geometry.ts";
-import { repair } from "./check.ts";
 import { buildMap, type Group, type NavMap, type Region } from "./map.ts";
 import { anywhere, diagonally, next, type Position, rectNow, type Shift } from "./move.ts";
 
@@ -16,7 +15,6 @@ const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 900 };
 class Walker {
   readonly map: NavMap;
   private readonly names: string[];
-  private readonly groups = new Map<string, Group[]>();
   private at = "";
   private lane: Rect = SCREEN;
   readonly closed = new Set<string>();
@@ -24,20 +22,16 @@ class Walker {
 
   constructor(boxes: Boxes, outline: Outline = Object.keys(boxes)) {
     this.names = Object.keys(boxes);
-    const group = (members: Outline, around: Group[], region?: Region): Group => {
-      const made: Group = { members: [], ...(region ? { region } : {}) };
-      const inside = [...around, made];
-      made.members = members.map((member) => {
-        if (typeof member === "string") {
-          this.groups.set(member, inside);
-          return this.names.indexOf(member);
-        }
-        return Array.isArray(member)
-          ? group(member, inside)
-          : group(member.members, inside, member.region);
-      });
-      return made;
-    };
+    const group = (members: Outline, region?: Region): Group => ({
+      members: members.map((member) =>
+        typeof member === "string"
+          ? this.names.indexOf(member)
+          : Array.isArray(member)
+            ? group(member)
+            : group(member.members, member.region),
+      ),
+      ...(region ? { region } : {}),
+    });
     this.map = buildMap(
       Object.values(boxes).map(([left, top, width, height]) => ({
         left,
@@ -45,32 +39,25 @@ class Walker {
         right: left + width,
         bottom: top + height,
       })),
-      group(outline, []),
+      group(outline),
     );
   }
 
   private rect(): Rect {
-    return rectNow(this.leaf(), this.shifts);
+    return rectNow(this.place(), this.shifts);
   }
 
-  private leaf() {
-    const leaf = this.map.leaves[this.names.indexOf(this.at)];
-    if (!leaf) {
+  private place() {
+    const place = this.map.places[this.names.indexOf(this.at)];
+    if (!place) {
       throw new Error(`Nothing is called ${this.at}`);
     }
-    return leaf;
-  }
-
-  private arrive(name: string): void {
-    this.at = name;
-    for (const group of this.groups.get(name) ?? []) {
-      group.last = this.names.indexOf(name);
-    }
+    return place;
   }
 
   /** `column`: where the user is travelling, if not anywhere along it. */
   from(name: string, column?: number): this {
-    this.arrive(name);
+    this.at = name;
     this.lane = this.rect();
     if (column !== undefined) {
       this.lane = { ...this.lane, left: column - 1, right: column + 1 };
@@ -86,7 +73,7 @@ class Walker {
       if (found === null) {
         return "bump";
       }
-      this.arrive(this.names[found] ?? "");
+      this.at = this.names[found] ?? "";
       const { left, right } = this.lane;
       const isVertical = dir === "up" || dir === "down";
       this.lane = isVertical ? { ...this.rect(), left, right } : this.rect();
@@ -108,14 +95,13 @@ class Walker {
   private position(): Position {
     return {
       map: this.map,
-      at: this.leaf(),
+      at: this.place(),
       rect: this.rect(),
       lane: this.lane,
       screen: SCREEN,
       shifts: this.shifts,
       isOpen: (stop) => !this.closed.has(this.names[stop] ?? ""),
       withFloating: true,
-      isAtEnd: true,
     };
   }
 }
@@ -175,20 +161,9 @@ describe("a sidebar and a feed", () => {
     ]);
   });
 
-  test("coming back leads to where one was in it", () => {
-    const walker = new Walker(page, outline).from("explore");
-    expect(walker.press("right", "left")).toEqual(["first", "explore"]);
-  });
-
   test("something beside that reaches a little lower is not below", () => {
     const low = { ...page, settings: [0, 290, 150, 30] } satisfies Boxes;
     expect(new Walker(low, outline).from("first").press("down")).toEqual(["second"]);
-  });
-
-  test("below the end of a short column comes the rest of the one beside it", () => {
-    const longer = { ...page, footer: [0, 1000, 800, 40] } satisfies Boxes;
-    const walker = new Walker(longer, [...outline, "footer"]).from("settings");
-    expect(walker.press("down")).toEqual(["second"]);
   });
 });
 
@@ -243,32 +218,9 @@ test("stories of two lines are walked line by line without missing one", () => {
   expect(walker.press("down", "down", "left")).toEqual(["title1", "comments1", "by1"]);
 });
 
-describe("a map that is wrong", () => {
-  test("something plainly nearer straight ahead wins", () => {
-    // The page groups the two at the ends, and says nothing about the one between them.
-    const page: Boxes = {
-      top: [0, 0, 100, 30],
-      between: [0, 60, 100, 30],
-      bottom: [0, 400, 100, 30],
-    };
-    const walker = new Walker(page).from("top");
-    const [top, between, bottom] = walker.map.leaves;
-    const column = top?.parent;
-    if (!column || !between || !bottom) {
-      throw new Error("No column");
-    }
-    column.members = column.members.filter((member) => member !== between);
-    between.parent = null;
-    expect(walker.press("down")).toEqual(["between"]);
-  });
-
-  test("groups whose boxes run into each other are taken apart", () => {
-    const page: Boxes = { a: [0, 0, 100, 30], b: [0, 100, 100, 30], c: [0, 50, 100, 30] };
-    expect(new Walker(page, [["a", "b"], ["c"]]).from("a").press("down", "down")).toEqual([
-      "c",
-      "b",
-    ]);
-  });
+test("something between two that the page groups is not passed", () => {
+  const page: Boxes = { a: [0, 0, 100, 30], b: [0, 100, 100, 30], c: [0, 50, 100, 30] };
+  expect(new Walker(page, [["a", "b"], ["c"]]).from("a").press("down", "down")).toEqual(["c", "b"]);
 });
 
 describe("rows", () => {
@@ -318,25 +270,6 @@ test("what floats over the page comes after the page, and is where it was once t
   walker.shifts.set(null, { x: 0, y: -300 });
   walker.closed.add("next");
   expect(walker.press("down")).toEqual(["bar"]);
-});
-
-test("a stop that no press leads to is given one, on the way to where it led before", () => {
-  // Up and down go past the thin strip that floats between the two, and nothing is beside it.
-  const strip: Region = { box: { left: 0, top: 110, right: 400, bottom: 120 }, floats: true };
-  const page: Boxes = {
-    first: [0, 0, 400, 100],
-    second: [0, 130, 400, 100],
-    strip: [0, 110, 400, 10],
-  };
-  const outline: Outline = ["first", "second", { region: strip, members: ["strip"] }];
-  const walker = new Walker(page, outline);
-  const down = (name: string) => walker.from(name).only("down", { withFloating: false });
-  expect(down("first")).toBe("second");
-  expect(repair(walker.map, [0, 1, 2], SCREEN)).toBe(1);
-  expect(down("first")).toBe("strip");
-  expect(down("strip")).toBe("second");
-  // While the page can still scroll, what floats over it is not below anything.
-  expect(walker.from("first").only("down", { withFloating: false, isAtEnd: false })).toBe("second");
 });
 
 test("a panel over the page is what lies that way, even with nothing in it level", () => {

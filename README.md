@@ -60,7 +60,7 @@ Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 
 - `src/pad/`: reading the controller. Presses, repeats, deadzone, button art (`vp run glyphs` compiles `src/pad/sprites/`).
 - `src/agent/`: works one frame's document. Finds targets, moves focus, scrolls, clicks, types, drives players.
-- `src/nav/`: where a press leads, as plain functions on boxes. A map of the page, moves on it, and the check that everything can be reached.
+- `src/nav/`: where a press leads, as plain functions on boxes. A map of the page, and moves on it.
 - `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD. `controls.ts` says what every button does where.
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).

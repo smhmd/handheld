@@ -268,8 +268,6 @@ function merge(results: BenchResult[]): BenchResult {
     landings: sum("landings"),
     reversals: sum("reversals"),
     reversed: sum("reversed"),
-    surveys: sum("surveys"),
-    repairs: sum("repairs"),
     clickable: Math.max(...results.map(({ clickable }) => clickable)),
     times: results.flatMap(({ times }) => times),
     journeys: results.flatMap(({ journeys }) => journeys),
@@ -292,8 +290,6 @@ function row(name: string, result: BenchResult): Record<string, string> {
     surprises: percent(result.surprises, result.landings),
     straightened: percent(result.straightened, result.diagonals),
     "comes back": percent(result.reversed, result.reversals),
-    surveys: String(result.surveys),
-    repairs: String(result.repairs),
     "ms (half)": at(0.5),
     "ms (95%)": at(0.95),
   };

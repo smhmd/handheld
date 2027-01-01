@@ -26,17 +26,19 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Opened post**: the post a page is about, known by its time linking to the page itself. Opening it again would do nothing, so its parts are stops of their own, and focus starts on its video.
 
-**Map**: how the page is laid out, as rows and columns within each other with the stops as leaves. Built from a **survey**, the one reading of the page it stands on.
+**Map**: every stop on the page as a box, with what it is in and what it lies on. Drawn from a **survey**, the one reading of the page it stands on.
 
 **Region**: a part of the page that moves by itself: a shelf that scrolls sideways, a panel, a header that stays.
+
+**Surface**: what a stop lies on: the page, or something laid over it, such as a panel, a dialog or a bar that stays.
+
+**List**: the innermost container with more than one line of stops in it. Going up or down, none of its rows is passed.
 
 **Aslant**: with the left stick held between two directions: to the next row, and there one over on that side. The stick has eight directions, the D-pad four.
 
 **Panel**: something laid over the page beside what opened it. Going that way goes into it, whatever is level with the focus.
 
 **Lane**: the column or row the user is travelling in. Passing something wider does not change it.
-
-**Repair**: a press the check of a map had to redirect so that every stop can be reached. Always a flaw in the map.
 
 **Inside**: focus is among a card's own small targets, after going in with X or sideways. On screen: "Peek".
 

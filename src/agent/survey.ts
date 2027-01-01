@@ -1,18 +1,9 @@
-import { repair } from "../nav/check.ts";
 import { buildMap, type Group, type NavMap, type Region } from "../nav/map.ts";
-import { isCovered, type Shift } from "../nav/move.ts";
+import { type Shift } from "../nav/move.ts";
 import { type Rect, toRect } from "../shared/geometry.ts";
 import { type Card, findCards } from "./cards.ts";
 import { collect, type Target } from "./collect.ts";
-import {
-  allRoots,
-  ancestors,
-  containsDeep,
-  forgetRoots,
-  HOST_TAG,
-  parentOf,
-  viewport,
-} from "./dom.ts";
+import { allRoots, ancestors, containsDeep, forgetRoots, HOST_TAG, parentOf } from "./dom.ts";
 import { openModal, openPopup, isPageCovered } from "./overlays.ts";
 import { findPanels, isKnownPanel } from "./panels.ts";
 import { HOVER_ATTRIBUTE } from "./pointer.ts";
@@ -44,8 +35,6 @@ export interface Survey extends Chart {
   /** What has the page's attention, if not all of it. */
   scope: Element | null;
   targets: Target[];
-  /** How many presses the check had to redirect. Null until it has run. */
-  repairs: number | null;
 }
 
 /** What makes a part of the page move by itself. */
@@ -86,7 +75,6 @@ export class Surveyor {
   private controls: Element | null = null;
   private popup: Element | null = null;
   private size = "";
-  private groups = new Map<Element, Group>();
   private regionsAt = new Map<Element, Region | null>();
   private anchors = new Map<Region, Anchor>();
   private stickies: Sticky[] = [];
@@ -161,7 +149,6 @@ export class Surveyor {
     this.controls = controls;
     this.popup = openPopup();
     this.size = `${innerWidth} ${innerHeight}`;
-    this.groups = new Map();
     this.regionsAt = new Map();
     this.anchors = new Map();
     this.stickies = [];
@@ -177,9 +164,7 @@ export class Surveyor {
     findPanels(controls ? [] : targets);
     const stops = controls ? targets.map(alone) : findCards(targets);
     const chart = this.draw(stops);
-    this.last = { ...chart, scope, targets, repairs: null };
-    // Nobody waits for this: the map is good enough for the next press without it.
-    requestIdleCallback(() => this.check());
+    this.last = { ...chart, scope, targets };
     return this.last;
   }
 
@@ -215,14 +200,6 @@ export class Surveyor {
       const isRegion = this.regionAround(element)?.element === element;
       groupAt(isRegion ? element : parentOf(element)).members.push(index);
     }
-    for (const [element, group] of groups) {
-      const last = lastIn.get(element);
-      const index = last && indexOf.get(last);
-      if (index !== undefined) {
-        group.last = index;
-      }
-      this.groups.set(element, group);
-    }
     const map = buildMap(
       stops.map(({ rect }) => rect),
       outline,
@@ -237,9 +214,6 @@ export class Surveyor {
       return known;
     }
     const chart = this.draw(targets().map(alone));
-    if (card !== document.documentElement) {
-      repair(chart.map, [...chart.stops.keys()], viewport());
-    }
     this.inner.set(card, chart);
     return chart;
   }
@@ -248,11 +222,6 @@ export class Surveyor {
   visit(element: Element): void {
     for (const parent of ancestors(element)) {
       lastIn.set(parent, element);
-      const group = this.groups.get(parent);
-      const index = this.last?.indexOf.get(element);
-      if (group && index !== undefined) {
-        group.last = index;
-      }
     }
   }
 
@@ -354,22 +323,6 @@ export class Surveyor {
       right: rect.right + x,
       bottom: rect.bottom + y,
     };
-  }
-
-  /** Makes sure that all on screen can be reached and left again. */
-  check(): void {
-    const { last } = this;
-    if (!last || last.repairs !== null) {
-      return;
-    }
-    const screen = viewport();
-    const shifts = new Map();
-    const near = last.map.leaves.flatMap((leaf) => {
-      const { rect, stop } = leaf;
-      const isShown = rect.bottom > screen.top && rect.top < screen.bottom;
-      return stop !== null && isShown && !isCovered(leaf, { map: last.map, shifts }) ? [stop] : [];
-    });
-    last.repairs = repair(last.map, near, screen);
   }
 }
 
