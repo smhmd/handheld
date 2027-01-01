@@ -22,7 +22,6 @@ const CONTROL = "button, [role=button], [role=menuitemcheckbox], a[href]";
 const FULLSCREEN = /full[\s_-]?screen|vollbild|plein écran|pantalla completa|ملء الشاشة/i;
 const CAPTIONS = /caption|subtitle|\bcc\b|untertitel|sous-titres|subtítulos|ترجمة/i;
 const PLAY = /^(play|watch)\b|^▶|abspielen|^lire\b|lecture|reproducir|تشغيل/i;
-const SKIP = /^skip\b(?! (to|navigation))|überspringen|^passer\b|^saltar\b|تخطي/i;
 
 export interface Player {
   video: HTMLVideoElement;
@@ -157,16 +156,6 @@ function findControl(player: Player, pattern: RegExp): Element | undefined {
   );
 }
 
-/** A "Skip intro" or "Skip ad" on screen now. */
-export function findSkip(player: Player): Element | undefined {
-  return queryAll(CONTROL).find(
-    (control) =>
-      containsDeep(fullElement() ?? player.container, control) &&
-      isVisible(control) &&
-      SKIP.test(nameOf(control)),
-  );
-}
-
 function durationOf({ duration }: HTMLVideoElement): PlayerState["duration"] {
   if (Number.isNaN(duration)) {
     return null;
@@ -221,6 +210,53 @@ async function toggleFloating(video: HTMLVideoElement): Promise<void> {
 function clickMiddle(element: Element): void {
   const rect = element.getBoundingClientRect();
   click(element, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+}
+
+/** How many seconds the site goes for one press of an arrow on the keyboard. 0 if it does not. */
+const steps = new WeakMap<HTMLVideoElement, number>();
+
+/** Presses the arrow that goes that way. Answers how many seconds that came to. */
+async function pressArrow(video: HTMLVideoElement, by: number): Promise<number> {
+  const from = video.currentTime;
+  const isTaken = !pressKey(video, by < 0 ? "ArrowLeft" : "ArrowRight", by < 0 ? 37 : 39);
+  if (isTaken && video.currentTime === from) {
+    // Some players get to it a moment later.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+  }
+  return (video.currentTime - from) * Math.sign(by);
+}
+
+/**
+ * Goes back or forth as the site does it by keyboard, which it then shows in its own way, and as
+ * often as it takes to get that far. Where that does nothing, the time is set instead.
+ */
+async function skip(video: HTMLVideoElement, by: number): Promise<void> {
+  if (seeksWithKeys(location.hostname)) {
+    seek(video, by);
+    return;
+  }
+  const wanted = Math.abs(by);
+  let left = wanted;
+  let step = steps.get(video) ?? wanted;
+  while (step > 0 && left >= step / 2) {
+    step = await pressArrow(video, by);
+    if (step < 1) {
+      break;
+    }
+    steps.set(video, step);
+    left -= step;
+  }
+  if (left < wanted) {
+    return;
+  }
+  const from = video.currentTime;
+  seek(video, by);
+  if (step < 1 && Math.abs(video.currentTime - from) >= 1) {
+    // There was somewhere to go, so here the key does nothing, or something else.
+    steps.set(video, 0);
+  }
 }
 
 function seek(video: HTMLVideoElement, by: number): void {
@@ -328,6 +364,9 @@ export async function operatePlayer(
       if (video.paused) {
         play(player, onSilent);
       }
+      break;
+    case "skip":
+      await skip(video, op.by);
       break;
     case "seek":
       seek(video, op.by);

@@ -80,7 +80,7 @@ export class PlayerLayer implements Layer {
         ? repeatedSeek(this.host.player?.duration ?? null, now - this.soughtAt)
         : STEP_SECONDS;
       this.soughtAt = now;
-      this.operate({ type: "seek", by: dir === "left" ? -by : by });
+      this.operate({ type: "skip", by: dir === "left" ? -by : by });
       return;
     }
     if (isLeaving) {

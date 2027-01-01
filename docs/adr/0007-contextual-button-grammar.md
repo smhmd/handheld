@@ -37,6 +37,8 @@ The remote is what the pad does while a video has the focus: left and right skip
 
 The bar had the video's time before its prompts, as the sign of being in one. It went because the site shows its own, and a clock next to the buttons says nothing about them. A better sign is still to be found.
 
-Peek lands on "Skip intro" or "Skip ad" while there is one, so that is X and A. It was X alone, which then had to mean captions the rest of the time, and nothing for a second in between.
+"Skip intro" and "Skip ad" are among the player's buttons, like any other. They were X alone once, which then had to mean captions the rest of the time, and nothing for a second in between.
+
+Left and right press the site's own arrow keys, as often as it takes to get ten seconds on, so the site shows it in its own way ("+10" on YouTube). Where that moves nothing, the time is set instead, and the key is not tried again on that video. Nothing here knows a site by name, but for Netflix, where setting the time breaks the video. The triggers go to the second, so they always set it.
 
 No press waits for a video to start. It may never: `play()` stays open for as long as there is nothing to play. Nor does the next press wait longer than three seconds for any answer, such as from a frame that hangs.

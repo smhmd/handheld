@@ -278,6 +278,8 @@ export class FakePad {
         : `globalThis.fakePads = [${state}]; ${READ}`,
     );
     if (this.isOurs && isBrief) {
+      // It looks once for every frame, and no finger is quicker than that.
+      await this.seen();
       await this.inPage(`navigator.getGamepads = () => [${this.state()}]`);
     }
   }

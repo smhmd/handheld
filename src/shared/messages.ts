@@ -71,6 +71,9 @@ export type PlayerOp =
   /** Play, with sound. Feeds start videos muted. */
   | { type: "start" }
   | { type: "focus" }
+  /** Back or forth by some seconds, as the site itself does it if it can. */
+  | { type: "skip"; by: number }
+  /** To the second, for the triggers. */
   | { type: "seek"; by: number }
   /** Full screen from wherever focus is, which "leave" goes back to. */
   | { type: "watch" }

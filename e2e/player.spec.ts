@@ -264,34 +264,53 @@ test("the menu goes to the page's video from anywhere, and View back to the same
   expect((await state(page)).time).toBe(20);
 });
 
-test("Peek goes to what can be skipped first, and up or down leaves the video", async ({
+test("left and right use the site's own keys, so that it shows them, and up leaves the video", async ({
   openTestPage,
   connectPad,
 }) => {
   const page = await openTestPage(
-    site
-      .replace("<main>", '<main><p><a id="above" href="#a">Above</a></p>')
-      .replace(
-        '<button id="full"',
-        `<button id="skip" style="opacity:1" onclick="document.title='Skipped'">Skip intro</button><button id="full"`,
-      )
-      .replace("#bar:focus-within", "#bar"),
+    site.replace("<main>", '<main><p><a id="above" href="#a">Above</a></p>').replace(
+      "</main>",
+      `</main><script>globalThis.keys = 0; player.addEventListener("keydown", (event) => {
+        const by = { ArrowLeft: -5, ArrowRight: 5 }[event.key];
+        if (by) { event.preventDefault(); keys += 1; document.querySelector("video").currentTime += by; }
+      })</script>`,
+    ),
   );
   const pad = await connectPad(page);
-  await expect.poll(() => page.evaluate("document.querySelector('video').duration")).toBe(120);
-  await pad.tap("down");
-  await expect.poll(() => pad.hud()).toContain("Play");
-  await pad.tap("a");
-  await expect.poll(async () => (await state(page)).paused).toBe(false);
-  await expect.poll(() => pad.hud()).toContain("Peek");
-  await pad.tap("x");
-  await expect(page.locator("#skip")).toBeFocused();
-  await pad.tap("a");
-  await expect(page).toHaveTitle("Skipped");
-  await pad.tap("b");
-  await expect.poll(() => pad.hud()).not.toContain("Back to video");
+  await play(page, pad);
+  const keys = () => page.evaluate<number>("keys");
+  await pad.tap("right");
+  // Ten seconds are ten seconds, however far the site goes at a time.
+  await expect.poll(keys).toBe(2);
+  const { time } = await state(page);
+  expect(time).toBeGreaterThan(9);
+  expect(time).toBeLessThan(14);
+  await pad.tap("right", 2);
+  await pad.tap("left");
+  await expect.poll(keys).toBe(8);
+  await expect.poll(async () => Math.round((await state(page)).time / 10)).toBe(2);
   await pad.tap("up");
   await expect(page.locator("#above")).toBeFocused();
+});
+
+test("a key that means something else on a page is tried once, and the video still moves", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    site.replace(
+      "</main>",
+      `</main><script>globalThis.slides = 0; addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight") { event.preventDefault(); slides += 1; }
+      })</script>`,
+    ),
+  );
+  const pad = await connectPad(page);
+  await play(page, pad);
+  await pad.tap("right", 3);
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(29);
+  expect(await page.evaluate("slides")).toBe(1);
 });
 
 test("buttons keep the meaning they were given, and the menu has what has no button", async ({

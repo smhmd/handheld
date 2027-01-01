@@ -40,7 +40,7 @@ Moving goes from item to item: a video, a post, a story. To reach the small butt
 
 With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
 
-In a video, A plays and pauses, left and right skip 10 seconds (hold to go faster), up and down lead back to the page, and X peeks at the player's own buttons, starting with Skip if there is one. View fills the screen, and View or B leaves it. In full screen the triggers rewind and fast forward, and the right stick is the volume. Captions, mute, speed and picture in picture are in the quick menu, and so is the page's video when you are somewhere else on the page.
+In a video, A plays and pauses, left and right skip 10 seconds (hold to go faster), up and down lead back to the page, and X peeks at the player's own buttons. View fills the screen, and View or B leaves it. In full screen the triggers rewind and fast forward, and the right stick is the volume. Captions, mute, speed and picture in picture are in the quick menu, and so is the page's video when you are somewhere else on the page.
 
 On the on-screen keyboard, X deletes, Y is space, the right stick moves the text cursor, LT is shift, RT symbols and Menu is enter.
 

@@ -668,6 +668,12 @@ test.describe("tabs and going places", () => {
     await pad.tap("right");
     await expect.poll(() => pad.hud()).toContain("Saved Bookmark");
     await pad.tap("down");
+    // Holding X is for a new tab in here as well, and the list stays open.
+    const opened = context.waitForEvent("page");
+    await pad.hold("x");
+    await expect(await opened).toHaveTitle("Saved Bookmark");
+    await expect(page).toHaveTitle("Home");
+    await expect.poll(() => pad.hud()).toContain("Saved Bookmark");
     await pad.tap("a");
     await expect(page).toHaveTitle("Saved Bookmark");
   });

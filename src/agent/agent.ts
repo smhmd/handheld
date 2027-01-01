@@ -61,7 +61,6 @@ import {
 } from "./plan.ts";
 import {
   findPlayers,
-  findSkip,
   isFullscreen,
   isFeature,
   isMainEvent,
@@ -1509,24 +1508,21 @@ export class Agent {
         });
       }
       const surface = area(toRect(player.container.getBoundingClientRect()));
-      const skip = findSkip(player);
-      const buttons = collect({ root: container, controls: true, reach: 0 })
+      const bottom = collect({ root: container, controls: true, reach: 0 })
         // The picture itself is often clickable, but it is not one of the controls.
         .filter((target) => area(target.rect) < surface / 4)
-        .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left);
-      // What can be skipped will not be there for long, and is what people are after.
-      const first = buttons.find(({ item }) => item === skip) ?? buttons[0];
-      if (!first) {
+        .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left)[0];
+      if (!bottom) {
         return NONE;
       }
-      this.state = { mode: "player-controls", container, element: first.item, owner: player };
-      this.setFocus(first, false);
+      this.state = { mode: "player-controls", container, element: bottom.item, owner: player };
+      this.setFocus(bottom, false);
       return MOVED;
     }
     this.focusPlayer(player);
     try {
       await operatePlayer(player, op, () => this.emit({ type: "sound-needs-click" }));
-      if (op.type === "seek") {
+      if (op.type === "seek" || op.type === "skip") {
         // The site's own timeline shows where that landed.
         this.keepControlsShown();
       }
