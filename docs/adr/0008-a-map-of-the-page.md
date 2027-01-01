@@ -1,18 +1,29 @@
-# Focus moves on a map of the page, and the map is checked
+# Focus moves by what is in the way, on a map of the page
 
-Where a press leads used to be a score, worked out from one box for every press. It did not know that a page has columns, shelves and sidebars, so each surprise was answered with another exception. It also read the whole page for every press, 20 ms on the middle page and 50 on slow ones.
+Where a press leads used to be a score, worked out from one box for every press. It also read the whole page each time, 20 ms on the middle page and 50 on slow ones.
 
-Now the page is read once (`src/agent/survey.ts`) and turned into a map (`src/nav/`): rows and columns within each other, with the stops as leaves. A press takes the next place in the innermost row or column that has one. The page's own containers are the start of it, but groups whose boxes run into each other are taken apart, because what the eye sees wins over the markup. Boxes only decide which item of a row or column to enter, by the lane, and overrule the map when something plainly nearer lies straight ahead: a wrong map must not make a wrong move.
+Then the page was turned into a tree of rows and columns. A press took the next place in the tree, boxes overruled it where it was plainly wrong, and a check redirected presses to whatever could not be reached. Three parts, each there because of the one before. Going round in circles came from the tree, and every rule for when it and the boxes disagreed was another thing to get wrong.
+
+Now the page is still read once (`src/agent/survey.ts`), but the map (`src/nav/`) is only boxes, and what each of them is in. One rule decides: **the next row with something in the way, and in it what is nearest the line of travel.** In the way is
+
+- what lies on that line,
+- going up or down, what lies under the thing someone is on, if not under the line,
+- going up or down, any row of the list they are in, even with its one button at the far end.
+
+If nothing is, a press takes what lies that way at all, and straight on counts for much more than near.
 
 Things to know when changing it:
 
-- `src/nav/` has no DOM. A layout that goes wrong on a page becomes a few boxes in `nav.test.ts`.
+- `src/nav/` has no DOM. A layout that goes wrong on a page becomes a few boxes in `nav.test.ts`, and the rule behind it holds for random pages in `nav.fuzz.test.ts`.
+- Every move leads further that way, so there is no going round in circles.
+- On any ordinary page everything can be reached and left again. That is a test, not code that redirects presses. Where things lie over each other it is not certain, 2.4% of stops on random layouts of that kind. The tree without its check was no better there, 2.5%. The cursor reaches those.
 - What scrolls or stays put by itself is a region. Boxes are kept as they were surveyed and shifted by how far their region has moved, so scrolling does not make the map stale. Changes to the page do, and so does finding the focus or a chosen stop elsewhere than surveyed.
-- A move along the layout must really lead further that way. The next part of a layout can begin before the last one ends, and holding down then went round in circles. `nav.fuzz.test.ts` holds this for random layouts.
 - Turning back retraces the moves themselves, not the map.
-- After a survey, while the browser is idle, the check follows every press from every stop on screen. A stop that cannot be reached or left gets a press redirected to it, a **repair**. Every repair is a flaw in the map, and `vpx e2e/bench/run.ts` counts them.
-- A **panel** laid over the page, such as what an icon opened beside itself, is a region too (`src/agent/panels.ts`): placed out of the flow, with a background or shadow, on top wherever it is hit, and hiding something. Its own box counts. If it lies straight that way, nearer than any stop that does, a press goes into it, although nothing in it may be level with where focus is. What it hides is not there to go to. Measured for every column and for every bar that stays on screen as well: fewer trips arrive, so it holds for panels only.
-- Up and down, what floats over a page comes after all of the page. Endless pages have no after, so View goes to it as well. A repair may break that only where the page has no more to scroll.
+- What lies over the page is a **surface**, and someone on a panel stays on it until it ends that way. After that comes what is past its edge.
+- A **panel** is what an icon opened beside itself, or anything like it (`src/agent/panels.ts`): placed out of the flow, with a background or shadow, on top wherever it is hit, and hiding something. Its own box counts. If it lies straight that way, nearer than any stop that does, a press goes into it, although nothing in it may be level with where focus is. What it hides is not there to go to.
+- Up and down, what floats over a page comes after all of the page. Endless pages have no after, so View goes to it as well.
+
+Given up with the tree: going back into a sidebar leads to what is level, not to where one was in it. Turning straight back still does.
 
 ## What counts as one stop
 
@@ -26,7 +37,7 @@ Cards come from repetition. Three things that do not repeat are gathered afterwa
 
 Judge a change by the benchmark, not by one page: `vpx e2e/bench/run.ts --ref <commit>` sends the same simulated person on the same trips with both versions.
 
-Considered and measured: the distance `13d² + s²` that Android uses when nothing is in line (arrives as often, but takes more presses than `d + 2s`); placing a link that wraps by its longest line (fewer arrive, on Wikipedia).
+Considered and measured: the tree with its check, against what replaced it, on the same 23 pages and trips (97.3% and 97.4% arrive, 7.20 and 6.98 presses, 1.4% and 1.0% of moves pass something, 16.0% and 14.4% end well to the side); the nearest box on the line and nothing else (6.84 presses, but 2.1% pass something, above all in lists); no row passed in any container two things share (more presses than the tree); the same without the rule about lists (6.87 presses, but rows with one button at the far end are passed, which was reported from use); the distance `13d² + s²` that Android uses when nothing is in line (arrives as often, but takes more presses than `d + 2s`); placing a link that wraps by its longest line (fewer arrive, on Wikipedia).
 
 ## Videos that were passed over
 

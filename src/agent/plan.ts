@@ -212,7 +212,7 @@ export class Planner {
     }
     const index = stopAround(survey, whole ?? this.focus);
     const stop = index === null ? undefined : survey.stops[index];
-    const place = (index === null ? null : survey.map.leaves[index]) ?? null;
+    const place = (index === null ? null : survey.map.places[index]) ?? null;
     const shifts = this.shifts();
     const open = this.opening(survey);
     const position: Position = {
@@ -228,7 +228,6 @@ export class Planner {
       shifts,
       isOpen: (candidate) => open(candidate) !== undefined,
       withFloating: true,
-      isAtEnd: true,
     };
     const go = (to: number | null): Decision | null => {
       const card = to === null ? undefined : survey.stops[to];
@@ -271,7 +270,7 @@ export class Planner {
     }
     const chart = this.surveyor.within(document.documentElement, () => this.here.survey.targets);
     const open = this.opening(chart);
-    const at = chart.map.leaves[chart.indexOf.get(focus) ?? -1] ?? null;
+    const at = chart.map.places[chart.indexOf.get(focus) ?? -1] ?? null;
     const found = anywhere(dir, {
       map: chart.map,
       at,
@@ -281,7 +280,6 @@ export class Planner {
       shifts: this.shifts(),
       isOpen: (stop) => open(stop) !== undefined,
       withFloating: true,
-      isAtEnd: true,
     });
     const card = found === null ? undefined : chart.stops[found];
     const target = found === null ? undefined : open(found);
@@ -304,13 +302,12 @@ export class Planner {
     position: Position,
     go: (stop: number | null) => Decision | null,
   ): Decision | null {
-    const { aside, isPinned, controls } = this.here;
+    const { aside, isPinned } = this.here;
     if (!aside) {
       return null;
     }
     const [vertical, sideways] = isVertical(dir) ? [dir, aside] : [aside, dir];
-    const scroller = controls ? null : scrollerFor(this.focus, 0, delta(vertical).y);
-    const inPage = { ...position, withFloating: isPinned, isAtEnd: scroller === null };
+    const inPage = { ...position, withFloating: isPinned };
     const found = diagonally(vertical, sideways, position, inPage);
     const decision = found !== null && this.isNear(found, position, vertical) ? go(found) : null;
     return decision?.type === "go" ? { ...decision, isAslant: true } : null;
@@ -349,7 +346,7 @@ export class Planner {
 
   /** Whether a vertical move may go that far past the edge of the screen. */
   private isNear(stop: number | null, { map, shifts }: Position, dir: Direction): boolean {
-    const leaf = stop === null ? undefined : map.leaves[stop];
+    const leaf = stop === null ? undefined : map.places[stop];
     if (!leaf) {
       return false;
     }
@@ -377,7 +374,7 @@ export class Planner {
       return { type: "scroll", scroller, y };
     }
     const isNear = (to: number | null): boolean => this.isNear(to, position, dir);
-    const inPage = { ...position, withFloating: isPinned, isAtEnd: scroller === null };
+    const inPage = { ...position, withFloating: isPinned };
     const beside = next(dir, inPage);
     const other = isNear(beside) ? null : anywhere(dir, inPage);
     const near = isNear(beside) ? beside : isNear(other) ? other : null;
@@ -417,14 +414,13 @@ export class Planner {
     );
     const position: Position = {
       map,
-      at: map.leaves[index] ?? null,
+      at: map.places[index] ?? null,
       rect: this.settled(from, focus),
       lane: this.here.lane,
       screen: viewport(),
       shifts: this.shifts(),
       isOpen: (stop) => stop !== index && open(stop) !== undefined,
       withFloating: true,
-      isAtEnd: true,
     };
     const found = !aside
       ? (next(dir, position) ?? anywhere(dir, position))

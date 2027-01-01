@@ -3,9 +3,8 @@ import { expect, test } from "vite-plus/test";
 import { random } from "../../e2e/random.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { center, type Rect } from "../shared/geometry.ts";
-import { repair } from "./check.ts";
 import { buildMap, type Group, type NavMap } from "./map.ts";
-import { anywhere, diagonally, floats, isOnward, next, type Position } from "./move.ts";
+import { anywhere, diagonally, isAhead, next, type Position } from "./move.ts";
 
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
 const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 900 };
@@ -61,52 +60,112 @@ function nested(next_: () => number): { rects: Rect[]; outline: Group } {
   return { outline: fill({ left: 0, top: 0, right: 1200, bottom: 900 }, 3), rects };
 }
 
-/** Everything a map leads to from its first stop, or to it. */
-function spread(map: NavMap, isBack: boolean): Set<number> {
-  const edges: [number, number][] = [];
-  for (const at of map.leaves) {
-    const position: Position = {
-      map,
-      at,
-      rect: at.rect,
-      lane: at.rect,
-      screen: SCREEN,
-      shifts: new Map(),
-      isOpen: () => true,
-      withFloating: true,
-      isAtEnd: true,
+/** A bar, sidebars, and between them grids, lists of stories, rows of buttons and banners. */
+function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
+  const rects: Rect[] = [];
+  const upTo = (most: number): number => Math.floor(chance() * most);
+  const box = (left: number, top: number, width: number, height: number): number =>
+    rects.push({ left, top, right: left + width, bottom: top + height }) - 1;
+  const row = (from: number, to: number, top: number, height: number, most = 99): Group => {
+    const members: number[] = [];
+    for (let left = from; left < to - 60 && members.length < most;) {
+      const width = Math.min(30 + chance() * 120, to - left);
+      members.push(box(left, top + chance() * 6, width, height));
+      left += width + 8 + chance() * 110;
+    }
+    return { members };
+  };
+  const column = (left: number, width: number, height: number): Group => {
+    let top = 90 + chance() * 40;
+    return {
+      members: Array.from({ length: 3 + upTo(8) }, () => {
+        const stop = box(left, top, width * (0.4 + chance() * 0.6), height);
+        top += height + 4 + chance() * 20;
+        return stop;
+      }),
     };
-    for (const dir of DIRECTIONS) {
-      const inPage = { ...position, withFloating: floats(at) };
-      const to =
-        (dir === "up" || dir === "down" ? (next(dir, inPage) ?? anywhere(dir, inPage)) : null) ??
-        next(dir, position) ??
-        anywhere(dir, position);
-      if (to !== null && at.stop !== null) {
-        edges.push(isBack ? [to, at.stop] : [at.stop, to]);
+  };
+  const bar = row(chance() * 60, 1280, 10, 24 + chance() * 16);
+  const start = chance() < 0.6 ? 180 + chance() * 60 : 10;
+  const end = chance() < 0.4 ? 1030 : 1270;
+  const body: Group = { members: start > 10 ? [column(10, start - 30, 28)] : [] };
+  const main: Group = { members: [] };
+  for (let top = 90; top < 1200; top += 16 + chance() * 50) {
+    const kind = upTo(4);
+    if (kind === 0) {
+      const columns = 2 + upTo(4);
+      const width = (end - start) / columns;
+      const height = 90 + chance() * 120;
+      const count = columns + upTo(columns * 2);
+      main.members.push({
+        members: Array.from({ length: count }, (_, at) =>
+          box(
+            start + (at % columns) * width,
+            top + Math.floor(at / columns) * (height + 20),
+            width - 16,
+            height * (0.8 + chance() * 0.2),
+          ),
+        ),
+      });
+      top += Math.ceil(count / columns) * (height + 20);
+    } else if (kind === 1) {
+      const stories: Group = { members: [] };
+      for (let count = 2 + upTo(5); count > 0; count -= 1) {
+        const title = box(start + 10, top, (end - start) * (0.3 + chance() * 0.6), 24);
+        stories.members.push({
+          members: [title, row(start + 10 + chance() * 40, end, top + 30, 18, upTo(4))],
+        });
+        top += 66;
       }
+      main.members.push(stories);
+    } else if (kind === 2) {
+      main.members.push(row(chance() < 0.3 ? (start + end) / 2 : start, end, top, 32));
+      top += 38;
+    } else {
+      const height = 60 + chance() * 240;
+      main.members.push(box(start, top, (end - start) * (0.5 + chance() * 0.5), height));
+      top += height;
+    }
+  }
+  body.members.push(main);
+  if (end < 1200) {
+    body.members.push(column(end + 20, 220, 40));
+  }
+  return { rects, outline: { members: [bar, body] } };
+}
+
+/** Everything there is a way to from the first stop, or from which there is one to it. */
+function spread(map: NavMap, isBack: boolean): number {
+  const ways = map.places.map((at): number[] =>
+    DIRECTIONS.flatMap((dir) => {
+      // All of it can be scrolled to.
+      const position = { ...standing(map, at, 0.5), lane: at.rect };
+      const found = next(dir, position) ?? anywhere(dir, position);
+      return found === null ? [] : [found];
+    }),
+  );
+  const back = map.places.map((): number[] => []);
+  for (const [from, to] of ways.entries()) {
+    for (const stop of to) {
+      back[stop]?.push(from);
     }
   }
   const seen = new Set([0]);
   for (const at of seen) {
-    for (const [from, to] of edges) {
-      if (from === at) {
-        seen.add(to);
-      }
+    for (const to of (isBack ? back : ways)[at] ?? []) {
+      seen.add(to);
     }
   }
-  return seen;
+  return seen.size;
 }
 
-for (const [name, layout] of Object.entries({ jittered, nested })) {
-  test(`everything in any ${name} layout can be reached and left again`, () => {
+for (const [name, layout] of Object.entries({ jittered, ordinary })) {
+  test(`everything on any ${name} page can be reached and left again`, () => {
     for (let seed = 1; seed <= 400; seed += 1) {
       const { rects, outline } = layout(random(seed));
       const map = buildMap(rects, outline);
-      const all = rects.map((_, index) => index);
-      repair(map, all, SCREEN);
-      expect(spread(map, false).size, `seed ${seed}, reached`).toBe(rects.length);
-      expect(spread(map, true).size, `seed ${seed}, left`).toBe(rects.length);
+      expect(spread(map, false), `seed ${seed}, reached`).toBe(rects.length);
+      expect(spread(map, true), `seed ${seed}, left`).toBe(rects.length);
     }
   });
 }
@@ -116,7 +175,7 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
     for (let seed = 1; seed <= 400; seed += 1) {
       const { rects, outline } = layout(random(seed));
       const map = buildMap(rects, outline);
-      for (const at of map.leaves) {
+      for (const at of map.places) {
         for (const dir of DIRECTIONS) {
           const found = next(dir, {
             map,
@@ -127,10 +186,9 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
             shifts: new Map(),
             isOpen: () => true,
             withFloating: true,
-            isAtEnd: true,
           });
-          const to = found === null ? null : map.leaves[found];
-          expect(!to || isOnward(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
+          const to = found === null ? null : map.places[found];
+          expect(!to || isAhead(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
         }
       }
     }
@@ -164,7 +222,7 @@ function rows(chance: () => number): { rects: Rect[]; outline: Group; rows: numb
 }
 
 /** Somewhere on a page, travelling along any line through what has focus: even a single point. */
-function standing(map: NavMap, at: NavMap["leaves"][number], share: number): Position {
+function standing(map: NavMap, at: NavMap["places"][number], share: number): Position {
   const x = at.rect.left + (at.rect.right - at.rect.left) * share;
   return {
     map,
@@ -175,7 +233,6 @@ function standing(map: NavMap, at: NavMap["leaves"][number], share: number): Pos
     shifts: new Map(),
     isOpen: () => true,
     withFloating: true,
-    isAtEnd: true,
   };
 }
 
@@ -191,7 +248,7 @@ test("on any page of rows, down is what lies below the line of travel, and betwe
         ["up", made[index - 1]],
       ] as const) {
         for (const stop of other ? row : []) {
-          const at = map.leaves[stop];
+          const at = map.places[stop];
           if (!at || !other) {
             continue;
           }
@@ -241,7 +298,7 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
       const chance = random(seed);
       const { rects, outline } = layout(chance);
       const map = buildMap(rects, outline);
-      for (const at of map.leaves) {
+      for (const at of map.places) {
         for (const vertical of ["up", "down"] as const) {
           for (const sideways of ["left", "right"] as const) {
             const found = diagonally(vertical, sideways, standing(map, at, chance()));
@@ -302,7 +359,7 @@ test("from any button beside a panel over the page, that way leads into the pane
       ],
     });
     for (const button of buttons) {
-      const at = map.leaves[button];
+      const at = map.places[button];
       // Only where the panel really is that way.
       if (!at || at.rect.bottom <= box.top + 1 || at.rect.top >= box.bottom - 1) {
         continue;
