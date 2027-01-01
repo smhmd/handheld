@@ -1,4 +1,3 @@
-import { type Button } from "../pad/buttons.ts";
 import { type GlyphName } from "../pad/glyphs.ts";
 import { ACTIONS, type ActionId, type BindableButton } from "../shared/actions.ts";
 import { type FocusInfo, type PlayerState } from "../shared/messages.ts";
@@ -295,6 +294,3 @@ export function placeName({ place, focus }: Situation): string {
       return focus?.inside ? "While peeking" : "On this page";
   }
 }
-
-/** Buttons that only show where focus is when the pad is picked up. The rest are plain to see. */
-export const WAKING: ReadonlySet<Button> = new Set(["a", "b", "x", "y", "view"]);

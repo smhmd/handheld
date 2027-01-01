@@ -4,61 +4,67 @@ import { MousePointer } from "../agent/mouse.ts";
 import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
-import { PadReader, type PadFrame, type PadState } from "../pad/reader.ts";
-import { ACTION_IDS, ACTIONS, isBindable, isBumper, isTabSwitch } from "../shared/actions.ts";
+import { type PadFrame } from "../pad/reader.ts";
+import { type Cue } from "../session/feedback.ts";
+import { type Filling } from "../session/presses.ts";
+import {
+  ACTION_IDS,
+  type ActionId,
+  ACTIONS,
+  isBindable,
+  isBrowserAction,
+} from "../shared/actions.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
   ask,
   type AgentCommand,
   type AgentEvent,
   type AgentReply,
+  type Analog,
   type FocusInfo,
-  type PadSession,
   type PlayerState,
   type TabAction,
+  type ToPage,
 } from "../shared/messages.ts";
 import { setSiteMode, type Settings } from "../shared/settings.ts";
-import { siteMode, usesPadNatively } from "../shared/sites.ts";
+import { siteMode } from "../shared/sites.ts";
 import {
   controlOf,
   controls,
   type Deed,
+  type Meaning,
   meaningOf,
   placeName,
   prompts,
   type Situation,
   DISABLE,
   SWITCH,
-  WAKING,
 } from "./controls.ts";
 import { CursorLayer } from "./cursor.ts";
-import { Feedback, type Cue } from "./feedback.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type Link } from "./link.ts";
 import { ControlsLayer, LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
 import { AdjustLayer, PlayerLayer, type PlayerOptions } from "./player-layer.ts";
-import { PressTracker } from "./presses.ts";
 import { stickSpeed, triggerSpeed } from "./speed.ts";
 import { Ui } from "./ui.ts";
 
-const FOCUS_CHECK_MS = 400;
-const REPORT_MS = 15_000;
 /** Tells the page-world script to hide the pad from the page, or stop hiding it. */
 export const MASK_EVENT = "handheld:mask";
 
 /** By then a page that is being left has heard of it. */
 const LEAVE_MS = 400;
 
-/** How long a page may take to notice a button that is still held. */
-const CLOSING_MS = 800;
 /** After leaving full screen, a second press of B must not leave the page as well. */
 const AFTER_FULLSCREEN_MS = 500;
+const AT_REST: Analog = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, lt: 0, rt: 0 };
 
 export interface HostOptions {
   agent: Agent;
   link: Link;
   settings: Settings;
+  /** The page is known to use the controller itself. */
+  isNative: boolean;
   /** The start page shows only a launcher. */
   startPage: boolean;
 }
@@ -106,47 +112,11 @@ export class Host implements HostApi {
   private readonly agent: Agent;
   private readonly link: Link;
   private readonly startPage: boolean;
-  private readonly reader = new PadReader();
-  private readonly feedback = new Feedback();
   private readonly mouse = new MousePointer();
   private readonly layers: Layer[] = [];
-  private readonly presses = new PressTracker({
-    top: () => this.top(),
-    hasLayer: (layer) => this.layers.includes(layer),
-    holdOf: (button) =>
-      isBindable(button) && controlOf(button, this.situation(), this.settings).hold
-        ? this.settings.holds[button]
-        : null,
-    holdTime: () => this.settings.holdTime,
-    onTap: (button, layer) => {
-      const own = isBumper(button) ? this.settings.taps[button] : "none";
-      if (isTabSwitch(own)) {
-        this.performAnywhere(own);
-        return false;
-      }
-      if (layer?.press?.(button) === true) {
-        return true;
-      }
-      if (!isBindable(button) || (this.settings.taps[button] === "back" && this.isLeaving())) {
-        return false;
-      }
-      return this.perform(controlOf(button, this.situation(), this.settings).tap?.deed);
-    },
-    onHold: (action) => {
-      this.cue("select");
-      if (action === "close-tab") {
-        this.closing = null;
-        void this.tab({ type: "close", isHeld: true });
-        return;
-      }
-      this.perform(meaningOf(action, this.situation())?.deed);
-    },
-    onShowHold: (button, action, durationMs) => {
-      const { label = "" } = meaningOf(action, this.situation()) ?? {};
-      this.ui.showHold(button, label, durationMs);
-    },
-    onEndHold: (completed) => this.ui.endHold(completed),
-  });
+  /** What was open when each button went down. A press belongs to that, and to nothing that opened since. */
+  private readonly downs = new Map<Button, { layer: Layer | undefined; isUsed: boolean }>();
+  private analog = AT_REST;
   /** The page whose video already brought up the remote, so that closing it is final. */
   private remotePage = "";
   /** Whether this page was reached through the history, so that others may lie ahead of it. */
@@ -158,54 +128,29 @@ export class Host implements HostApi {
   /** Frames focus has entered, outermost first. Commands go to the last one. */
   private frames = [0];
   private focus: FocusInfo | null = null;
-  private awake = false;
+  awake = false;
   private nativePad = false;
   private toldAboutPassthrough = false;
   private padId = "";
-  private padIndex = 0;
-  private polling = 0;
-  private lostFocus = false;
+  private frame = 0;
   private lastFrame = 0;
   private scrolling = false;
   private fullFor = 0;
   private busy = 0;
   private restUntil = 0;
   private queue: Promise<unknown> = Promise.resolve();
-  private windowFocused = false;
-  private checkedFocusAt = -Infinity;
 
-  constructor({ agent, link, settings, startPage }: HostOptions) {
+  constructor({ agent, link, settings, isNative, startPage }: HostOptions) {
     this.agent = agent;
     this.link = link;
-    link.onPads = () => {
-      this.readNews();
-      this.startPolling();
-    };
     this.settings = settings;
     this.startPage = startPage;
-    this.nativePad = !startPage && usesPadNatively(location.host + location.pathname);
+    this.nativePad = isNative;
     watchLogRecording();
     this.restyle();
     this.applyMask();
-    addEventListener("gamepadconnected", () => this.startPolling());
-    document.addEventListener("visibilitychange", () => this.restartInput());
-    // Focus moving into an iframe also blurs this window, but the document still has focus then.
-    addEventListener("blur", () => {
-      setTimeout(() => {
-        this.lostFocus = !document.hasFocus();
-        // To the address bar, or to another window that has the pad from now on.
-        this.refreshWindowFocus();
-      });
-    });
-    addEventListener("focus", () => {
-      if (this.lostFocus) {
-        this.lostFocus = false;
-        this.restartInput();
-      }
-    });
     addEventListener("pageshow", ({ persisted }) => {
       this.isRevisited ||= persisted;
-      this.restartInput();
     });
     if ("navigation" in window) {
       navigation.addEventListener("currententrychange", ({ navigationType }) => {
@@ -214,186 +159,147 @@ export class Host implements HostApi {
         }
       });
     }
-    this.refreshWindowFocus();
-    this.startPolling();
   }
 
   // Input
 
-  /** Called when gamepadconnected first reveals a pad on a visible page. */
-  onPadConnected(padId: string): void {
-    if (!this.awake && !this.isPassthrough()) {
-      // Browsers only show a pad once something is pressed. That press has done its job.
-      this.reader.restart();
-      this.resume({ awake: true, padId, isClosing: false, hasCursor: false });
-    }
-    this.startPolling();
-  }
-
-  private refreshWindowFocus(): void {
-    if (document.hasFocus()) {
-      this.windowFocused = true;
-      return;
-    }
-    this.checkedFocusAt = performance.now();
-    void ask("window-focused", {}).then((focused) => {
-      this.windowFocused = focused === true;
-    });
-  }
-
-  private restartInput(): void {
-    this.reader.restart();
-    this.refreshWindowFocus();
-    this.startPolling();
-  }
-
-  private startPolling(): void {
-    // Asking for pads while prerendering would cancel the prerender.
-    if (this.polling === 0 && !document.hidden) {
-      this.lastFrame = performance.now();
-      this.polling = requestAnimationFrame((now) => this.poll(now));
+  /** What the session has to say, which it only says to the page in front. */
+  receive(message: ToPage): void {
+    switch (message.type) {
+      case "state":
+        if (message.isAwake) {
+          this.resume(message);
+        } else {
+          this.sleep();
+        }
+        break;
+      case "away":
+        this.downs.clear();
+        this.analog = AT_REST;
+        this.ui.endHold(false);
+        break;
+      case "switch":
+        this.meetPad(message.padId);
+        this.togglePassthrough();
+        break;
+      case "unheard":
+        this.meetPad(message.padId);
+        this.explainPassthrough();
+        break;
+      default:
+        if (this.awake) {
+          this.handle(message);
+        }
+        break;
     }
   }
 
-  private poll(now: number): void {
-    this.polling = 0;
-    if (!chrome.runtime?.id) {
-      // The extension was reloaded or disabled; tear down this orphaned HUD.
-      if (this.awake) {
-        this.sleep();
+  private handle(
+    message: Exclude<ToPage, { type: "state" | "away" | "switch" | "unheard" }>,
+  ): void {
+    this.hideMouse();
+    switch (message.type) {
+      case "down":
+        askForActivation();
+        this.ui.nudge();
+        this.downs.set(message.button, { layer: this.top(), isUsed: false });
+        break;
+      case "tap": {
+        const down = this.downs.get(message.button);
+        if (down && down.layer === this.top()) {
+          down.isUsed = this.tap(message.button, down.layer);
+        }
+        break;
       }
-      this.ui.destroy();
-      return;
-    }
-    askForActivation();
-    this.readNews();
-    if (this.read(this.link.pads, now)) {
-      this.polling = requestAnimationFrame((next) => this.poll(next));
-    }
-    if (this.awake) {
-      this.ui.setStatus(this.top()?.status?.() ?? null);
+      case "up": {
+        const down = this.downs.get(message.button);
+        this.downs.delete(message.button);
+        if (down?.isUsed && down.layer && this.layers.includes(down.layer)) {
+          down.layer.release?.(message.button);
+        }
+        break;
+      }
+      case "step":
+        this.ui.nudge();
+        this.step(message.step);
+        break;
+      case "analog":
+        ({ analog: this.analog } = message);
+        break;
+      case "hold":
+        this.showHold(message.filling);
+        break;
+      case "hold-end":
+        this.ui.endHold(message.isDone);
+        break;
+      case "do":
+        this.hold(message.action);
+        break;
+      default:
+        break;
     }
   }
 
-  private readNews(): void {
-    for (const pads of this.link.news.splice(0)) {
-      this.read(pads, performance.now());
-    }
-  }
-
-  private read(pads: PadState[], now: number): boolean {
-    const seconds = Math.min(0.1, Math.max(0, now - this.lastFrame) / 1000);
-    this.lastFrame = now;
-    const frame = this.reader.read(pads, now, {
-      deadzone: this.settings.deadzone,
-      swapConfirm: this.swapsConfirm(),
-    });
-    if (frame && !(frame.active && !this.hasWindowFocus(now))) {
-      this.handle(frame, seconds);
-    }
-    return frame !== null;
-  }
-
-  /** The address bar can have focus while this window is still the one in use. */
-  private hasWindowFocus(now: number): boolean {
-    if (document.hasFocus()) {
+  /** True if the layer on top used it, which then hears of the release as well. */
+  private tap(button: Button, layer: Layer | undefined): boolean {
+    if (layer?.press?.(button) === true) {
       return true;
     }
-    if (now - this.checkedFocusAt > FOCUS_CHECK_MS) {
-      this.checkedFocusAt = now;
-      void ask("window-focused", {}).then((focused) => {
-        this.windowFocused = focused === true;
-      });
+    if (!isBindable(button) || (this.settings.taps[button] === "back" && this.isLeaving())) {
+      return false;
     }
-    return this.windowFocused;
+    return this.perform(controlOf(button, this.situation(), this.settings).tap?.deed);
   }
 
-  private handle(frame: PadFrame, seconds: number): void {
-    if (frame.id !== this.padId) {
-      this.padId = frame.id;
+  /** What holding does here. Over a menu or the keyboard, the page is out of reach. */
+  private heldFor(action: ActionId): Meaning | null {
+    const layer = this.top();
+    const isCovered = layer !== undefined && layer.place === undefined;
+    if (isCovered && !isBrowserAction(action)) {
+      const isOpen = this.layers.some(({ name }) => name === "launcher");
+      return action === "launcher" && !isOpen ? meaningOf(action, this.situation()) : null;
+    }
+    return meaningOf(action, this.situation());
+  }
+
+  private showHold({ button, action, ms }: Filling): void {
+    const label = this.heldFor(action)?.label;
+    if (label !== undefined) {
+      this.ui.showHold(button, label, ms);
+    }
+  }
+
+  private hold(action: ActionId): void {
+    const meaning = this.heldFor(action);
+    if (!meaning) {
+      return;
+    }
+    this.cue("select");
+    for (let layer = this.top(); layer && layer.place === undefined; layer = this.top()) {
+      this.close(layer);
+    }
+    this.perform(meaning.deed);
+  }
+
+  private meetPad(id: string): void {
+    if (id !== this.padId) {
+      this.padId = id;
       this.restyle();
     }
-    this.padIndex = frame.index;
-    if (frame.chord) {
-      this.togglePassthrough();
-      return;
-    }
-    if (this.isPassthrough()) {
-      if (frame.pressed.length > 0) {
-        this.explainPassthrough();
-      }
-      return;
-    }
-    const now = performance.now();
-    if (this.goOnClosing(frame, now)) {
-      return;
-    }
-    if (!frame.active) {
-      this.scroll(frame, seconds);
-      return;
-    }
-    const wasAsleep = !this.awake;
-    this.wake();
-    this.mouse.hide();
-    this.ui.hideMouse(true);
-    this.reportUse();
-    if (
-      wasAsleep &&
-      this.layers.length === 0 &&
-      (frame.step || frame.pressed.some((button) => WAKING.has(button)))
-    ) {
-      // The first press only shows where focus is. A hold shows what is coming, so it may go on.
-      for (const button of frame.pressed) {
-        this.presses.press(button, now, true);
-      }
-      void this.act({ type: "wake" });
-      return;
-    }
-    this.ui.nudge();
-    for (const button of frame.pressed) {
-      this.presses.press(button, now);
-    }
-    for (const button of frame.released) {
-      this.presses.release(button);
-    }
-    this.presses.tick(now);
-    if (frame.step) {
-      this.step(frame.step);
-    }
-    this.scroll(frame, seconds);
   }
 
-  /** Until when a button that is down may be one that closed the tab before this one. */
-  private closingUntil = -Infinity;
-  private closing: Button | null = null;
-
-  /**
-   * A button held since it closed the tab before this one goes on to close this one, after the same
-   * wait and with the same ring to see it coming. Letting go stops it and does nothing else.
-   */
-  private goOnClosing({ down }: PadFrame, now: number): boolean {
-    // Our own new tab is not all there until its launcher is.
-    if (now < this.closingUntil && this.awake && !(this.startPage && !this.top())) {
-      this.closingUntil = -Infinity;
-      this.closing =
-        down.find((button) => isBindable(button) && this.settings.holds[button] === "close-tab") ??
-        null;
+  /** What goes on between presses, for as long as the pad is in use. */
+  private run(now: number): void {
+    const seconds = Math.min(0.1, Math.max(0, now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    if (!this.awake) {
+      this.frame = 0;
+      return;
     }
-    const { closing } = this;
-    if (closing === null) {
-      return false;
-    }
-    if (!down.includes(closing)) {
-      this.closing = null;
-      this.presses.release(closing);
-      return false;
-    }
-    if (!this.presses.isPending(closing)) {
-      // Something opened by itself while the page was settling, such as a video's controls.
-      this.presses.press(closing, now, true);
-    }
-    this.presses.tick(now);
-    return true;
+    this.frame = requestAnimationFrame((next) => this.run(next));
+    askForActivation();
+    this.scroll(this.analog, seconds);
+    this.ui.setStatus(this.top()?.status?.() ?? null);
   }
 
   private top(): Layer | undefined {
@@ -449,11 +355,9 @@ export class Host implements HostApi {
     }
   }
 
-  private scroll(frame: PadFrame, seconds: number): void {
+  private scroll(frame: Analog, seconds: number): void {
     const layer = this.top();
-    if (this.awake) {
-      layer?.tick?.(frame, seconds);
-    }
+    layer?.tick?.(frame, seconds);
     if (layer && !layer.scrolls) {
       return;
     }
@@ -963,12 +867,16 @@ export class Host implements HostApi {
     this.refresh();
   }
 
+  noteCursor(isOn: boolean): void {
+    this.link.send({ type: "cursor", isOn });
+  }
+
   isTop(layer: Layer): boolean {
     return this.top() === layer;
   }
 
   cue(cue: Cue): void {
-    this.feedback.play(cue, this.settings, this.padIndex);
+    this.link.send({ type: "cue", cue });
   }
 
   refresh(): void {
@@ -1029,23 +937,25 @@ export class Host implements HostApi {
 
   // Waking and yielding
 
-  /** Shows focus without a press, to carry on after navigating with the pad. */
-  resume({ padId, isClosing, hasCursor }: PadSession): void {
+  /** In front, with the pad in use: shows focus without a press. */
+  private resume({ padId, hasCursor, filling }: ToPage & { type: "state" }): void {
     if (this.isPassthrough()) {
       return;
     }
-    this.closingUntil = isClosing ? performance.now() + CLOSING_MS : -Infinity;
-    if (this.awake) {
-      this.matchCursor(hasCursor);
-      return;
-    }
-    this.padId ||= padId;
-    this.restyle();
+    this.meetPad(padId);
+    const wasAwake = this.awake;
     this.wake();
+    this.hideMouse();
+    if (filling) {
+      this.showHold(filling);
+    }
     if (this.startPage) {
       return;
     }
     this.matchCursor(hasCursor);
+    if (wasAwake) {
+      return;
+    }
     // Pages often fill in after loading, so there may be nothing to focus yet.
     const attempt = (delays: number[]): void => {
       void this.command({ type: "wake" }).then((reply) => {
@@ -1074,14 +984,12 @@ export class Host implements HostApi {
       return;
     }
     this.awake = true;
-    if (!this.startPage) {
-      // Whoever carries on with the cursor turns it on again right after this.
-      void ask("cursor", { on: false });
-    }
     this.ui.mount();
     void loadOverlays();
-    this.reportedAt = -Infinity;
-    this.reportUse();
+    this.lastFrame = performance.now();
+    if (this.frame === 0) {
+      this.frame = requestAnimationFrame((now) => this.run(now));
+    }
     // A frame may have gone fullscreen by mouse before the pad was picked up.
     const full = document.fullscreenElement;
     const frameId = full && frameIdOf(full);
@@ -1092,17 +1000,6 @@ export class Host implements HostApi {
       this.openLauncher();
     }
     this.refresh();
-  }
-
-  private reportedAt = -Infinity;
-
-  /** Lets the next page or tab know that the pad is in use. */
-  private reportUse(): void {
-    const now = performance.now();
-    if (now - this.reportedAt > REPORT_MS) {
-      this.reportedAt = now;
-      void ask("awake", { awake: true, padId: this.padId });
-    }
   }
 
   /** Mouse, touch or keyboard was used: get out of the way at once. */
@@ -1123,6 +1020,12 @@ export class Host implements HostApi {
       return;
     }
     this.sleep();
+    this.link.send({ type: "asleep" });
+  }
+
+  private hideMouse(): void {
+    this.mouse.hide();
+    this.ui.hideMouse(true);
   }
 
   private showMouse(): void {
@@ -1131,17 +1034,20 @@ export class Host implements HostApi {
   }
 
   private sleep(): void {
+    if (!this.awake) {
+      return;
+    }
     this.awake = false;
+    this.analog = AT_REST;
+    this.downs.clear();
     this.showMouse();
     for (const layer of this.layers.splice(0).reverse()) {
       layer.closed?.();
     }
     this.lastScroll = "0 0";
     this.scrolling = false;
-    this.presses.clear();
     this.ui.hide();
     void this.command({ type: "sleep" });
-    void ask("awake", { awake: false, padId: this.padId });
   }
 
   private isPassthrough(): boolean {
@@ -1195,16 +1101,14 @@ export class Host implements HostApi {
     void setSiteMode(location.hostname, mode);
     this.applyMask();
     this.toldAboutPassthrough = true;
-    if (wasPassthrough) {
-      this.wake();
-      void this.act({ type: "wake" });
-    } else {
+    if (!wasPassthrough) {
       this.sleep();
       this.sayOff(true);
     }
   }
 
   private applyMask(): void {
+    this.link.yields = this.isPassthrough();
     const detail = this.nativePad && !this.isPassthrough();
     document.dispatchEvent(new CustomEvent(MASK_EVENT, { detail }));
   }
@@ -1241,6 +1145,16 @@ export class Host implements HostApi {
   private swapsConfirm(): boolean {
     const { swapConfirm } = this.settings;
     return swapConfirm === "auto" ? detectFamily(this.padId) === "nintendo" : swapConfirm === "on";
+  }
+
+  get hasCursor(): boolean {
+    return this.layers.some((layer) => layer instanceof CursorLayer);
+  }
+
+  /** The extension was reloaded or turned off. */
+  leave(): void {
+    this.sleep();
+    this.ui.destroy();
   }
 
   private restyle(): void {

@@ -11,9 +11,9 @@ test("random input never doubles, invents or loses a press", () => {
     const reader = new PadReader();
     const held = new Set<Button>();
     const reported = new Set<Button>();
-    const options = { deadzone: 0.15, swapConfirm: false };
-    // Without a pad at first, so that whatever is down on the first reading is a press.
-    reader.read([null], 0, options);
+    const options = { deadzone: 0.15, isSwapped: () => false };
+    /** Down when the pad showed up, which is no press. */
+    const ignored = new Set<Button>();
     let now = 1000;
     let chorded = false;
     // Collected, and asserted once: an assertion for every frame would take most of the time.
@@ -49,9 +49,15 @@ test("random input never doubles, invents or loses a press", () => {
       };
       const read = reader.read([unplugged ? null : pad], now, options);
       if (!read) {
-        // Buttons held while a pad comes back are ignored, as after a page change.
-        now += 300;
+        ignored.clear();
         continue;
+      }
+      for (const button of read.isNew ? held : ignored) {
+        if (held.has(button)) {
+          ignored.add(button);
+        } else {
+          ignored.delete(button);
+        }
       }
       chorded ||= read.chord;
       for (const button of read.pressed) {
@@ -70,7 +76,7 @@ test("random input never doubles, invents or loses a press", () => {
       }
       for (const button of held) {
         const isChord = chorded && (button === "view" || button === "menu");
-        if (!isDirection(button) && !isChord) {
+        if (!isDirection(button) && !isChord && !ignored.has(button)) {
           check(reported.has(button), `lost ${button}`);
         }
       }

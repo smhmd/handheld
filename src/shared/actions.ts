@@ -75,6 +75,11 @@ export function isBindable(button: Button): button is BindableButton {
   return button in DEFAULT_TAPS;
 }
 
+/** What the browser does, wherever the user is and whatever is open. */
+export function isBrowserAction(action: ActionId): boolean {
+  return /^(previous|next|close|reopen|new)-tab$/.test(action);
+}
+
 export function isTabSwitch(action: ActionId): action is "previous-tab" | "next-tab" {
   return action === "previous-tab" || action === "next-tab";
 }

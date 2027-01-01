@@ -31,12 +31,11 @@ export function WelcomeApp({ initial, place, lastId, hasAccess }: WelcomeAppProp
   const step: Step = at === "press" && hasBeenUsed ? "found" : at;
 
   const isRunning = at !== "press";
-  const padId = hasBeenUsed ? controller.id : null;
   useEffect(() => {
     if (isRunning) {
-      void startEngine(padId);
+      startEngine(hasBeenUsed);
     }
-  }, [isRunning, padId]);
+  }, [isRunning, hasBeenUsed]);
 
   const setup = { settings, controller };
   return (

@@ -27,23 +27,20 @@ export interface PadFrame {
   rt: number;
   /** View and Menu have been held together long enough. Reported once per hold. */
   chord: boolean;
-  /** All that is down, with what has been since before this page showed and counts for nothing. */
+  /** All that is down, with what was pressed for something else and counts for nothing. */
   down: Button[];
   /** The user is doing something with the pad right now. */
   active: boolean;
+  /** Browsers show a pad only once something on it is pressed. This is that press. */
+  isNew: boolean;
 }
 
 export interface ReaderOptions {
   deadzone: number;
-  /** Swap A/B and X/Y, for pads whose confirm button is on the right. */
-  swapConfirm: boolean;
+  /** Whether to swap A/B and X/Y on a pad, for those whose confirm button is on the right. */
+  isSwapped: (id: string) => boolean;
 }
 
-/**
- * Buttons already down this soon after a page appears were pressed on the previous page or tab.
- * They stay ignored until released, so one press never acts twice.
- */
-export const CARRY_OVER_MS = 250;
 const REPEAT_DELAY_MS = 360;
 const REPEAT_SLOW_MS = 130;
 const REPEAT_FAST_MS = 75;
@@ -81,9 +78,9 @@ export function applyDeadzone(x: number, y: number, deadzone: number): Stick {
   return { x: x * scale, y: y * scale };
 }
 
-/** Inputs already held right after a page/tab appears are drained until released. */
+/** What is down at the first reading was pressed for something else, and is ignored until released. */
 type CarryOverState =
-  | { phase: "fresh"; until: number }
+  | { phase: "fresh" }
   | { phase: "draining"; buttons: Set<Button>; stick: boolean }
   | { phase: "ready" };
 
@@ -135,24 +132,17 @@ export class PadReader {
   private index: number | null = null;
   private readonly down = new Set<Button>();
   private stick: StickState = { phase: "idle" };
-  private carryOver: CarryOverState;
+  private carryOver: CarryOverState = { phase: "fresh" };
+  private isAbsent = true;
   private chord: ChordState = { phase: "idle" };
   private repeat: RepeatState = { phase: "idle" };
 
-  /** `until`: as in `restart`. */
-  constructor(until = Infinity) {
-    this.carryOver = { phase: "fresh", until };
-  }
-
-  /**
-   * Call when the page becomes visible or gains focus: held buttons belong to what came before,
-   * however late a slow page gets around to reading them. `until` is for when that is not certain.
-   */
-  restart(until = Infinity): void {
+  /** Call when another window had the controller until now: what is down was not meant for us. */
+  restart(): void {
     this.index = null;
     this.down.clear();
     this.stick = { phase: "idle" };
-    this.carryOver = { phase: "fresh", until };
+    this.carryOver = { phase: "fresh" };
     this.chord = { phase: "idle" };
     this.repeat = { phase: "idle" };
   }
@@ -160,17 +150,18 @@ export class PadReader {
   read(pads: readonly (PadState | null)[], now: number, options: ReaderOptions): PadFrame | null {
     const pad = this.choose(pads);
     if (!pad) {
-      // Browsers show a pad once something is pressed. Soon after, that is a button held since
-      // before this page showed. Later, it is meant for this page.
-      this.restart(now + CARRY_OVER_MS);
+      this.restart();
+      this.isAbsent = true;
       return null;
     }
+    const wasAbsent = this.isAbsent;
+    this.isAbsent = false;
 
-    const held = this.heldButtons(pad, options.swapConfirm);
+    const held = this.heldButtons(pad, options.isSwapped(pad.id));
     const left = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, options.deadzone);
     const right = applyDeadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0, options.deadzone);
 
-    const { usableLeft, ltIgnored, rtIgnored } = this.filterCarryOver(held, left, now);
+    const { usableLeft, ltIgnored, rtIgnored } = this.filterCarryOver(held, left);
 
     let pressed = [...held].filter((button) => !this.down.has(button));
     let released = [...this.down].filter((button) => !held.has(button));
@@ -190,6 +181,7 @@ export class PadReader {
       }
     }
 
+    const isNew = wasAbsent && this.carryOver.phase === "draining";
     const lt = ltIgnored ? 0 : (pad.buttons[6]?.value ?? 0);
     const rt = rtIgnored ? 0 : (pad.buttons[7]?.value ?? 0);
     const step = this.readStep(held, usableLeft, now);
@@ -206,7 +198,9 @@ export class PadReader {
       rt: rt > TRIGGER_REST ? rt : 0,
       chord,
       down: [...held, ...(this.carryOver.phase === "draining" ? this.carryOver.buttons : [])],
+      isNew,
       active:
+        isNew ||
         held.size > 0 ||
         released.length > 0 ||
         usableLeft.x !== 0 ||
@@ -221,11 +215,10 @@ export class PadReader {
   private filterCarryOver(
     held: Set<Button>,
     left: Stick,
-    now: number,
   ): { usableLeft: Stick; ltIgnored: boolean; rtIgnored: boolean } {
     if (this.carryOver.phase === "fresh") {
       const stickHeld = left.x !== 0 || left.y !== 0;
-      if (now < this.carryOver.until && (held.size > 0 || stickHeld)) {
+      if (held.size > 0 || stickHeld) {
         this.carryOver = { phase: "draining", buttons: new Set(held), stick: stickHeld };
       } else {
         this.carryOver = { phase: "ready" };

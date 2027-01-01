@@ -131,8 +131,6 @@ export class ControlsLayer extends OverlayLayer {
 /** Search, addresses, tabs, bookmarks: everywhere there is to go. */
 export class LauncherLayer extends OverlayLayer {
   readonly name = "launcher";
-  /** On our own new tab it is the page, so holding works there as on any page. */
-  readonly holds: boolean;
   protected readonly overlay: LauncherOverlay;
   private readonly isPermanent: boolean;
   private highlighted: LibraryItem | null = null;
@@ -140,7 +138,6 @@ export class LauncherLayer extends OverlayLayer {
   constructor(host: HostApi, kit: OverlayKit, isPermanent: boolean) {
     super(host);
     this.isPermanent = isPermanent;
-    this.holds = isPermanent;
     this.overlay = kit.launcher(this.frame.element, {
       isPermanent,
       load,

@@ -1,14 +1,14 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
-import { type PadFrame } from "../pad/reader.ts";
+import { type Cue } from "../session/feedback.ts";
 import {
   type AgentCommand,
   type AgentReply,
+  type Analog,
   type PlayerState,
   type TabAction,
 } from "../shared/messages.ts";
 import { type Settings } from "../shared/settings.ts";
 import { type Deed, type Place, type Prompt } from "./controls.ts";
-import { type Cue } from "./feedback.ts";
 import { type Status, type Ui } from "./ui.ts";
 
 /** One meaning of the buttons. The topmost layer gets input first. */
@@ -18,8 +18,6 @@ export interface Layer {
   readonly place?: Place;
   /** The right stick and triggers scroll the page, as they do without any layer. */
   readonly scrolls?: boolean;
-  /** Buttons with a hold keep it here, so their taps wait for release. Menus stay instant. */
-  readonly holds?: boolean;
   /** For layers without a place. */
   prompts?(): Prompt[];
   /** Shown before the prompts. Asked for every frame. */
@@ -32,7 +30,7 @@ export interface Layer {
   /** `aside`: the other direction, for a stick held between two. */
   step?(dir: Direction, stick: boolean, repeat: boolean, aside?: Direction): void;
   /** Every frame, for sticks and triggers. */
-  tick?(frame: PadFrame, seconds: number): void;
+  tick?(frame: Analog, seconds: number): void;
   /** Whether this is the topmost layer now. Called when that may have changed. */
   onTop?(isOnTop: boolean): void;
   /** Called once when the layer goes away, however that happens. */
@@ -58,6 +56,8 @@ export interface HostApi {
   close(layer: Layer): void;
   /** Worth asking after waiting for anything: the user may have moved on. */
   isTop(layer: Layer): boolean;
+  /** The cursor stays on from page to page, so whoever outlives them has to know. */
+  noteCursor(isOn: boolean): void;
   cue(cue: Cue): void;
   refresh(): void;
 }

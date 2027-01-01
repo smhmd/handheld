@@ -1,6 +1,5 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
-import { type PadFrame } from "../pad/reader.ts";
-import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
+import { type Analog, type PlayerOp, type PlayerState } from "../shared/messages.ts";
 import { playTime, repeatedSeek, STEP_SECONDS } from "./clock.ts";
 import { type Deed, type Prompt } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
@@ -22,7 +21,6 @@ export interface PlayerOptions {
 /** The pad as a media remote. */
 export class PlayerLayer implements Layer {
   readonly name = "player";
-  readonly holds = true;
   readonly isPage: boolean;
   readonly fromPage: boolean;
   private readonly host: HostApi;
@@ -132,7 +130,7 @@ export class PlayerLayer implements Layer {
     });
   }
 
-  tick(frame: PadFrame, seconds: number): void {
+  tick(frame: Analog, seconds: number): void {
     if (this.scrolls) {
       return;
     }
@@ -168,7 +166,6 @@ export class PlayerLayer implements Layer {
 export class PlayerControlsLayer implements Layer {
   readonly name = "player-controls";
   readonly place = "video-buttons";
-  readonly holds = true;
   private readonly host: HostApi;
   private readonly player: PlayerLayer;
 

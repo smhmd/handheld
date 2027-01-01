@@ -3,7 +3,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { BUTTONS, type Button } from "./buttons.ts";
 import { applyDeadzone, PadReader, type PadState } from "./reader.ts";
 
-const options = { deadzone: 0.15, swapConfirm: false };
+const options = { deadzone: 0.15, isSwapped: () => false };
 
 function pad(down: Button[] = [], axes = [0, 0, 0, 0], index = 0): PadState {
   const buttons = BUTTONS.map((name) => {
@@ -13,7 +13,7 @@ function pad(down: Button[] = [], axes = [0, 0, 0, 0], index = 0): PadState {
   return { id: "test", index, connected: true, axes, buttons };
 }
 
-/** A reader on a page that has been open long enough for presses to be new. */
+/** A reader that has seen the pad at rest. */
 function settled(): PadReader {
   const reader = new PadReader();
   reader.read([pad()], 1000, options);
@@ -28,37 +28,23 @@ describe("presses", () => {
     expect(reader.read([pad()], 1030, options)?.released).toEqual(["a"]);
   });
 
-  test("the press that reveals the pad on a settled page counts", () => {
+  test("the press that reveals the pad says so, and is no press of its own", () => {
     const reader = new PadReader();
     expect(reader.read([null], 1000, options)).toBeNull();
-    expect(reader.read([pad(["a"])], 5000, options)?.pressed).toEqual(["a"]);
+    expect(reader.read([pad(["a"])], 5000, options)).toMatchObject({ pressed: [], isNew: true });
+    expect(reader.read([pad(["a"])], 5010, options)).toMatchObject({ isNew: false });
   });
 
-  test("what is down at the first reading is left over, however late a slow page reads", () => {
+  test("what is down at the first reading is left over, however late that is", () => {
     const reader = new PadReader();
     expect(reader.read([pad(["a"])], 5000, options)?.pressed).toEqual([]);
     expect(reader.read([pad()], 5010, options)?.released).toEqual([]);
     expect(reader.read([pad(["a"])], 5020, options)?.pressed).toEqual(["a"]);
   });
 
-  test("a button held across a page change is ignored until pressed again", () => {
-    const reader = new PadReader();
-    expect(reader.read([pad(["rb"])], 50, options)?.pressed).toEqual([]);
-    expect(reader.read([pad(["rb"])], 900, options)?.pressed).toEqual([]);
-    expect(reader.read([pad()], 910, options)?.released).toEqual([]);
-    expect(reader.read([pad(["rb"])], 920, options)?.pressed).toEqual(["rb"]);
-  });
-
-  test("a quick fresh press right after a page change is not swallowed", () => {
-    const reader = new PadReader();
-    expect(reader.read([pad(["rb"])], 20, options)?.pressed).toEqual([]);
-    expect(reader.read([pad()], 50, options)?.released).toEqual([]);
-    expect(reader.read([pad(["rb"])], 100, options)?.pressed).toEqual(["rb"]);
-  });
-
   test("swapped pads confirm with the right-hand button", () => {
     const reader = settled();
-    const frame = reader.read([pad(["b"])], 1010, { ...options, swapConfirm: true });
+    const frame = reader.read([pad(["b"])], 1010, { ...options, isSwapped: () => true });
     expect(frame?.pressed).toEqual(["a"]);
   });
 

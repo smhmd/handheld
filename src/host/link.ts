@@ -1,37 +1,81 @@
-import { type PadState } from "../pad/reader.ts";
-import { ask, PORT } from "../shared/messages.ts";
+import { ask, type FromPage, PORT, type ToPage } from "../shared/messages.ts";
 
-/** This page's line to whoever reads the controller. */
+export interface LinkOptions {
+  /** Whether the page has the controller for itself. */
+  yields: boolean;
+  /** As the page was last told, in case the session had to start again. */
+  remember: () => { isAwake: boolean; hasCursor: boolean };
+  onMessage: (message: ToPage) => void;
+  /** The extension was reloaded or turned off, and will not be back for this page. */
+  onGone?: () => void;
+}
+
+/**
+ * This page's line to the session. It opens once the page is first shown, and again whenever it
+ * breaks: the page was put away for going back to, or the session had to start over.
+ */
 export class Link {
-  /** What has arrived and nobody has acted on. A short press is over before the next frame. */
-  readonly news: PadState[][] = [];
-  pads: PadState[] = [];
-  onPads: () => void = () => {};
   private port: chrome.runtime.Port | null = null;
+  private readonly options: LinkOptions;
 
-  connect(): void {
-    if (this.port || !chrome.runtime?.id) {
+  constructor(options: LinkOptions) {
+    this.options = options;
+    // Kept for going back to, a page loses its line, and gets a new one when it is shown again.
+    addEventListener("pageshow", () => this.open());
+    document.addEventListener("visibilitychange", () => this.open());
+    for (const type of ["focus", "blur"]) {
+      addEventListener(type, ({ target }) => {
+        if (target === window) {
+          this.send({ type: "focus-moved" });
+        }
+      });
+    }
+    this.open();
+  }
+
+  get yields(): boolean {
+    return this.options.yields;
+  }
+
+  set yields(yields: boolean) {
+    if (yields !== this.options.yields) {
+      this.options.yields = yields;
+      this.send({ type: "yields", yields });
+    }
+  }
+
+  send(message: FromPage): void {
+    this.port?.postMessage(message);
+  }
+
+  close(): void {
+    this.port?.disconnect();
+    this.port = null;
+  }
+
+  private open(): void {
+    if (this.port || document.hidden) {
+      return;
+    }
+    if (!chrome.runtime?.id) {
+      this.options.onGone?.();
       return;
     }
     const port = chrome.runtime.connect({ name: PORT });
     this.port = port;
-    port.onMessage.addListener((pads: PadState[]) => {
-      this.pads = pads;
-      this.news.push(pads);
-      this.onPads();
-    });
+    port.onMessage.addListener(this.options.onMessage);
     port.onDisconnect.addListener(() => {
-      if (chrome.runtime?.lastError) {
-        // Nobody was there yet.
-      }
       this.port = null;
-      this.pads = [];
-      this.news.push([]);
-      void ask("reader", {}).then((isThere) => {
-        if (isThere) {
-          this.connect();
-        }
-      });
+      void this.reopen(chrome.runtime?.lastError !== undefined);
     });
+    this.send({ type: "hello", yields: this.yields, ...this.options.remember() });
+  }
+
+  private async reopen(wasRefused: boolean): Promise<void> {
+    if (!chrome.runtime?.id) {
+      this.options.onGone?.();
+    } else if ((await ask("session", {})) === true && (wasRefused || !document.hidden)) {
+      this.open();
+    }
   }
 }

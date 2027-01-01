@@ -1,92 +1,47 @@
 import { type PadState } from "../pad/reader.ts";
-import {
-  PORT,
-  type Front,
-  type OffscreenPush,
-  type OffscreenReport,
-  type TabAction,
-} from "../shared/messages.ts";
-import { Rescue } from "./rescue.ts";
+import { Feedback } from "../session/feedback.ts";
+import { openLines } from "../session/lines.ts";
+import { Session } from "../session/session.ts";
+import { ask, type OffscreenPush } from "../shared/messages.ts";
 
-/** Animation frames do not run here, so this polls on a timer. */
+/**
+ * Where the session lives in Chromium: a document that is always visible to the browser, never to
+ * anyone else, and belongs to no site. So no site can keep the controller from it, and it is there
+ * before, between and after pages.
+ */
+
+/** Animation frames do not run here, so this reads on a timer. */
 const READ_MS = 4;
 
-function report(message: OffscreenReport): void {
-  void chrome.runtime.sendMessage(message);
-}
+const feedback = new Feedback();
+const pads = (): (PadState | null)[] => navigator.getGamepads();
 
-const ports = new Map<number, chrome.runtime.Port>();
-let front: Front | null = null;
-let rescue: Rescue | null = null;
-let last = "";
-
-function snapshot(): PadState[] {
-  return [...navigator.getGamepads()]
-    .filter((pad) => pad !== null)
-    .map(({ id, index, connected, axes, buttons }) => ({
-      id,
-      index,
-      connected,
-      axes: axes.map((axis) => Math.round(axis * 100) / 100),
-      buttons: buttons.map(({ pressed, touched, value }) => ({
-        pressed,
-        touched,
-        value: Math.round(value * 100) / 100,
-      })),
-    }));
-}
-
-function read(): void {
-  if (!front) {
-    return;
-  }
-  const pads = snapshot();
-  if (front.isRestricted) {
-    rescue?.read(pads, performance.now());
-    return;
-  }
-  const next = JSON.stringify(pads);
-  const port = ports.get(front.tabId);
-  if (port && next !== last) {
-    last = next;
-    port.postMessage(pads);
-  }
-}
-
-chrome.runtime.onConnect.addListener((port) => {
-  const tabId = port.sender?.tab?.id;
-  if (port.name !== PORT || tabId === undefined) {
-    return;
-  }
-  ports.set(tabId, port);
-  last = "";
-  port.onDisconnect.addListener(() => {
-    if (ports.get(tabId) === port) {
-      ports.delete(tabId);
-    }
-  });
+const session = new Session({
+  act: async (action) => (await ask("act", { action })) ?? { isDone: false, front: null },
+  confirm: () => void ask("session", {}),
+  used: (padId) => void ask("pad-used", { padId }),
+  cue: (cue, settings, padIndex) =>
+    feedback.play(cue, settings, navigator.getGamepads()[padIndex] ?? null),
 });
+
+let timer = 0;
+
+/** Nothing is read while no window of this browser has focus. A game beside it has the controller. */
+function readWhileListening(): void {
+  if (!session.isListening) {
+    clearInterval(timer);
+    timer = 0;
+  } else if (timer === 0) {
+    timer = window.setInterval(() => session.read(pads(), performance.now()), READ_MS);
+  }
+}
 
 chrome.runtime.onMessage.addListener((message: OffscreenPush) => {
-  if (message.to !== "offscreen") {
-    return;
+  if (message.to === "offscreen") {
+    session.setSettings(message.settings);
+    session.setFront(message.front);
+    readWhileListening();
   }
-  if (
-    message.front?.tabId !== front?.tabId ||
-    message.front?.isRestricted !== front?.isRestricted
-  ) {
-    if (front) {
-      ports.get(front.tabId)?.postMessage([]);
-    }
-    last = "";
-    rescue = new Rescue(
-      (action: TabAction) => report({ to: "worker", type: "rescue-action", action }),
-      performance.now(),
-      message.settings,
-    );
-  }
-  ({ front } = message);
 });
-
-setInterval(read, READ_MS);
-report({ to: "worker", type: "reader-started" });
+openLines(session, () => void ask("session", {}));
+void ask("session", {});

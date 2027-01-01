@@ -4,6 +4,7 @@ import { Host } from "../host/host.ts";
 import { Link } from "../host/link.ts";
 import { ask, type AgentEvent, type Push } from "../shared/messages.ts";
 import { loadSettings, onSettingsChange } from "../shared/settings.ts";
+import { siteMode, usesPadNatively } from "../shared/sites.ts";
 
 /** A game's frame is at least this big. Smaller ones polling the pad are ads or trackers. */
 const GAME_AREA = 480 * 270;
@@ -70,13 +71,14 @@ function startChildFrame(): void {
   });
 }
 
-function startTopFrame(): void {
+async function startTopFrame(): Promise<void> {
   let host: Host | null = null;
-  let native = false;
+  let isNative = !isStartPage && usesPadNatively(location.host + location.pathname);
   // Listening starts before settings load, or an early report would be missed.
   document.addEventListener("handheld:native-pad", () => {
-    native = true;
+    isNative = true;
     host?.onNativePad();
+    update();
   });
   onPush((message) => {
     if (message.type === "event") {
@@ -86,59 +88,39 @@ function startTopFrame(): void {
   });
   onOtherInput((input) => host?.yieldTo(input));
 
-  const link = new Link();
-  let creating: Promise<Host> | null = null;
-  const create = async (): Promise<Host> => {
-    const settings = await loadSettings();
+  let settings = await loadSettings();
+  const yields = (): boolean => {
+    const mode = isStartPage ? "on" : siteMode(location.hostname, settings.sites);
+    return mode === "off" || (mode === "auto" && isNative);
+  };
+  /** Nothing is set up, or costs anything, before there is a controller in use. */
+  const makeHost = (): Host => {
     const agent = new Agent((event) => host?.onAgentEvent(0, event));
-    const created = new Host({ agent, link, settings, startPage: isStartPage });
-    host = created;
-    if (native) {
-      created.onNativePad();
-    }
-    onSettingsChange((next) => created.updateSettings(next));
-    return created;
+    return new Host({ agent, link, settings, isNative, startPage: isStartPage });
   };
-  const ensureHost = (): Promise<Host> => {
-    creating ??= create().catch((error: unknown) => {
-      creating = null;
-      throw error;
-    });
-    return creating;
-  };
-  // Until something is pressed, there is nothing to set up.
-  link.onPads = () => {
-    const isUsed = link.news.some((pads) =>
-      pads.some(({ buttons }) => buttons.some(({ pressed }) => pressed)),
-    );
-    void ensureHost().then((created) => {
-      const [pad] = link.pads;
-      if (isUsed && pad) {
-        created.onPadConnected(pad.id);
+  const link = new Link({
+    yields: yields(),
+    remember: () => ({
+      // The first run hands over a controller that is in use already.
+      isAwake: host?.awake ?? document.documentElement.dataset["pad"] === "in-use",
+      hasCursor: host?.hasCursor ?? false,
+    }),
+    onMessage: (message) => {
+      if (!host && (message.type !== "state" || message.isAwake) && message.type !== "away") {
+        host = makeHost();
       }
-      link.onPads();
-    });
+      host?.receive(message);
+    },
+    onGone: () => host?.leave(),
+  });
+  const update = (): void => {
+    link.yields = yields();
   };
-  link.connect();
-
-  /** Carries on from another page or tab, with whichever input was in use there. */
-  const resume = async (): Promise<void> => {
-    if (document.hidden) {
-      return;
-    }
-    const session = await ask("hello", {});
-    if (session?.awake) {
-      (await ensureHost()).resume(session);
-    } else {
-      host?.yieldTo("pointer");
-    }
-  };
-  document.addEventListener("visibilitychange", () => void resume());
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => void resume(), { once: true });
-  } else {
-    void resume();
-  }
+  onSettingsChange((next) => {
+    settings = next;
+    host?.updateSettings(next);
+    update();
+  });
 }
 
 const CONTENT_GUARD = Symbol.for("handheld:content");
@@ -148,7 +130,7 @@ if (!contentScope[CONTENT_GUARD]) {
   contentScope[CONTENT_GUARD] = true;
   connectFrames();
   if (isTop) {
-    startTopFrame();
+    void startTopFrame();
   } else {
     startChildFrame();
   }

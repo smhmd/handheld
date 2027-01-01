@@ -51,8 +51,6 @@ test("switching tabs with the pad shows focus on the other tab at once", async (
   await secondPad.tap("down");
   await secondPad.tap("lb");
   await expect.poll(frontTab).toBe("Tab");
-  // Playwright hides visibility changes from pages, so stand in for the event Chrome would send.
-  await first.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(first.locator("#one")).toBeFocused();
 });
 
@@ -118,32 +116,4 @@ test("a slider in settings moves with the pad", async ({ context, extensionId, c
   await pad.tap("a");
   await pad.tap("right", 3);
   await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(before);
-});
-
-test("browser pages, where extensions cannot run, get rescue controls", async ({
-  context,
-  extensionId,
-  openTestPage,
-}) => {
-  expect(extensionId).not.toBe("");
-  await openTestPage("<!doctype html><title>Page</title>");
-  const [worker] = context.serviceWorkers();
-  const listening = () => worker?.evaluate(() => chrome.offscreen.hasDocument());
-  await expect.poll(listening).toBe(false);
-  const sender = await context.newPage();
-  await sender.goto(`chrome-extension://${extensionId}/popup.html`);
-  const page = await context.newPage();
-  await page.goto("about:blank");
-  await page.goto("chrome://version");
-  await expect.poll(listening).toBe(true);
-  // What the document that reads the pad there sends for B.
-  await sender.evaluate(() =>
-    chrome.runtime.sendMessage({
-      to: "worker",
-      type: "rescue-action",
-      action: { type: "go-back" },
-    }),
-  );
-  await expect(page).toHaveURL("about:blank");
-  await expect.poll(listening).toBe(false);
 });

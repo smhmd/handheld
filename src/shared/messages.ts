@@ -1,4 +1,8 @@
-import { type Direction } from "../pad/buttons.ts";
+import { type Button, type Direction } from "../pad/buttons.ts";
+import { type PadFrame, type PadState } from "../pad/reader.ts";
+import { type Cue } from "../session/feedback.ts";
+import { type Filling } from "../session/presses.ts";
+import { type ActionId } from "./actions.ts";
 import { type LogEntryInput, type LogStatus } from "./log.ts";
 import { type Settings } from "./settings.ts";
 
@@ -158,8 +162,7 @@ export interface Library {
 export type TabAction =
   | { type: "previous" }
   | { type: "next" }
-  /** `isHeld`: by holding a button, which may go on to close the next tab. */
-  | { type: "close"; tabId?: number; isHeld?: boolean }
+  | { type: "close"; tabId?: number }
   | { type: "reopen" }
   /** Back through the tab's history, for pages that cannot do it themselves. */
   | { type: "go-back" }
@@ -180,15 +183,6 @@ export type TabAction =
   /** The first-run page again. */
   | { type: "welcome" };
 
-/** How the controller was being used on the page before. */
-export interface PadSession {
-  awake: boolean;
-  padId: string;
-  /** Held until a tab closed, a moment ago. Still holding closes this one as well. */
-  isClosing: boolean;
-  hasCursor: boolean;
-}
-
 /** The page the controller is for. */
 export interface Front {
   tabId: number;
@@ -196,17 +190,69 @@ export interface Front {
   isRestricted: boolean;
 }
 
-/** The line between a page and whoever reads the controller. */
+/** What came of something the browser was asked to do. */
+export interface Acted {
+  isDone: boolean;
+  /** What is in front after it. */
+  front: Front | null;
+}
+
+/** Sticks and triggers, which only speak up when they move. */
+export type Analog = Pick<PadFrame, "left" | "right" | "lt" | "rt">;
+
+/** The line between a page and the one session all pages share. */
 export const PORT = "pad";
+
+/** What the page in front is told. */
+export type ToPage =
+  /** It is in front now, or something about the pad has changed. */
+  | {
+      type: "state";
+      isAwake: boolean;
+      hasCursor: boolean;
+      padId: string;
+      /** A hold that began before this page showed. */
+      filling: Filling | null;
+    }
+  /** It is no longer in front. */
+  | { type: "away" }
+  | { type: "down"; button: Button }
+  /** The button was pressed and not held: on the way down, or once let go if holding it does something. */
+  | { type: "tap"; button: Button }
+  | { type: "up"; button: Button }
+  | { type: "step"; step: NonNullable<PadFrame["step"]> }
+  | { type: "analog"; analog: Analog }
+  /** A hold has started to show, or has ended. */
+  | { type: "hold"; filling: Filling }
+  | { type: "hold-end"; isDone: boolean }
+  /** What a hold does, where that is up to the page. */
+  | { type: "do"; action: ActionId }
+  /** View and Menu were held together. */
+  | { type: "switch"; padId: string }
+  /** Something was pressed while the page has the controller for itself. */
+  | { type: "unheard"; padId: string };
+
+export type FromPage =
+  /** `isAwake` and `hasCursor`: as it was last told, in case nobody else remembers. */
+  | { type: "hello"; yields: boolean; isAwake: boolean; hasCursor: boolean }
+  /** Whether the page has the controller for itself. */
+  | { type: "yields"; yields: boolean }
+  /** Mouse, touch or keyboard was used. */
+  | { type: "asleep" }
+  | { type: "cursor"; isOn: boolean }
+  | { type: "cue"; cue: Cue }
+  /** Focus went to the address bar or to another program, or came back from there. */
+  | { type: "focus-moved" }
+  /** Firefox only: what the controller looks like from here. */
+  | { type: "pads"; pads: PadState[] };
 
 /** Everything a page sends to the service worker, with its answer. */
 export interface Requests {
-  /** Makes sure that somebody reads the controller. */
-  reader: { request: object; reply: boolean };
-  hello: { request: object; reply: PadSession };
-  /** The cursor was turned on or off. It stays on from tab to tab and page to page. */
-  cursor: { request: { on: boolean }; reply: void };
-  awake: { request: { awake: boolean; padId: string }; reply: void };
+  /** Makes sure that there is a session, and that it knows what is in front. */
+  session: { request: object; reply: boolean };
+  /** For the offscreen document, which can ask nothing of the browser itself. */
+  act: { request: { action: TabAction }; reply: Acted };
+  "pad-used": { request: { padId: string }; reply: void };
   "announce-frame": { request: { nonce: string }; reply: void };
   "resolve-frame": { request: { nonce: string }; reply: number | null };
   "frame-command": {
@@ -218,7 +264,6 @@ export interface Requests {
   library: { request: object; reply: Library };
   find: { request: { query: string }; reply: LibraryItem[] };
   "load-overlays": { request: object; reply: void };
-  "window-focused": { request: object; reply: boolean };
   "log-status": { request: object; reply: LogStatus };
   "log-start": { request: object; reply: LogStatus };
   "log-stop": { request: object; reply: { status: LogStatus; text: string } };
@@ -242,10 +287,6 @@ export interface OffscreenPush {
   /** Storage cannot be read there. */
   settings: Settings;
 }
-
-export type OffscreenReport =
-  | { to: "worker"; type: "rescue-action"; action: TabAction }
-  | { to: "worker"; type: "reader-started" };
 
 /** Resolves to null when the worker is gone, which happens after the extension is reloaded. */
 export async function ask<T extends RequestType>(

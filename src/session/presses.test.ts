@@ -3,26 +3,22 @@ import { describe, expect, test } from "vite-plus/test";
 import { type Button } from "../pad/buttons.ts";
 import { type ActionId } from "../shared/actions.ts";
 import { type HoldTime } from "../shared/settings.ts";
-import { type Layer } from "./layer.ts";
 import { CLOSE_HOLD_MS, HOLD_MS, HOLD_SHOWS_MS, PressTracker } from "./presses.ts";
 
 function harness(holds: Partial<Record<Button, ActionId>> = {}, holdTime: HoldTime = "normal") {
   const events: string[] = [];
-  const layers: Layer[] = [];
+  const note = (event: string): void => {
+    events.push(event);
+  };
   const tracker = new PressTracker({
-    top: () => layers.at(-1),
-    hasLayer: (layer) => layers.includes(layer),
     holdOf: (button) => holds[button] ?? null,
     holdTime: () => holdTime,
-    onTap: (button, layer) => {
-      events.push(`tap:${button}:${layer?.name ?? "page"}`);
-      return layer?.press?.(button) === true;
-    },
-    onHold: (action) => events.push(`hold:${action}`),
-    onShowHold: (button, action, ms) => events.push(`show:${button}:${action}:${ms}`),
-    onEndHold: (done) => events.push(`end:${done}`),
+    onTap: (button) => note(`tap:${button}`),
+    onHold: (_, action) => note(`hold:${action}`),
+    onShowHold: ({ button, action, ms }) => note(`show:${button}:${action}:${ms}`),
+    onEndHold: (isDone) => note(`end:${isDone}`),
   });
-  return { tracker, events, layers };
+  return { tracker, events };
 }
 
 describe("PressTracker", () => {
@@ -79,9 +75,9 @@ describe("PressTracker", () => {
     tracker.tick(HOLD_SHOWS_MS + 50);
     tracker.release("b");
     expect(events).toEqual([
-      `show:b:close-tab:${CLOSE_HOLD_MS - HOLD_SHOWS_MS}`,
+      `show:b:close-tab:${CLOSE_HOLD_MS - HOLD_SHOWS_MS - 50}`,
       "end:false",
-      "tap:b:page",
+      "tap:b",
     ]);
   });
 
@@ -95,28 +91,22 @@ describe("PressTracker", () => {
     expect(events).toEqual([]);
   });
 
-  test("a layer opening mid-press cancels a pending hold and swallows its release", () => {
-    const { tracker, events, layers } = harness({ y: "launcher" });
+  test("once cleared, a hold stops and letting go does nothing", () => {
+    const { tracker, events } = harness({ y: "launcher" });
     tracker.press("y", 0);
-    tracker.tick(HOLD_SHOWS_MS + 10);
-    layers.push({ name: "menu", prompts: () => [] });
-    tracker.tick(HOLD_SHOWS_MS + 20);
+    tracker.tick(HOLD_SHOWS_MS);
+    tracker.clear();
+    tracker.tick(HOLD_MS);
     tracker.release("y");
     expect(events).toEqual([`show:y:launcher:${HOLD_MS - HOLD_SHOWS_MS}`, "end:false"]);
   });
 
-  test("buttons without holds tap immediately and deliver release only to their owning layer", () => {
-    const { tracker, events, layers } = harness();
-    const cursor: Layer = {
-      name: "cursor",
-      prompts: () => [],
-      press: () => true,
-      release: (button) => events.push(`release:${button}:cursor`),
-    };
-    layers.push(cursor);
+  test("a button that is not held for anything acts at once, and only once", () => {
+    const { tracker, events } = harness();
     tracker.press("a", 0);
-    expect(events).toEqual(["tap:a:cursor"]);
+    expect(events).toEqual(["tap:a"]);
+    tracker.tick(5000);
     tracker.release("a");
-    expect(events).toEqual(["tap:a:cursor", "release:a:cursor"]);
+    expect(events).toEqual(["tap:a"]);
   });
 });

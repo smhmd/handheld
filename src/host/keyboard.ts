@@ -1,7 +1,6 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { iconArt } from "../pad/icons.ts";
-import { type PadFrame } from "../pad/reader.ts";
-import { type TextOp, type TextState } from "../shared/messages.ts";
+import { type Analog, type TextOp, type TextState } from "../shared/messages.ts";
 import { FocusList } from "./focus-list.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { h } from "./ui.ts";
@@ -103,7 +102,7 @@ export class KeyboardLayer implements Layer {
     }
   }
 
-  tick(frame: PadFrame, seconds: number): void {
+  tick(frame: Analog, seconds: number): void {
     this.moveCaret(frame.right.x, seconds);
     const shifted = frame.lt > SHIFT_AT;
     const symbols = frame.rt > SHIFT_AT;
