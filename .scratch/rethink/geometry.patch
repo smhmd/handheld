@@ -1,0 +1,64 @@
+diff --git a/src/nav/move.ts b/src/nav/move.ts
+index ac42cbc..d3edaa5 100644
+--- a/src/nav/move.ts
++++ b/src/nav/move.ts
+@@ -353,45 +353,22 @@ function repairOf(
+  * straight ahead. Sideways that means in the same row, and null if the row has ended.
+  */
+ export function next(dir: Direction, position: Position): number | null {
+-  const { map, rect, shifts } = position;
+-  const repaired = repairOf(dir, position);
+-  if (repaired !== null) {
+-    return repaired;
+-  }
+-  const boxOf = (stop: number): Rect | null => {
+-    const leaf = map.leaves[stop];
+-    return leaf ? rectNow(leaf, shifts) : null;
+-  };
+-  /** Whether one is over, or nearly, before the other begins. */
+-  const isBefore = (stop: number | null, other: Rect): boolean => {
+-    const box = stop === null ? null : boxOf(stop);
+-    if (!box) {
+-      return false;
++  const surface = position.at && rootOf(position.at);
++  if (surface && (surface.region?.covers || surface.region?.isPanel)) {
++    // What lies over the page is a page of its own, until it ends that way.
++    const isOwn = (stop: number): boolean => {
++      const other = position.map.leaves[stop];
++      return other !== undefined && rootOf(other) === surface && position.isOpen(stop);
++    };
++    const within = { ...position, isOpen: isOwn };
++    const own = straightAhead(dir, within) ?? anywhere(dir, within);
++    if (own !== null) {
++      return own;
+     }
+-    const { near, far } = along(box, dir);
+-    return near + (far - near) * NEARER < along(other, dir).near;
+-  };
+-  const { stop, isOut } = sibling(dir, position);
+-  const box = stop === null ? null : boxOf(stop);
+-  const isInRow = isVertical(dir) || (box && shared(along(rect, dir), along(box, dir)) > 1);
+-  const ahead = straightAhead(dir, position);
+-  // What sticks out from under a panel begins behind it, so the panel comes first.
+-  const [nearest = null] = [ahead === null ? null : boxOf(ahead), isInRow ? box : null]
+-    .filter((other) => other !== null)
+-    .toSorted((a, b) => distanceTo(rect, a, dir) - distanceTo(rect, b, dir));
+-  const panel = panelAhead(dir, position, nearest);
+-  if (panel !== null) {
+-    return panel;
+-  }
+-  if (!box || !isInRow) {
+-    return ahead;
+   }
+-  if (isBefore(ahead, box)) {
+-    return ahead;
+-  }
+-  // Below the end of a short column, what is left of the one beside it comes before what is under both.
+-  const aside = isOut && isVertical(dir) ? anywhere(dir, position) : null;
+-  return isBefore(aside, box) ? aside : stop;
++  const ahead = straightAhead(dir, position);
++  const leaf = ahead === null ? undefined : position.map.leaves[ahead];
++  return panelAhead(dir, position, leaf ? rectNow(leaf, position.shifts) : null) ?? ahead;
+ }
+ 
+ /** A row is not walked further than this to reach the side a diagonal is meant for. */
