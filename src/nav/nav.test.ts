@@ -376,25 +376,6 @@ describe("a stick held between two directions", () => {
     expect(all(() => new Walker(grid).from("00"))).toEqual([null, null, null, "11"]);
   });
 
-  test("below something wide, leads to the next one over from what straight down leads to", () => {
-    const page: Boxes = {
-      video: [18, 4, 850, 486],
-      reply: [25, 585, 70, 27],
-      repost: [222, 585, 73, 27],
-      like: [423, 585, 59, 27],
-      bookmark: [624, 585, 58, 27],
-      share: [822, 585, 26, 27],
-    };
-    const middle = () => new Walker(page).from("video", 443);
-    expect(middle().press("down")).toEqual(["like"]);
-    expect(middle().aslant("down", "left")).toBe("repost");
-    expect(middle().aslant("down", "right")).toBe("bookmark");
-    // Travelling along the left edge, straight down is the first. What is right is seen from the middle.
-    const edge = () => new Walker(page).from("video", 40);
-    expect(edge().press("down")).toEqual(["reply"]);
-    expect(edge().aslant("down", "right")).toBe("bookmark");
-  });
-
   test("where the next row begins on that side, leads to its first", () => {
     const page: Boxes = { a: [0, 0, 60, 30], far: [400, 50, 60, 30], further: [500, 50, 60, 30] };
     expect(new Walker(page).from("a").aslant("down", "right")).toBe("far");

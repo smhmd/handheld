@@ -486,7 +486,7 @@ const rail = (panelStyle: string, wrapper: string): string => {
     <main>${Array.from({ length: 9 }, (_, i) => row(i)).join("")}</main>${Array.from({ length: 8 }, (_, i) => icon(i)).join("")}
     <div style="${wrapper}"><div id="panel" hidden style="${panelStyle};background:#fff;border-radius:12px;box-shadow:0 4px 20px #0004">
     <button id="close" aria-label="Close" onclick="panel.hidden = true" style="position:absolute;left:624px;top:24px;width:32px;height:32px">x</button>
-    <a id="setup" href="#setup" style="position:absolute;left:172px;top:267px;width:336px;height:28px">Set up payment milestones</a></div></div>`;
+    <a id="setup" href="#setup" style="position:absolute;left:172px;top:267px;width:336px;height:28px">Do something</a></div></div>`;
 };
 
 for (const [name, panelStyle, wrapper] of [

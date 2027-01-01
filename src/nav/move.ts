@@ -374,8 +374,15 @@ export function next(dir: Direction, position: Position): number | null {
   const { stop, isOut } = sibling(dir, position);
   const box = stop === null ? null : boxOf(stop);
   const isInRow = isVertical(dir) || (box && shared(along(rect, dir), along(box, dir)) > 1);
-  const straight = straightAhead(dir, position);
-  const ahead = panelAhead(dir, position, straight === null ? null : boxOf(straight)) ?? straight;
+  const ahead = straightAhead(dir, position);
+  // What sticks out from under a panel begins behind it, so the panel comes first.
+  const [nearest = null] = [ahead === null ? null : boxOf(ahead), isInRow ? box : null]
+    .filter((other) => other !== null)
+    .toSorted((a, b) => distanceTo(rect, a, dir) - distanceTo(rect, b, dir));
+  const panel = panelAhead(dir, position, nearest);
+  if (panel !== null) {
+    return panel;
+  }
   if (!box || !isInRow) {
     return ahead;
   }
