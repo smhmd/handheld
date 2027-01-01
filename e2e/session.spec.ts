@@ -36,16 +36,9 @@ test("a page whose site forbids controllers works like any other", async ({
   const page = await openTestPage(
     `${FORBIDS_PADS}<title>Closed</title><style>main{height:3000px}</style>${links}<button id="go" onclick="document.title='Pressed'">Go</button>`,
   );
-  expect(
-    await page.evaluate(() => {
-      try {
-        return navigator.getGamepads().length;
-      } catch (error) {
-        return error instanceof Error ? error.name : "";
-      }
-    }),
-  ).toBe("SecurityError");
   const pad = await connectPad(page);
+  const isForbidden = `(() => { try { navigator.getGamepads(); return false; } catch { return true; } })()`;
+  expect(await pad.evaluate(isForbidden)).toBe(true);
   await pad.tap("down", 2);
   await expect(page.locator("#two")).toBeFocused();
   await pad.tap("a");

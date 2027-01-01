@@ -44,6 +44,7 @@ import {
   queryAll,
   refreshRoots,
 } from "./dom.ts";
+import { fullElement, leaveFull } from "./fill.ts";
 import { frameIdOf } from "./frames.ts";
 import { openedPost, opensText } from "./gather.ts";
 import { refreshHoverStyles } from "./hover-styles.ts";
@@ -68,6 +69,7 @@ import {
   operatePlayer,
   readPlayer,
   type Player,
+  SoundNeedsClick,
 } from "./player.ts";
 import { click, contextMenu, Hover, press, release } from "./pointer.ts";
 import { recall, remember } from "./recall.ts";
@@ -1302,8 +1304,8 @@ export class Agent {
       this.focusPlayer(this.currentPlayer() ?? owner);
       return { type: "player" };
     }
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
+    if (fullElement()) {
+      await leaveFull();
       return DONE;
     }
     if (this.inside && this.stepOut() === MOVED) {
@@ -1327,8 +1329,8 @@ export class Agent {
 
   /** Pages lay themselves out again after fullscreen, and a search box appears only then. */
   private async leaveFullscreen(): Promise<void> {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
+    if (fullElement()) {
+      await leaveFull();
       await new Promise((resolve) => {
         setTimeout(resolve, 200);
       });
@@ -1441,7 +1443,7 @@ export class Agent {
     this.beforeVideo = this.state;
     this.focusPlayer(player, false);
     await operatePlayer(player, { type: "fullscreen" }).catch(() => {});
-    if (!document.fullscreenElement) {
+    if (!fullElement()) {
       this.leaveVideo();
       return NONE;
     }
@@ -1495,7 +1497,7 @@ export class Agent {
     }
     if (op.type === "controls") {
       this.focusPlayer(player);
-      const container = document.fullscreenElement ?? player.container;
+      const container = fullElement() ?? player.container;
       // One event can look like the mouse arriving; players react once it moves.
       for (let step = 0; step < 3; step += 1) {
         this.keepControlsShown();
@@ -1522,8 +1524,11 @@ export class Agent {
         // The site's own timeline shows where that landed.
         this.keepControlsShown();
       }
-    } catch {
-      return NONE;
+    } catch (error) {
+      if (!(error instanceof SoundNeedsClick)) {
+        return NONE;
+      }
+      this.emit({ type: "sound-needs-click" });
     }
     this.focusPlayer(this.currentPlayer() ?? player);
     return { type: "player" };

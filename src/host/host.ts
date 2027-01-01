@@ -1132,6 +1132,8 @@ export class Host implements HostApi {
       this.onNativePad();
     } else if (event.type === "other-input") {
       this.yieldTo("pointer");
+    } else if (event.type === "sound-needs-click") {
+      this.ui.say("Click or touch this page once to hear it. This site blocks controllers.");
     } else if (frameId === (this.frames.at(-1) ?? 0) && this.awake) {
       if (event.type === "player") {
         this.setPlayer(event.player);

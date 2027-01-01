@@ -11,6 +11,7 @@ import {
   queryAll,
   viewport,
 } from "./dom.ts";
+import { fill, fullElement, leaveFull } from "./fill.ts";
 import { click } from "./pointer.ts";
 import { pressKey } from "./text.ts";
 
@@ -56,7 +57,7 @@ function containerOf(video: HTMLVideoElement): Element {
     const rect = toRect(parent.getBoundingClientRect());
     if (
       // Behind it the page is laid out as if the video were not there, so sizes mean nothing.
-      container === document.fullscreenElement ||
+      container === fullElement() ||
       parent === document.body ||
       parent === document.documentElement ||
       postAround(parent) === parent ||
@@ -123,7 +124,7 @@ export function isMainEvent(player: Player, count: number): boolean {
 
 /** The player the user most likely means: fullscreen, else playing, else the largest on screen. */
 export function mainPlayer(players = findPlayers()): Player | null {
-  const full = document.fullscreenElement;
+  const full = fullElement();
   const score = (player: Player): number =>
     visibleArea(player.rect) *
     (full && containsDeep(full, player.video) ? 100 : 1) *
@@ -133,12 +134,12 @@ export function mainPlayer(players = findPlayers()): Player | null {
 }
 
 export function isFullscreen(player: Player): boolean {
-  const full = document.fullscreenElement;
+  const full = fullElement();
   return full !== null && containsDeep(full, player.video);
 }
 
 function findControl(player: Player, pattern: RegExp): Element | undefined {
-  const scope = document.fullscreenElement ?? player.container;
+  const scope = fullElement() ?? player.container;
   return queryAll(CONTROL).find(
     (control) =>
       (containsDeep(player.container, control) || containsDeep(scope, control)) &&
@@ -158,7 +159,7 @@ function findControl(player: Player, pattern: RegExp): Element | undefined {
 function findSkip(player: Player): Element | undefined {
   return queryAll(CONTROL).find(
     (control) =>
-      containsDeep(document.fullscreenElement ?? player.container, control) &&
+      containsDeep(fullElement() ?? player.container, control) &&
       isVisible(control) &&
       SKIP.test(nameOf(control)),
   );
@@ -256,8 +257,8 @@ function toggleCaptions(player: Player): void {
 }
 
 async function toggleFullscreen(player: Player): Promise<void> {
-  if (document.fullscreenElement) {
-    await document.exitFullscreen();
+  if (fullElement()) {
+    await leaveFull();
     return;
   }
   const button = findControl(player, FULLSCREEN);
@@ -268,8 +269,33 @@ async function toggleFullscreen(player: Player): Promise<void> {
       setTimeout(resolve, 250);
     });
   }
-  if (!document.fullscreenElement) {
-    await (player.video.controls ? player.video : player.container).requestFullscreen();
+  if (!fullElement()) {
+    const element = player.video.controls ? player.video : player.container;
+    try {
+      await element.requestFullscreen();
+    } catch (error) {
+      if (!(await fill(element))) {
+        throw error;
+      }
+    }
+  }
+}
+
+/** Thrown once the video plays, but without its sound. */
+export class SoundNeedsClick extends Error {}
+
+/** Without a click, browsers let a page play videos only silently. That is better than not at all. */
+async function playSilentlyIfNeeded(video: HTMLVideoElement): Promise<void> {
+  try {
+    await video.play();
+  } catch (error) {
+    const isRefused = error instanceof DOMException && error.name === "NotAllowedError";
+    if (!isRefused || video.muted) {
+      throw error;
+    }
+    video.muted = true;
+    await video.play();
+    throw new SoundNeedsClick();
   }
 }
 
@@ -278,7 +304,7 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
   switch (op.type) {
     case "toggle":
       if (video.paused) {
-        await video.play();
+        await playSilentlyIfNeeded(video);
       } else {
         video.pause();
       }
@@ -288,8 +314,12 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
       if (video.volume === 0) {
         video.volume = 0.5;
       }
+      // Turning the sound on can stop it, where the browser wants a click first.
+      await new Promise((resolve) => {
+        setTimeout(resolve);
+      });
       if (video.paused) {
-        await video.play();
+        await playSilentlyIfNeeded(video);
       }
       break;
     case "seek":

@@ -142,6 +142,8 @@ export type AgentEvent =
   | { type: "native-pad" }
   /** Mouse, touch or keyboard was used in this frame. */
   | { type: "other-input" }
+  /** A video plays, but the browser wants a click before it may be heard. */
+  | { type: "sound-needs-click" }
   | { type: "player"; player: PlayerState | null }
   | { type: "focus"; focus: FocusInfo | null };
 
@@ -178,7 +180,8 @@ export type TabAction =
   | { type: "has-ahead" }
   | { type: "zoom"; by: -1 | 0 | 1 }
   | { type: "toggle-bookmark" }
-  | { type: "toggle-window-fullscreen" }
+  /** The window takes the whole screen, or goes back to how it was. */
+  | { type: "fill-window"; isOn: boolean }
   | { type: "settings" }
   /** The first-run page again. */
   | { type: "welcome" };

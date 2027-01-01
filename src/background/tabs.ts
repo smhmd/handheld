@@ -93,6 +93,24 @@ async function returnToOpener({ id, openerTabId }: chrome.tabs.Tab): Promise<boo
   return true;
 }
 
+const stateKey = (windowId: number): string => `window-${windowId}`;
+
+/** A window that had the whole screen before keeps it, as on a handheld. */
+async function fillWindow(windowId: number, isOn: boolean): Promise<void> {
+  const key = stateKey(windowId);
+  if (isOn) {
+    const { state } = await chrome.windows.get(windowId);
+    await chrome.storage.session.set({ [key]: state });
+    await chrome.windows.update(windowId, { state: "fullscreen" });
+    return;
+  }
+  const { [key]: before } = await chrome.storage.session.get(key);
+  await chrome.storage.session.remove(key);
+  if (before === "normal" || before === "maximized") {
+    await chrome.windows.update(windowId, { state: before });
+  }
+}
+
 /** Answers false if there was nothing to do. */
 export async function runTabAction(
   action: TabAction,
@@ -165,13 +183,9 @@ export async function runTabAction(
     case "toggle-bookmark":
       await toggleBookmark(tab);
       break;
-    case "toggle-window-fullscreen": {
-      const { state } = await chrome.windows.get(tab.windowId);
-      await chrome.windows.update(tab.windowId, {
-        state: state === "fullscreen" ? "maximized" : "fullscreen",
-      });
+    case "fill-window":
+      await fillWindow(tab.windowId, action.isOn);
       break;
-    }
     case "settings":
     case "welcome": {
       const page = action.type === "settings" ? "options.html" : "welcome.html";

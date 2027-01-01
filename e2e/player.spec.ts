@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expect, test } from "./extension.ts";
+import { expect, FORBIDS_PADS, test } from "./extension.ts";
 import { media } from "./media.ts";
 import { type FakePad } from "./pad.ts";
 
@@ -338,4 +338,47 @@ test("between two directions, the stick leaves a video for the page, and does no
   await pad.tilt(-0.7, 0.7);
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("b1");
   expect(Math.abs((await state(page)).time - time)).toBeLessThan(5);
+});
+
+test("where the site forbids controllers, a video still fills the screen and still plays", async ({
+  context,
+  openTestPage,
+  connectPad,
+}) => {
+  test.setTimeout(30_000);
+  const page = await openTestPage(`${FORBIDS_PADS}${site}`);
+  const windowState = () =>
+    context
+      .serviceWorkers()[0]
+      ?.evaluate(async () => (await chrome.windows.getLastFocused()).state);
+  const before = await windowState();
+  const pad = await connectPad(page);
+  // Whatever Playwright itself runs in a page counts as a click there, and this must not.
+  const look = <T>(expression: string): Promise<T> => pad.evaluate<T>(expression);
+  const filled = () =>
+    look(`(() => {
+      const { x, width, height } = document.querySelector("#player").getBoundingClientRect();
+      return x === 0 && width === innerWidth && height === innerHeight;
+    })()`);
+  await expect.poll(() => look("document.querySelector('video').duration")).toBe(120);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect.poll(() => look("document.querySelector('video').paused")).toBe(false);
+  await expect.poll(() => pad.hud()).toContain("Click or touch this page once");
+  expect(await look("document.querySelector('video').muted")).toBe(true);
+  for (const leave of ["b", "view"] as const) {
+    await pad.tap("view");
+    await expect.poll(filled).toBe(true);
+    await expect.poll(windowState).toBe("fullscreen");
+    expect(await look("document.fullscreenElement === null")).toBe(true);
+    await pad.tap(leave);
+    await expect.poll(filled).toBe(false);
+    await expect.poll(windowState).toBe(before);
+    await page.waitForTimeout(600);
+  }
+  // A page that goes away does not leave the window like that.
+  await pad.tap("view");
+  await expect.poll(windowState).toBe("fullscreen");
+  await page.goto("about:blank");
+  await expect.poll(windowState).toBe(before);
 });

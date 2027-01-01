@@ -54,7 +54,11 @@ test("text without links scrolls, and focus resumes on what is visible", async (
   await pad.tap("down");
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
   expect(await active(page)).toBe("top");
-  await pad.tap("down", 8);
+  for (let press = 0; press < 8; press += 1) {
+    await pad.tap("down");
+    // As fast as people are. Scrolling takes a moment to get there.
+    await page.waitForTimeout(80);
+  }
   expect(await active(page)).toBe("end");
 });
 
