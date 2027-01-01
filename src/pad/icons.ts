@@ -55,6 +55,14 @@ export const ICONS = {
   check: [{ line: "M5 12.6 10 17.4 19.2 6.8", width: 4.4 }],
   play: [{ fill: "M7 4.2V19.8L20 12Z" }],
   pause: [{ line: "M8 5.6V18.4M16 5.6V18.4", width: 4.6 }],
+  captions: [
+    { line: "M4.4 6.4H19.6V17.6H4.4Z", width: 3.2 },
+    { line: "M8 13.6H11M13.4 13.6H16", width: 2.4 },
+  ],
+  sound: [
+    { fill: "M3 9H7.4L13 4.2V19.8L7.4 15H3Z" },
+    { line: "M16.4 8.4C18.4 10.4 18.4 13.6 16.4 15.6", width: 3 },
+  ],
   speed: [
     { fill: DISC },
     { cut: "M12 13.4 16.2 8.6", width: 2.8 },

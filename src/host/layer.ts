@@ -1,5 +1,6 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { type Cue } from "../session/feedback.ts";
+import { type ActionId } from "../shared/actions.ts";
 import {
   type AgentCommand,
   type AgentReply,
@@ -8,8 +9,8 @@ import {
   type TabAction,
 } from "../shared/messages.ts";
 import { type Settings } from "../shared/settings.ts";
-import { type Deed, type Place, type Prompt } from "./controls.ts";
-import { type Status, type Ui } from "./ui.ts";
+import { type Deed, type Meaning, type Place, type Prompt } from "./controls.ts";
+import { type Ui } from "./ui.ts";
 
 /** One meaning of the buttons. The topmost layer gets input first. */
 export interface Layer {
@@ -20,10 +21,10 @@ export interface Layer {
   readonly scrolls?: boolean;
   /** For layers without a place. */
   prompts?(): Prompt[];
-  /** Shown before the prompts. Asked for every frame. */
-  status?(): Status | null;
   /** Return true if the button was used; otherwise what it is set to do is done. */
   press?(button: Button): boolean;
+  /** For layers without a place: what of the page's holds makes sense in there as well. */
+  heldFor?(action: ActionId): Meaning | null;
   /** Return false for what means the same everywhere, which the host does. */
   perform?(deed: Deed): boolean;
   release?(button: Button): void;
@@ -42,8 +43,6 @@ export interface HostApi {
   readonly ui: Ui;
   readonly settings: Settings;
   readonly player: PlayerState | null;
-  /** How long ago its state was read, in milliseconds. */
-  readonly playerAge: number;
   /** The middle of the focused control on screen. */
   readonly focusPoint: { x: number; y: number } | null;
   command(command: AgentCommand): Promise<AgentReply | null>;

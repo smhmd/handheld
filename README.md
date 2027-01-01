@@ -25,22 +25,22 @@ Names are Xbox ones. The prompts on screen follow your controller, and buttons c
 | Right stick, LT, RT  | Scroll, faster the further you push                           |                            |
 | A                    | Open, select                                                  |                            |
 | B                    | Close what is open, else go back                              | Close tab                  |
-| X                    | Peek into an item, at its own small buttons, and back         | Open in new tab            |
-| Y                    | Search this site                                              | Tabs and bookmarks         |
+| X                    | Peek into an item, a row or a video, at its own small buttons | Open in new tab            |
+| Y                    | Search, where the page has a search field                     | Tabs and bookmarks         |
 | LB, RB               | Previous, next tab, always                                    |                            |
-| View                 | The page's video in full screen, or the next part of the page | New tab                    |
+| View                 | The next part of the page, or on a video full screen          | New tab                    |
 | Menu                 | Quick menu                                                    | Reopen closed tab          |
 | Left stick, pressed  | Back to top, and down again                                   |                            |
 | Right stick, pressed | Cursor, on and off                                            |                            |
 | View + Menu          |                                                               | Disable or enable Handheld |
 
-The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
+A button has one job. Where that makes no sense it is not on the bar and does nothing. The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
 
 Moving goes from item to item: a video, a post, a story. To reach the small buttons on one, press X, or go sideways where nothing else is beside it. If there is no item that way, it takes any link or button that is, so a bump means there is nothing there. The left stick also goes diagonally, to the next row and one over. Turning back retraces your steps, and a shelf or sidebar you return to is where you left it.
 
 With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
 
-In a video, A plays and pauses, left and right skip 10 seconds (hold to go faster), X is captions or Skip, and up goes to the player's own buttons. The bar shows the time for as long as the pad is on the video. A page about one video starts there; down goes on to the page. From anywhere on such a page View fills the screen with the video, and View or B brings you back to where you were. In full screen the triggers rewind and fast forward, and the right stick is the volume, or mutes when pressed. Speed and picture in picture are in the quick menu.
+In a video, A plays and pauses, left and right skip 10 seconds (hold to go faster), up and down lead back to the page, and X peeks at the player's own buttons, starting with Skip if there is one. View fills the screen, and View or B leaves it. In full screen the triggers rewind and fast forward, and the right stick is the volume. Captions, mute, speed and picture in picture are in the quick menu, and so is the page's video when you are somewhere else on the page.
 
 On the on-screen keyboard, X deletes, Y is space, the right stick moves the text cursor, LT is shift, RT symbols and Menu is enter.
 
@@ -50,7 +50,7 @@ Handheld disables itself for cloud gaming and for games that fill the page. If i
 
 Some sites keep controllers from their pages. In Chrome Handheld works there all the same, but a video has no sound until the page was clicked or touched once, and one that is embedded from another site cannot fill the screen. In Firefox such a page needs the mouse.
 
-Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (back, or held, close tab) and A, Y or Menu (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
+Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (back, or held, close tab) and Menu or Y held (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
 
 ## Privacy
 

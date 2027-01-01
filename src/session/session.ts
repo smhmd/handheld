@@ -27,8 +27,7 @@ const BROWSER: Partial<Record<ActionId, TabAction>> = {
 const WITHOUT_PAGE: Partial<Record<ActionId, TabAction>> = {
   ...BROWSER,
   back: { type: "go-back" },
-  activate: { type: "new" },
-  "site-search": { type: "new" },
+  // The start page has both of these.
   launcher: { type: "new" },
   menu: { type: "new" },
 };

@@ -1,15 +1,12 @@
 import { type Button, type Direction } from "../pad/buttons.ts";
-import { type Analog, type PlayerOp, type PlayerState } from "../shared/messages.ts";
-import { playTime, repeatedSeek, STEP_SECONDS } from "./clock.ts";
+import { type Analog, type PlayerOp } from "../shared/messages.ts";
+import { repeatedSeek, STEP_SECONDS } from "./clock.ts";
 import { type Deed, type Prompt } from "./controls.ts";
 import { type HostApi, type Layer } from "./layer.ts";
-import { type Status } from "./ui.ts";
 
 /** At full trigger. Squaring the trigger leaves fine control at the start of its travel. */
 const SCRUB_SECONDS_PER_SECOND = 90;
 const FLUSH_SECONDS = 0.15;
-/** Skip and captions share a button, and a press meant for the one must not turn on the other. */
-const AFTER_SKIP_MS = 1000;
 
 export interface PlayerOptions {
   /** The page is about this video, so B leaves the page and not only the video. */
@@ -28,7 +25,6 @@ export class PlayerLayer implements Layer {
   private volume = 0;
   private sinceFlush = 0;
   private soughtAt = 0;
-  private skipGoneAt = -Infinity;
 
   constructor(host: HostApi, { isPage, fromPage }: PlayerOptions) {
     this.host = host;
@@ -45,40 +41,16 @@ export class PlayerLayer implements Layer {
     return this.place === "video";
   }
 
-  status(): Status | null {
-    const { player, playerAge } = this.host;
-    if (!player) {
-      return null;
-    }
-    return { icon: player.paused ? "pause" : "play", text: playTime(player, playerAge) };
-  }
-
-  /** The video's state has changed from `before`. */
-  changed(before: PlayerState | null): void {
-    if (before?.skip && !this.host.player?.skip) {
-      this.skipGoneAt = performance.now();
-    }
-  }
-
   perform(deed: Deed): boolean {
-    const { player } = this.host;
     switch (deed) {
       case "play":
         this.operate({ type: "toggle" });
         return true;
-      case "skip":
-        this.operate({ type: "skip" });
-        return true;
-      case "captions":
-        if (performance.now() - this.skipGoneAt > AFTER_SKIP_MS) {
-          this.operate({ type: "captions" });
-        }
+      case "player-buttons":
+        this.openButtons();
         return true;
       case "fill-screen":
         this.operate({ type: "fullscreen" });
-        return true;
-      case "mute":
-        this.operate(player?.muted ? { type: "start" } : { type: "volume", by: -1 });
         return true;
       case "exit-fullscreen":
         this.host.cue("back");
@@ -99,8 +71,9 @@ export class PlayerLayer implements Layer {
   }
 
   step(dir: Direction, _stick: boolean, repeat: boolean, aside?: Direction): void {
-    // Down and to the side is a way down to the page, and no way through the video.
-    const isLeaving = (dir === "down" || aside === "down") && !this.host.player?.fullscreen;
+    // Up or down and to the side is a way to the page as well, and no way through the video.
+    const isLeaving =
+      !this.host.player?.fullscreen && [dir, aside].some((way) => way === "up" || way === "down");
     if (!isLeaving && (dir === "left" || dir === "right")) {
       const now = performance.now();
       const by = repeat
@@ -110,15 +83,19 @@ export class PlayerLayer implements Layer {
       this.operate({ type: "seek", by: dir === "left" ? -by : by });
       return;
     }
-    // Below a video on a page are its comments and suggestions. In fullscreen there is only the
-    // player, so both ways lead to the site's own buttons.
     if (isLeaving) {
       this.host.close(this);
       void this.host.act({ type: "move", dir, ...(aside ? { aside } : {}) });
       return;
     }
+    // In full screen there is only the player, and the site's own buttons are at its edges.
+    this.openButtons();
+  }
+
+  private openButtons(): void {
     void this.host.command({ type: "player", op: { type: "controls" } }).then((reply) => {
       if (reply?.outcome.type !== "moved") {
+        this.host.cue("edge");
         return;
       }
       if (this.host.isTop(this)) {

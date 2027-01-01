@@ -24,9 +24,9 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Stop**: where a move can land: a card, a group, a text, or a target that is in none of them.
 
-**Group**: a row of small buttons that act on something else, such as like, share and save under a video. One stop that A goes into. Rows people choose from directly are not groups: headers, navigation, tabs, filters, pages, forms.
+**Group**: a row of small buttons that act on something else, such as like, share and save under a video. One stop that X goes into. Rows people choose from directly are not groups: headers, navigation, tabs, filters, pages, forms.
 
-**Text**: words with links in them, as one stop. If a control shows the rest of the words, A presses that; otherwise A goes in.
+**Text**: words with links in them, as one stop. If a control shows the rest of the words, A presses that. X goes to the links in it.
 
 **Opened post**: the post a page is about, known by its time linking to the page itself. Opening it again would do nothing, so its parts are stops of their own, and focus starts on its video.
 
@@ -48,7 +48,7 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Dead end**: a press that does nothing although something clickable is visible that way. Always a bug.
 
-**Bar**: the prompts in the corner, always in the order A, B, X, Y, View, Menu, with a video's time before them. Everything Handheld has to say, a hold filling up included, happens there.
+**Bar**: the prompts in the corner, always in the order A, B, X, Y, View, Menu. Everything Handheld has to say, a hold filling up included, happens there.
 
 **Controls list**: an entry in the quick menu. Every button with what tapping and holding it does where the user is.
 
@@ -64,7 +64,7 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Masking**: hiding the pad from a page that would otherwise react to it while Handheld is in charge.
 
-**Remote**: the layer that turns the pad into a media remote. It opens by itself on a page that is about one video, playing or not, and on moving to that video. View goes to that video from anywhere on the page. _Avoid_: video mode.
+**Remote**: the layer that turns the pad into a media remote. It opens by itself on a page that is about one video, playing or not, and on moving to that video. Up and down lead out of it. _Avoid_: video mode.
 
 **Player**: a video plus the site's controls around it, treated as one target.
 

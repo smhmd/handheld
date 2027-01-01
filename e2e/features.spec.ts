@@ -526,6 +526,43 @@ test.describe("tabs and going places", () => {
     await expect.poll(frontTab).toBe("First");
   });
 
+  test("Y is for a search field on the page, and holding it for tabs and bookmarks, wherever one is", async ({
+    context,
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage({
+      "/": `<!doctype html><title>None</title><main><a href="/icon">Next</a></main>`,
+      "/icon": `<!doctype html><title>Icon</title><main><button aria-label="Search" onclick="setTimeout(() => { field.hidden = false; field.focus(); }, 80)">S</button>
+        <input id="field" type="search" aria-label="Find" hidden><a href="#x">Link</a></main>`,
+    });
+    const pad = await connectPad(page);
+    await pad.tap("down");
+    await expect.poll(() => pad.hud()).toContain("Open");
+    expect(await pad.hud()).not.toContain("Search");
+    await pad.tap("y");
+    await page.waitForTimeout(500);
+    expect(await pad.launcherText()).toBeNull();
+    expect(await pad.keyboardIsOpen()).toBe(false);
+    await pad.hold("y");
+    await expect.poll(() => pad.launcherText()).not.toBeNull();
+    // In there, too, a tap of X has nothing to peek into, and holding B still closes this tab.
+    const count = context.pages().length;
+    await pad.tap("x");
+    await page.waitForTimeout(300);
+    expect(context.pages().length).toBe(count);
+    await pad.tap("b");
+    await expect.poll(() => pad.launcherText()).toBeNull();
+
+    await pad.tap("a");
+    await expect(page).toHaveTitle("Icon");
+    await expect.poll(() => pad.hud()).toContain("Search");
+    // A button that brings one up counts, however long that takes it.
+    await pad.tap("y");
+    await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
+    await expect(page.locator("#field")).toBeFocused();
+  });
+
   test("Y searches the site itself, and results get focus", async ({
     openTestPage,
     connectPad,

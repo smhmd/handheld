@@ -36,8 +36,6 @@ test("the player is one target, with play and seek on the pad", async ({
   const pad = await connectPad(page);
   await play(page, pad);
   expect(await pad.hud()).toContain("Pause");
-  // Beside the video's time, which goes on by itself.
-  await expect.poll(() => pad.hud()).toMatch(/0:0[1-4] \/ 2:00/);
   await pad.tap("right", 2);
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(19);
   await pad.tap("left");
@@ -122,13 +120,11 @@ test("fullscreen uses the site's own button, and B leaves it", async ({
   await pad.sticks({ ry: 1 });
   await expect.poll(async () => (await state(page)).volume).toBeLessThan(0.7);
   await pad.sticks({});
-  await pad.tap("r3");
-  await expect.poll(() => page.evaluate("document.querySelector('video').muted")).toBe(true);
   // Pressed twice by accident, B still only leaves full screen.
   await pad.tap("b", 2);
   await expect.poll(async () => (await state(page)).full).toBeNull();
   await expect.poll(() => pad.hud()).toContain("Full screen");
-  expect(await pad.hud()).toContain("Captions");
+  expect(await pad.hud()).toContain("Peek");
   // And in and out again, without having to find the video each time.
   for (const full of ["shell", null, "shell", null]) {
     await pad.tap("view");
@@ -204,7 +200,7 @@ test("down from a video leads to what is below it, not beside it", async ({
   await pad.tap("down");
   // As on YouTube, where the video is not in the main part, focus started out beside it.
   await expect(page.locator("#side1")).toBeFocused();
-  await expect.poll(() => pad.hud()).toContain("Captions");
+  await expect.poll(() => pad.hud()).toContain("Back");
   await pad.tap("down");
   await expect(page.locator("#next")).toBeFocused();
 });
@@ -216,8 +212,8 @@ test("walking past non-fullscreen player controls leaves the player and moves on
   const page = await openTestPage(site);
   const pad = await connectPad(page);
   await play(page, pad);
-  // Up enters the player's own controls (#quality / #full).
-  await pad.tap("up");
+  // The player's own controls (#quality / #full).
+  await pad.tap("x");
   await expect.poll(() => pad.hud()).toContain("Back to video");
   await expect(page.locator("#quality")).toBeFocused();
   // Down past the bottom of the controls exits the player and moves to #next below.
@@ -226,7 +222,7 @@ test("walking past non-fullscreen player controls leaves the player and moves on
   await expect.poll(() => pad.hud()).not.toContain("Back to video");
 });
 
-test("View goes to the page's video from anywhere, and back to the same place", async ({
+test("the menu goes to the page's video from anywhere, and View back to the same place", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -248,9 +244,13 @@ test("View goes to the page's video from anywhere, and back to the same place", 
   const place = () => page.evaluate(() => [document.activeElement?.id, Math.round(scrollY)]);
   const before = await place();
   expect(before[0]).toMatch(/^c\d/);
-  await expect.poll(() => pad.hud()).toContain("Full screen");
+  expect(await pad.hud()).toContain("Next section");
   for (const button of ["b", "view"] as const) {
-    await pad.tap("view");
+    await pad.tap("menu");
+    await expect.poll(() => pad.menuFocus()).toBe("Reload page");
+    await pad.tap("down", 2);
+    expect(await pad.menuFocus()).toBe("Video in full screen");
+    await pad.tap("a");
     await expect.poll(async () => (await state(page)).full).toBe("shell");
     await expect.poll(() => pad.hud()).toContain("Exit full screen");
     expect(await pad.ring()).toBeNull();
@@ -259,33 +259,39 @@ test("View goes to the page's video from anywhere, and back to the same place", 
     await expect.poll(async () => (await state(page)).full).toBeNull();
     await expect.poll(() => pad.ring()).not.toBeNull();
     await expect.poll(place).toEqual(before);
-    expect(await pad.hud()).toContain("Search");
+    expect(await pad.hud()).toContain("Next section");
   }
   expect((await state(page)).time).toBe(20);
 });
 
-test("X does not turn on captions right after there was something to skip", async ({
+test("Peek goes to what can be skipped first, and up or down leaves the video", async ({
   openTestPage,
   connectPad,
 }) => {
   const page = await openTestPage(
     site
+      .replace("<main>", '<main><p><a id="above" href="#a">Above</a></p>')
       .replace(
         '<button id="full"',
-        `<button aria-label="Captions" onclick="document.title='Captions'">CC</button><button id="skip" style="opacity:1">Skip intro</button><button id="full"`,
+        `<button id="skip" style="opacity:1" onclick="document.title='Skipped'">Skip intro</button><button id="full"`,
       )
       .replace("#bar:focus-within", "#bar"),
   );
   const pad = await connectPad(page);
-  await play(page, pad);
-  await expect.poll(() => pad.hud()).toContain("Skip intro");
-  await page.evaluate("skip.remove()");
-  await expect.poll(() => pad.hud()).not.toContain("Skip intro");
+  await expect.poll(() => page.evaluate("document.querySelector('video').duration")).toBe(120);
+  await pad.tap("down");
+  await expect.poll(() => pad.hud()).toContain("Play");
+  await pad.tap("a");
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await expect.poll(() => pad.hud()).toContain("Peek");
   await pad.tap("x");
-  await page.waitForTimeout(1100);
-  await expect(page).toHaveTitle("Video");
-  await pad.tap("x");
-  await expect(page).toHaveTitle("Captions");
+  await expect(page.locator("#skip")).toBeFocused();
+  await pad.tap("a");
+  await expect(page).toHaveTitle("Skipped");
+  await pad.tap("b");
+  await expect.poll(() => pad.hud()).not.toContain("Back to video");
+  await pad.tap("up");
+  await expect(page.locator("#above")).toBeFocused();
 });
 
 test("buttons keep the meaning they were given, and the menu has what has no button", async ({
@@ -309,6 +315,8 @@ test("buttons keep the meaning they were given, and the menu has what has no but
 
   await pad.tap("menu");
   await expect.poll(() => pad.menuFocus()).toBe("Reload page");
+  await pad.tap("down", 2);
+  expect(await pad.menuFocus()).toBe("Captions");
   await pad.tap("down", 2);
   expect(await pad.menuFocus()).toBe("Speed");
   await pad.tap("right", 2);
@@ -385,7 +393,8 @@ test("where the site forbids controllers, a video still fills the screen and sti
   const last = await openTestPage(`${FORBIDS_PADS}${site}`);
   const onLast = await connectPad(last);
   await expect.poll(() => onLast.evaluate("document.querySelector('video').duration")).toBe(120);
-  await onLast.tap("down");
+  // The pad is in use already, so the page starts out on its video.
+  await expect.poll(() => onLast.hud()).toContain("Play");
   await onLast.tap("view");
   await expect.poll(windowState).toBe("fullscreen");
   const closed = last.waitForEvent("close");

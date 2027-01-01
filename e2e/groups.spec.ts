@@ -17,7 +17,7 @@ const watch = `<!doctype html><title>Watch</title><style>body{margin:0;font:14px
   <span id="rest" hidden>And here is all the rest of it.</span><button id="expand" onclick="rest.hidden=false;this.remove()">...more</button></div>
   <a id="comment" href="#comment" style="display:block;height:60px;margin-top:20px">First comment</a></main>`;
 
-test("a row of actions is one stop that A goes into, and it remembers which was used", async ({
+test("a row of actions is one stop that X goes into, and it remembers which was used", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -28,14 +28,19 @@ test("a row of actions is one stop that A goes into, and it remembers which was 
   await pad.tap("right");
   await page.waitForTimeout(300);
   expect((await pad.ring())?.width).toBeGreaterThan(240);
+  // There is nothing to do to all of them at once.
   await pad.tap("a");
+  await page.waitForTimeout(200);
+  expect((await pad.ring())?.width).toBeGreaterThan(240);
+  expect(await pad.hud()).not.toContain("Select");
+  await pad.tap("x");
   expect(await active(page)).toBe("like");
   await pad.tap("right", 2);
   expect(await active(page)).toBe("share");
   await pad.tap("b");
   await page.waitForTimeout(300);
   expect((await pad.ring())?.width).toBeGreaterThan(240);
-  await pad.tap("a");
+  await pad.tap("x");
   expect(await active(page)).toBe("share");
   // Up and down leave it.
   await pad.tap("down");

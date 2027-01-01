@@ -7,10 +7,10 @@ import {
   type OverlayKit,
 } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
-import { ACTIONS } from "../shared/actions.ts";
+import { type ActionId, ACTIONS } from "../shared/actions.ts";
 import { toAddress } from "../shared/address.ts";
 import { ask, type LibraryItem, type TabAction } from "../shared/messages.ts";
-import { type Prompt } from "./controls.ts";
+import { type Deed, type Meaning, type Prompt } from "./controls.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
 import { type OverlayFrame } from "./ui.ts";
@@ -156,12 +156,26 @@ export class LauncherLayer extends OverlayLayer {
     if (!this.highlighted) {
       return [{ glyphs: ["a"], label: "Type" }];
     }
-    const isTab = this.highlighted.kind === "tab";
     return [
-      { glyphs: ["a"], label: isTab ? "Switch to tab" : "Open" },
-      { glyphs: ["x"], label: isTab ? ACTIONS["close-tab"] : ACTIONS.background },
-      { glyphs: ["y"], label: "Type" },
+      { glyphs: ["a"], label: this.highlighted.kind === "tab" ? "Switch to tab" : "Open" },
+      { glyphs: ["y"], label: ACTIONS["site-search"] },
     ];
+  }
+
+  /** What is picked opens in a new tab the way links on a page do. */
+  heldFor(action: ActionId): Meaning | null {
+    const isPlace = this.highlighted !== null && this.highlighted.kind !== "tab";
+    return action === "background" && isPlace
+      ? { deed: action, label: ACTIONS[action], isShown: false }
+      : null;
+  }
+
+  perform(deed: Deed): boolean {
+    const item = this.highlighted;
+    if (deed === "background" && item) {
+      void this.host.tab({ type: "open", url: item.url, background: true });
+    }
+    return true;
   }
 
   override press(button: Button): boolean {
@@ -172,11 +186,6 @@ export class LauncherLayer extends OverlayLayer {
           return super.press(button);
         }
         this.type();
-        return true;
-      case "x":
-        if (item) {
-          this.secondary(item);
-        }
         return true;
       case "y":
         this.type();
@@ -235,15 +244,6 @@ export class LauncherLayer extends OverlayLayer {
         ? { type: "open", url: item.url }
         : { type: "activate", tabId: item.tabId },
     );
-  }
-
-  private secondary(item: LibraryItem): void {
-    this.host.cue("select");
-    const action: TabAction =
-      item.tabId === undefined
-        ? { type: "open", url: item.url, background: true }
-        : { type: "close", tabId: item.tabId };
-    void this.host.tab(action).then(() => this.overlay.refresh());
   }
 
   private leave(action: TabAction): void {

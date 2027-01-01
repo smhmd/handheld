@@ -21,6 +21,7 @@ const MIN_HEIGHT = 120;
 const CONTROL = "button, [role=button], [role=menuitemcheckbox], a[href]";
 const FULLSCREEN = /full[\s_-]?screen|vollbild|plein écran|pantalla completa|ملء الشاشة/i;
 const CAPTIONS = /caption|subtitle|\bcc\b|untertitel|sous-titres|subtítulos|ترجمة/i;
+const PLAY = /^(play|watch)\b|^▶|abspielen|^lire\b|lecture|reproducir|تشغيل/i;
 const SKIP = /^skip\b(?! (to|navigation))|überspringen|^passer\b|^saltar\b|تخطي/i;
 
 export interface Player {
@@ -156,7 +157,8 @@ function findControl(player: Player, pattern: RegExp): Element | undefined {
   );
 }
 
-function findSkip(player: Player): Element | undefined {
+/** A "Skip intro" or "Skip ad" on screen now. */
+export function findSkip(player: Player): Element | undefined {
   return queryAll(CONTROL).find(
     (control) =>
       containsDeep(fullElement() ?? player.container, control) &&
@@ -181,29 +183,21 @@ function isFloating(video: HTMLVideoElement): boolean | null {
     : null;
 }
 
-/** The state without what changes by itself while playing, to tell whether there is any news. */
-export function newsIn(state: PlayerState | null): string {
-  return JSON.stringify(state && { ...state, time: 0, duration: 0, running: false });
-}
-
 export function readPlayer(
   player: Player,
   remote: PlayerState["remote"],
   watchable: boolean,
 ): PlayerState {
   const { video } = player;
-  const skip = video.paused ? undefined : findSkip(player);
   return {
     paused: video.paused,
     volume: video.volume,
     muted: video.muted,
     fullscreen: isFullscreen(player),
-    skip: skip ? nameOf(skip) : null,
+    hasButtons: queryAll(CONTROL).some((control) => containsDeep(player.container, control)),
     remote,
     watchable,
-    time: video.currentTime,
     duration: durationOf(video),
-    running: !video.paused && !video.seeking && video.readyState > video.HAVE_CURRENT_DATA,
     speed: video.playbackRate,
     floating: isFloating(video),
     // Links within a page change only the part after the #.
@@ -281,30 +275,43 @@ async function toggleFullscreen(player: Player): Promise<void> {
   }
 }
 
-/** Thrown once the video plays, but without its sound. */
-export class SoundNeedsClick extends Error {}
-
-/** Without a click, browsers let a page play videos only silently. That is better than not at all. */
-async function playSilentlyIfNeeded(video: HTMLVideoElement): Promise<void> {
-  try {
-    await video.play();
-  } catch (error) {
-    const isRefused = error instanceof DOMException && error.name === "NotAllowedError";
-    if (!isRefused || video.muted) {
-      throw error;
+/**
+ * Starts a video, and does not wait for it: what it has to load first may never come. Without a
+ * click, browsers let a page play videos only silently. That is better than not at all.
+ */
+function play(player: Player, onSilent: () => void): void {
+  const { video } = player;
+  if (
+    video.networkState === video.NETWORK_EMPTY ||
+    video.networkState === video.NETWORK_NO_SOURCE
+  ) {
+    // There is nothing to play until the site says what, which it does when somebody clicks.
+    const button = findControl(player, PLAY);
+    if (button || !closest(video, "a[href]")) {
+      clickMiddle(button ?? video);
+      return;
     }
-    video.muted = true;
-    await video.play();
-    throw new SoundNeedsClick();
   }
+  video.play().catch((error: unknown) => {
+    const isRefused = error instanceof DOMException && error.name === "NotAllowedError";
+    if (isRefused && !video.muted) {
+      video.muted = true;
+      video.play().then(onSilent, () => {});
+    }
+  });
 }
 
-export async function operatePlayer(player: Player, op: PlayerOp): Promise<void> {
+/** `onSilent`: it plays, but may not be heard yet. */
+export async function operatePlayer(
+  player: Player,
+  op: PlayerOp,
+  onSilent: () => void = () => {},
+): Promise<void> {
   const { video } = player;
   switch (op.type) {
     case "toggle":
       if (video.paused) {
-        await playSilentlyIfNeeded(video);
+        play(player, onSilent);
       } else {
         video.pause();
       }
@@ -319,7 +326,7 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
         setTimeout(resolve);
       });
       if (video.paused) {
-        await playSilentlyIfNeeded(video);
+        play(player, onSilent);
       }
       break;
     case "seek":
@@ -338,13 +345,6 @@ export async function operatePlayer(player: Player, op: PlayerOp): Promise<void>
     case "captions":
       toggleCaptions(player);
       break;
-    case "skip": {
-      const skip = findSkip(player);
-      if (skip) {
-        clickMiddle(skip);
-      }
-      break;
-    }
     case "speed":
       changeSpeed(video, op.by);
       break;

@@ -191,7 +191,7 @@ test("the cursor stays on from tab to tab, until it is turned off", async ({
   await expect.poll(() => cursorShows(pad)).toBe(false);
 });
 
-test("on browser pages B goes back and A opens the start page", async ({
+test("on browser pages B goes back and Menu opens the start page, and what has nothing to do does nothing", async ({
   context,
   openTestPage,
   connectPad,
@@ -204,8 +204,13 @@ test("on browser pages B goes back and A opens the start page", async ({
   await expect(page).toHaveTitle("Page");
   await page.goto("chrome://version");
   await page.waitForTimeout(200);
-  const opened = context.waitForEvent("page");
+  const count = context.pages().length;
   await pad.tap("a");
+  await pad.tap("y");
+  await page.waitForTimeout(300);
+  expect(context.pages().length).toBe(count);
+  const opened = context.waitForEvent("page");
+  await pad.tap("menu");
   await expect(await opened).toHaveTitle("Start");
 });
 

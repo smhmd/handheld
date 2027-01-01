@@ -61,15 +61,14 @@ import {
 } from "./plan.ts";
 import {
   findPlayers,
+  findSkip,
   isFullscreen,
   isFeature,
   isMainEvent,
   mainPlayer,
-  newsIn,
   operatePlayer,
   readPlayer,
   type Player,
-  SoundNeedsClick,
 } from "./player.ts";
 import { click, contextMenu, Hover, press, release } from "./pointer.ts";
 import { recall, remember } from "./recall.ts";
@@ -217,19 +216,7 @@ export class Agent {
       document.addEventListener(type, () => this.ring.raise(), true);
     }
     document.addEventListener("fullscreenchange", () => this.reportPlayer());
-    // The host counts the time by itself, so it has to hear when that is about to go wrong.
-    for (const type of ["seeked", "playing", "waiting", "ratechange", "loadedmetadata"]) {
-      document.addEventListener(
-        type,
-        ({ target }) => {
-          if (this.awake && target === this.currentPlayer()?.video) {
-            this.reportPlayer(true);
-          }
-        },
-        true,
-      );
-    }
-    for (const type of ["play", "pause"]) {
+    for (const type of ["play", "pause", "ratechange", "durationchange"]) {
       document.addEventListener(
         type,
         () => {
@@ -244,7 +231,7 @@ export class Agent {
       this.drop();
       this.returnUntil = performance.now() + RETURN_MS;
       if (this.awake) {
-        this.emit({ type: "focus", focus: null });
+        this.emit({ type: "focus", focus: null, canSearch: this.canSearch() });
       }
     });
   }
@@ -278,8 +265,13 @@ export class Agent {
       outcome,
       focus: this.describeFocus(isPassing(command, outcome)),
       player: this.playerState,
+      canSearch: this.canSearch(),
       at: this.focusPoint(),
     };
+  }
+
+  private reportFocus(): void {
+    this.emit({ type: "focus", focus: this.describeFocus(), canSearch: this.canSearch() });
   }
 
   private hasMore = false;
@@ -303,7 +295,10 @@ export class Agent {
       ...describe(this.focus),
       ...(this.holds === "text" ? { kind: "text-block" as const } : {}),
       ...(this.holds === "actions" ? { kind: "group" as const } : {}),
-      more: this.hasMore && this.card !== null && !this.inside && !this.holds,
+      more:
+        (this.hasMore && this.card !== null && !this.inside) ||
+        this.holds !== null ||
+        frameIdOf(this.focus) !== null,
       inside: this.inside !== null,
       closes: this.canClose,
     };
@@ -442,7 +437,7 @@ export class Agent {
     if (left) {
       this.returnUntil = 0;
       this.settleOn(left, false);
-      this.emit({ type: "focus", focus: this.describeFocus() });
+      this.reportFocus();
     }
   }
 
@@ -476,7 +471,7 @@ export class Agent {
       this.lateUntil = 0;
       if (first.item !== this.focus) {
         this.settleOn(first, false);
-        this.emit({ type: "focus", focus: this.describeFocus() });
+        this.reportFocus();
       }
     }
   }
@@ -504,10 +499,9 @@ export class Agent {
     );
   }
 
-  /** `isClockOff`: time has jumped or stopped, which is news although nothing else changed. */
-  private reportPlayer(isClockOff = false): void {
+  private reportPlayer(): void {
     const state = this.readPlayer();
-    if (isClockOff || newsIn(state) !== newsIn(this.playerState)) {
+    if (JSON.stringify(state) !== JSON.stringify(this.playerState)) {
       this.playerState = state;
       this.emit({ type: "player", player: state });
     }
@@ -681,7 +675,7 @@ export class Agent {
         this.settling = window.setTimeout(() => {
           this.check();
           // Or reveal controls that change what can be done here.
-          this.emit({ type: "focus", focus: this.describeFocus() });
+          this.reportFocus();
         }, SETTLE_MS);
       }
     }, SETTLE_MS);
@@ -736,7 +730,7 @@ export class Agent {
     if (opener) {
       // A list has closed. Back to what opened it.
       this.settleOn(opener, false);
-      this.emit({ type: "focus", focus: this.describeFocus() });
+      this.reportFocus();
       return;
     }
     const isSamePage = location.href === this.focusedAt;
@@ -751,7 +745,7 @@ export class Agent {
       : this.firstTarget();
     if (nearest) {
       this.setFocus(nearest, false);
-      this.emit({ type: "focus", focus: this.describeFocus() });
+      this.reportFocus();
     } else {
       this.drop();
     }
@@ -894,23 +888,23 @@ export class Agent {
 
   // Inside a card
 
-  /** Steps from a card to its own small controls, or back out to the card. */
+  /** From something whole to the small controls it holds. */
   private lookInside(): AgentOutcome {
-    if (this.inside) {
-      return this.stepOut();
-    }
     const { focus } = this;
     if (!focus || !this.focusIsUsable()) {
       return NONE;
     }
-    const whole = this.card ?? cardAround(focus);
+    const own = frameIdOf(focus);
+    if (own !== null) {
+      return { type: "enter", frameId: own };
+    }
+    const whole = this.inside ? null : (this.card ?? cardAround(focus));
     const last = this.holds && whole && this.surveyor.lastWithin(whole);
     const first = this.holds
       ? this.present().find(({ item }) => item === (last ?? focus))
       : whole && this.controlsIn(whole)[0];
     if (!whole || !first) {
-      // Nothing smaller in here. What a right click would do is the next best "more".
-      return contextMenu(focus, center(rectOf(focus))) ? DONE : NONE;
+      return NONE;
     }
     this.setFocus(first, true, null, { card: whole, outside: focus });
     this.lane = first.rect;
@@ -996,7 +990,7 @@ export class Agent {
     }
     setTimeout(() => {
       if (this.awake && this.landInMiddle() === MOVED && this.focus) {
-        this.emit({ type: "focus", focus: this.describeFocus() });
+        this.reportFocus();
       }
     }, 450);
     return { type: "scrolled" };
@@ -1166,16 +1160,13 @@ export class Agent {
       const landed = this.landInMiddle();
       return landed === MOVED ? landed : { type: "edge" };
     }
-    this.ring.play("press");
-    if (this.holds) {
-      return this.lookInside();
+    if (this.holds || frameIdOf(focus) !== null) {
+      // There is nothing to do to it, only something in it.
+      return { type: "edge" };
     }
+    this.ring.play("press");
     if (this.player) {
       return { type: "player" };
-    }
-    const frameId = frameIdOf(focus);
-    if (frameId !== null) {
-      return { type: "enter", frameId };
     }
     if (focus instanceof HTMLSelectElement) {
       return {
@@ -1225,7 +1216,7 @@ export class Agent {
         this.survey();
         if (notePanels(panels)) {
           // Focus stays on what opened it. The panel is beside it now, and going back closes it.
-          this.emit({ type: "focus", focus: this.describeFocus() });
+          this.reportFocus();
         }
         // A list or menu that took the page's focus is where the user is going next.
         const active = activeElement();
@@ -1238,7 +1229,7 @@ export class Agent {
           if (first) {
             this.opener = focus;
             this.setFocus(first, false);
-            this.emit({ type: "focus", focus: this.describeFocus() });
+            this.reportFocus();
             return;
           }
         }
@@ -1247,7 +1238,7 @@ export class Agent {
           if (first) {
             this.opener = focus;
             this.setFocus(first, false);
-            this.emit({ type: "focus", focus: this.describeFocus() });
+            this.reportFocus();
           }
         }
       }, delay);
@@ -1337,30 +1328,56 @@ export class Agent {
         const isResult = first?.item.matches("a[href]") === true && !first.pinned;
         if (first && first.item !== field && (isResult || delay === delays.at(-1))) {
           this.settleOn(first, false);
-          this.emit({ type: "focus", focus: this.describeFocus() });
+          this.reportFocus();
         }
       }, delay);
     }
   }
 
-  private siteSearch(): AgentOutcome {
-    const find = (): TextField | null =>
+  private searchField(): TextField | null {
+    return (
       queryAll(SEARCH).find(
         (element): element is TextField => isTextField(element) && isVisible(element),
-      ) ?? null;
-    let field = find();
-    if (!field) {
-      const opener = queryAll("button, [role=button], a").find(
-        (element) => isVisible(element) && /^(open )?search\b/i.test(nameOf(element)),
-      );
-      if (opener) {
-        click(opener, center(rectOf(opener)));
-      } else {
-        pressKey(document.body, "/", 191, "Slash");
+      ) ?? null
+    );
+  }
+
+  /** What brings up a search field. */
+  private searchButton(): Element | undefined {
+    return queryAll("button, [role=button]").find(
+      (element) => /^(open )?search\b/i.test(nameOf(element)) && isVisible(element),
+    );
+  }
+
+  private searched: Survey | null = null;
+  private hasSearch = false;
+
+  /** Whether there is somewhere here to type a search. Looked for again once the page has changed. */
+  private canSearch(): boolean {
+    const { last } = this.surveyor;
+    if (last !== this.searched) {
+      this.searched = last;
+      this.hasSearch = this.searchField() !== null || this.searchButton() !== undefined;
+    }
+    return this.hasSearch;
+  }
+
+  private async siteSearch(): Promise<AgentOutcome> {
+    let field = this.searchField();
+    const button = field ? undefined : this.searchButton();
+    if (button) {
+      click(button, center(rectOf(button)));
+      for (const wait of [0, 100, 300]) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, wait);
+        });
+        forgetRoots();
+        const active = activeElement();
+        field = isTextField(active) ? active : this.searchField();
+        if (field) {
+          break;
+        }
       }
-      forgetRoots();
-      const active = activeElement();
-      field = isTextField(active) ? active : find();
     }
     if (!field) {
       return NONE;
@@ -1492,29 +1509,29 @@ export class Agent {
         });
       }
       const surface = area(toRect(player.container.getBoundingClientRect()));
-      const bottom = collect({ root: container, controls: true, reach: 0 })
+      const skip = findSkip(player);
+      const buttons = collect({ root: container, controls: true, reach: 0 })
         // The picture itself is often clickable, but it is not one of the controls.
         .filter((target) => area(target.rect) < surface / 4)
-        .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left)[0];
-      if (!bottom) {
+        .toSorted((a, b) => b.rect.bottom - a.rect.bottom || a.rect.left - b.rect.left);
+      // What can be skipped will not be there for long, and is what people are after.
+      const first = buttons.find(({ item }) => item === skip) ?? buttons[0];
+      if (!first) {
         return NONE;
       }
-      this.state = { mode: "player-controls", container, element: bottom.item, owner: player };
-      this.setFocus(bottom, false);
+      this.state = { mode: "player-controls", container, element: first.item, owner: player };
+      this.setFocus(first, false);
       return MOVED;
     }
     this.focusPlayer(player);
     try {
-      await operatePlayer(player, op);
+      await operatePlayer(player, op, () => this.emit({ type: "sound-needs-click" }));
       if (op.type === "seek") {
         // The site's own timeline shows where that landed.
         this.keepControlsShown();
       }
-    } catch (error) {
-      if (!(error instanceof SoundNeedsClick)) {
-        return NONE;
-      }
-      this.emit({ type: "sound-needs-click" });
+    } catch {
+      return NONE;
     }
     this.focusPlayer(this.currentPlayer() ?? player);
     return { type: "player" };

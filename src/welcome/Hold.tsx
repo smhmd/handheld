@@ -16,7 +16,6 @@ const isMenuOpen = (): boolean => document.activeElement?.localName === HOST_TAG
 export function Hold({ settings, controller }: Setup) {
   const { swapped } = controller;
   const button = buttonFor(settings.holds, "launcher", "y");
-  const back = buttonFor(settings.taps, "back", "b");
   const [last, setLast] = useState<"none" | "tap" | "hold">("none");
   const [isOpen, setIsOpen] = useState(false);
 
@@ -57,11 +56,9 @@ export function Hold({ settings, controller }: Setup) {
       controller={controller}
       title={<>Hold {key(button)} until the ring is full</>}
       why={
-        last === "tap" ? (
-          <>That was a tap. Close what opened with {key(back)}, then keep the button down.</>
-        ) : (
-          "Tap for the page, hold for the browser. This one opens your tabs and bookmarks."
-        )
+        last === "tap"
+          ? "That was a tap. Keep the button down until the ring is full."
+          : "Tap for the page, hold for the browser. This one opens your tabs and bookmarks."
       }
       point={button}
       isHero

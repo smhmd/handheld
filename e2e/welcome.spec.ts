@@ -50,12 +50,10 @@ test("the first run, from the first press to browsing, by pad alone", async ({
   await pad.tap("view");
 
   await expect(title(page)).toContainText("Hold");
-  await expect.poll(() => pad.hud()).toContain("Search");
-  // A tap is not what was asked for.
+  // A tap is not what was asked for, and there is nothing here to search.
   await pad.tap("y");
-  await expect.poll(() => pad.launcherText()).not.toBeNull();
-  await pad.tap("b");
   await expect(page.getByText("That was a tap")).toBeVisible();
+  expect(await pad.launcherText()).toBeNull();
   await pad.hold("y");
   await expect.poll(() => pad.launcherText()).not.toBeNull();
   await pad.tap("b");

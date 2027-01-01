@@ -6,6 +6,9 @@ import { type Settings } from "../shared/settings.ts";
 /**
  * What every button does, and what to call it, from where the user is and the settings. The bar, the
  * Controls list and the layers all follow this, so they cannot disagree.
+ *
+ * A button has one job. Where that makes no sense it is not shown and does nothing: it never borrows
+ * another.
  */
 
 /** Where the pad is. A video on a page is "video" until it fills the screen. */
@@ -17,6 +20,7 @@ export interface Situation {
   /** Focus is in a frame inside the page. */
   inFrame: boolean;
   player: PlayerState | null;
+  canSearch: boolean;
   /** The page is about the video, so B leaves the page and not only the video. */
   isVideoPage: boolean;
 }
@@ -24,15 +28,13 @@ export interface Situation {
 /** What a press comes to. Actions work anywhere, and the rest only where they are offered. */
 export type Deed =
   | Exclude<ActionId, "none">
-  | "watch"
   | "switch-off"
   // In a video
   | "play"
-  | "skip"
-  | "captions"
+  | "watch"
+  | "player-buttons"
   | "fill-screen"
   | "exit-fullscreen"
-  | "mute"
   | "leave-video"
   // On its site's own buttons
   | "press"
@@ -80,18 +82,18 @@ const ORDER: readonly BindableButton[] = [
 /** How many of them the bar usually has. */
 const ON_BAR = 6;
 
-const VERBS: Record<FocusInfo["kind"], string> = {
+/** What A does to it. Null for what only holds other things: X goes in there. */
+const VERBS: Record<FocusInfo["kind"], string | null> = {
   link: "Open",
   button: "Select",
   text: "Type",
-  // Going in is the same thing whichever button does it.
-  "text-block": ACTIONS["look-inside"],
-  group: ACTIONS["look-inside"],
+  "text-block": null,
+  group: null,
   toggle: "Toggle",
   select: "Choose",
   slider: "Adjust",
   player: "Play",
-  frame: ACTIONS["look-inside"],
+  frame: null,
 };
 
 function shown(deed: Deed, label: string): Meaning {
@@ -104,18 +106,25 @@ function quiet(deed: Deed | null, label: string): Meaning {
 
 type Meanings = Partial<Record<ActionId, Meaning | null>>;
 
-function onPage({ focus, inFrame, player }: Situation): Meanings {
-  const isInside = focus?.inside === true;
-  const isText = focus?.kind === "text-block";
-  const back = isInside || inFrame ? "Back" : focus?.closes ? "Close" : null;
+/** Going to the site's own buttons on a video. */
+const peekAt = (player: PlayerState | null): Meaning | null =>
+  player?.hasButtons ? shown("player-buttons", ACTIONS["look-inside"]) : null;
+
+function onPage({ focus, inFrame, player, canSearch }: Situation): Meanings {
+  const isVideo = focus?.kind === "player";
+  const back = focus?.inside || inFrame ? "Back" : focus?.closes ? "Close" : null;
+  const verb = focus && VERBS[focus.kind];
   return {
-    ...(focus ? { activate: shown("activate", VERBS[focus.kind]) } : {}),
+    // With nothing focused it finds something, which needs no words.
+    ...(focus ? { activate: verb === null ? null : shown("activate", verb) } : {}),
     ...(back ? { back: shown("back", back) } : {}),
-    "look-inside": focus?.more
-      ? shown("look-inside", ACTIONS["look-inside"])
-      : quiet("look-inside", isInside ? "Back" : isText ? VERBS["text-block"] : "Right click"),
-    "site-search": shown("site-search", ACTIONS["site-search"]),
-    "next-region": player?.watchable
+    "look-inside": isVideo
+      ? peekAt(player)
+      : focus?.more
+        ? shown("look-inside", ACTIONS["look-inside"])
+        : null,
+    "site-search": canSearch ? shown("site-search", ACTIONS["site-search"]) : null,
+    "next-region": isVideo
       ? shown("watch", "Full screen")
       : shown("next-region", ACTIONS["next-region"]),
     menu: shown("menu", ACTIONS.menu),
@@ -126,7 +135,7 @@ function inVideo({ player, isVideoPage }: Situation): Meanings {
   return {
     activate: shown("play", player?.paused ? "Play" : "Pause"),
     back: shown("leave-video", isVideoPage ? "Back" : "Leave video"),
-    "look-inside": player?.skip ? shown("skip", player.skip) : shown("captions", "Captions"),
+    "look-inside": peekAt(player),
     "next-region": shown("fill-screen", "Full screen"),
   };
 }
@@ -138,7 +147,7 @@ function inFullscreen(situation: Situation): Meanings {
     back: exit,
     "next-region": exit,
     // There is no page in sight for these to act on.
-    cursor: quiet("mute", situation.player?.muted ? "Unmute" : "Mute"),
+    cursor: null,
     top: null,
   };
 }
@@ -184,8 +193,8 @@ export function meaningOf(action: ActionId, situation: Situation): Meaning | nul
     return own;
   }
   // What a place does not change still works there, without taking up room on its bar.
-  const { deed = action, label = ACTIONS[action] } = onPage(situation)[action] ?? {};
-  return quiet(deed, label);
+  const usual = onPage(situation)[action];
+  return usual === null ? null : quiet(usual?.deed ?? action, usual?.label ?? ACTIONS[action]);
 }
 
 const only = (label: string): Meaning => quiet(null, label);
@@ -210,12 +219,7 @@ function directions(place: Place): Control[] {
         says("Scroll", "rs", "lt", "rt"),
       ];
     case "video":
-      return [
-        skip,
-        says("Player controls", "up"),
-        says("Leave video", "down"),
-        says("Scroll", "rs", "lt", "rt"),
-      ];
+      return [skip, says("Leave video", "up", "down"), says("Scroll", "rs", "lt", "rt")];
     case "fullscreen":
       return [
         skip,

@@ -1,7 +1,6 @@
 import { attachStyle, HOST_TAG } from "../agent/dom.ts";
 import { type glyphArt } from "../pad/glyph-art.ts";
 import { type GlyphName, type PadFamily } from "../pad/glyphs.ts";
-import { iconArt, type IconName } from "../pad/icons.ts";
 import { type Control, type Prompt } from "./controls.ts";
 import { HOST_STYLES } from "./styles.ts";
 
@@ -15,12 +14,6 @@ export function h(className: string, ...children: Child[]): HTMLDivElement {
 }
 
 export type GlyphArt = typeof glyphArt;
-
-/** What is going on, as opposed to what the buttons do: a video's time. */
-export interface Status {
-  icon: IconName;
-  text: string;
-}
 
 /** A modal layer over the page for one overlay to draw in. */
 export interface OverlayFrame {
@@ -65,7 +58,6 @@ export class Ui {
   private readonly host = document.createElement(HOST_TAG);
   private readonly root = this.host.attachShadow({ mode: "closed" });
   private readonly bar = h("bar");
-  private readonly status = h("status");
   private readonly prompts = h("prompts");
   private readonly cursor = h("cursor");
   private barState: BarState = { mode: "prompts" };
@@ -74,7 +66,6 @@ export class Ui {
   private swapped = false;
   private idle = 0;
   private shown: Prompt[] = [];
-  private shownStatus = "";
   private isFilm = false;
   private barEnabled = true;
   private readonly loadArt: () => Promise<GlyphArt | null>;
@@ -85,8 +76,7 @@ export class Ui {
     this.loadArt = loadArt;
     attachStyle(this.root, HOST_STYLES);
     this.layer.popover = "manual";
-    this.status.hidden = true;
-    this.bar.append(this.status, this.prompts);
+    this.bar.append(this.prompts);
     this.layer.append(this.bar, this.cursor);
     this.root.append(this.layer);
     this.isolateKeys();
@@ -169,17 +159,6 @@ export class Ui {
     }
   }
 
-  /** Changes in place, and never brings the bar back by itself: it changes every second. */
-  setStatus(status: Status | null): void {
-    const next = status ? `${status.icon} ${status.text}` : "";
-    if (next === this.shownStatus) {
-      return;
-    }
-    this.shownStatus = next;
-    this.status.hidden = status === null;
-    this.status.replaceChildren(...(status ? [iconArt(status.icon), status.text] : []));
-  }
-
   private draw(prompts = this.shown): void {
     this.prompts.replaceChildren(
       ...prompts.map(({ glyphs, label }) =>
@@ -212,7 +191,6 @@ export class Ui {
 
   /** The few things worth saying take the place of the prompts for a moment. */
   say(...content: Child[]): void {
-    this.setStatus(null);
     this.prompts.replaceChildren(h("prompt", ...content));
     this.barState = { mode: "message" };
     this.show(MESSAGE_MS);
@@ -314,7 +292,6 @@ export class Ui {
 
   hide(): void {
     this.shown = [];
-    this.setStatus(null);
     this.endHold(false);
     this.hideCursor();
     if (this.barState.mode === "prompts") {

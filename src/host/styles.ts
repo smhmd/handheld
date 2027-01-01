@@ -17,9 +17,6 @@ dialog.layer::backdrop { background: #05070c8c; }
   background: #0b0d12eb; opacity: 0; transition: opacity 180ms;
 }
 .bar.on { opacity: 1; }
-.status { display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(13.5 * var(--u)); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.status[hidden] { display: none; }
-.status .art { width: 1.15em; height: 1.15em; }
 .prompts { display: flex; gap: calc(17 * var(--u)); align-items: center; white-space: nowrap; font-size: calc(13.5 * var(--u)); }
 .prompt { display: flex; gap: calc(5 * var(--u)); align-items: center; }
 .prompt:has(.ring) { gap: calc(11 * var(--u)); }

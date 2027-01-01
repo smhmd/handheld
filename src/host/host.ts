@@ -55,6 +55,9 @@ export const MASK_EVENT = "handheld:mask";
 /** By then a page that is being left has heard of it. */
 const LEAVE_MS = 400;
 
+/** Whoever has not answered by then may never, and nobody's next press waits for that. */
+const ANSWER_MS = 3000;
+
 /** After leaving full screen, a second press of B must not leave the page as well. */
 const AFTER_FULLSCREEN_MS = 500;
 const AT_REST: Analog = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, lt: 0, rt: 0 };
@@ -105,7 +108,6 @@ export class Host implements HostApi {
   readonly ui = new Ui(async () => (await loadOverlays())?.glyph ?? null);
   settings: Settings;
   player: PlayerState | null = null;
-  private playerReadAt = 0;
   private leftFullscreenAt = -Infinity;
   focusPoint: { x: number; y: number } | null = null;
 
@@ -127,6 +129,7 @@ export class Host implements HostApi {
   private stepping: Layer | undefined;
   /** Frames focus has entered, outermost first. Commands go to the last one. */
   private frames = [0];
+  private canSearch = false;
   private focus: FocusInfo | null = null;
   awake = false;
   private nativePad = false;
@@ -257,7 +260,9 @@ export class Host implements HostApi {
     const isCovered = layer !== undefined && layer.place === undefined;
     if (isCovered && !isBrowserAction(action)) {
       const isOpen = this.layers.some(({ name }) => name === "launcher");
-      return action === "launcher" && !isOpen ? meaningOf(action, this.situation()) : null;
+      return action === "launcher" && !isOpen
+        ? meaningOf(action, this.situation())
+        : (layer.heldFor?.(action) ?? null);
     }
     return meaningOf(action, this.situation());
   }
@@ -275,6 +280,10 @@ export class Host implements HostApi {
       return;
     }
     this.cue("select");
+    if (this.top()?.heldFor?.(action)) {
+      this.perform(meaning.deed);
+      return;
+    }
     for (let layer = this.top(); layer && layer.place === undefined; layer = this.top()) {
       this.close(layer);
     }
@@ -304,7 +313,6 @@ export class Host implements HostApi {
     this.frame = requestAnimationFrame((next) => this.run(next));
     askForActivation();
     this.scroll(this.analog, seconds);
-    this.ui.setStatus(this.top()?.status?.() ?? null);
   }
 
   private top(): Layer | undefined {
@@ -319,6 +327,7 @@ export class Host implements HostApi {
       focus: this.focus,
       inFrame: this.frames.length > 1,
       player: this.player,
+      canSearch: this.canSearch,
       isVideoPage: this.playerLayer()?.isPage === true,
     };
   }
@@ -329,11 +338,6 @@ export class Host implements HostApi {
 
   private isLeaving(): boolean {
     return performance.now() - this.leftFullscreenAt < AFTER_FULLSCREEN_MS;
-  }
-
-  /** How long ago the player's state was read, in milliseconds. */
-  get playerAge(): number {
-    return performance.now() - this.playerReadAt;
   }
 
   private step({ dir, repeat, stick, aside }: NonNullable<PadFrame["step"]>): void {
@@ -421,6 +425,10 @@ export class Host implements HostApi {
       case "watch":
         this.cue("open");
         void this.watchVideo();
+        break;
+      case "player-buttons":
+        this.openPlayer();
+        this.playerLayer()?.perform(deed);
         break;
       case "switch-off":
         this.togglePassthrough();
@@ -552,13 +560,8 @@ export class Host implements HostApi {
     }
     const before = this.top();
     const reply = await this.command({ type: "site-search" });
-    if (this.top() !== before) {
-      return;
-    }
-    if (reply?.outcome.type === "edit") {
+    if (this.top() === before) {
       this.follow(reply);
-    } else {
-      this.openLauncher();
     }
   }
 
@@ -584,6 +587,13 @@ export class Host implements HostApi {
     ]);
     const { player } = this;
     const extras: Record<string, () => void> = {
+      watch: () => void this.watchVideo(),
+      captions: () => void this.command({ type: "player", op: { type: "captions" } }),
+      mute: () =>
+        void this.command({
+          type: "player",
+          op: player?.muted ? { type: "start" } : { type: "volume", by: -1 },
+        }),
       float: () => void this.command({ type: "player", op: { type: "float" } }),
       controls: () => this.openControls(),
       site: () => this.togglePassthrough(),
@@ -628,9 +638,14 @@ export class Host implements HostApi {
     });
   }
 
-  private videoEntries({ speed, floating }: PlayerState): MenuEntry[] {
+  private videoEntries({ speed, floating, muted, watchable }: PlayerState): MenuEntry[] {
     const times = (value: number): string => `${value}×`;
     return [
+      ...(watchable && !this.playerLayer()
+        ? [{ id: "watch", icon: "play" as const, label: "Video in full screen" }]
+        : []),
+      { id: "captions", icon: "captions", label: "Captions" },
+      { id: "mute", icon: "sound", label: muted ? "Unmute" : "Mute" },
       {
         id: "speed",
         icon: "speed",
@@ -725,12 +740,18 @@ export class Host implements HostApi {
     this.focus = reply?.focus ?? null;
     // Inside a frame, positions are the frame's own.
     this.focusPoint = this.frames.length === 1 ? (reply?.at ?? null) : null;
+    this.canSearch = reply?.canSearch ?? false;
     this.setPlayer(reply?.player ?? null);
     return reply;
   }
 
   private sendTo(frameId: number, command: AgentCommand): Promise<AgentReply | null> {
-    return frameId === 0 ? this.agent.run(command) : ask("frame-command", { frameId, command });
+    const answer =
+      frameId === 0 ? this.agent.run(command) : ask("frame-command", { frameId, command });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(null), ANSWER_MS);
+      answer.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
   }
 
   private async enterFrame(frameId: number, dir: Direction): Promise<AgentReply | null> {
@@ -903,7 +924,6 @@ export class Host implements HostApi {
   private setPlayer(player: PlayerState | null): void {
     const before = this.player;
     this.player = player;
-    this.playerReadAt = performance.now();
     const layer = this.playerLayer();
     const hasLeftFullscreen = before?.fullscreen === true && !player?.fullscreen;
     if (hasLeftFullscreen) {
@@ -912,7 +932,6 @@ export class Host implements HostApi {
     if (!this.awake) {
       return;
     }
-    layer?.changed(before);
     if (hasLeftFullscreen && layer?.fromPage) {
       this.close(layer);
       void this.command({ type: "player", op: { type: "leave" } }).then(() => this.refresh());
@@ -1153,6 +1172,7 @@ export class Host implements HostApi {
         this.setPlayer(event.player);
       } else {
         this.focus = event.focus;
+        this.canSearch = event.canSearch;
         this.refresh();
       }
     }

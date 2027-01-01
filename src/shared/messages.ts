@@ -20,7 +20,7 @@ export interface FocusInfo {
     | "player"
     | "frame";
   label: string;
-  /** Focus is on a whole card that has smaller controls to look at. */
+  /** Focus is on something whole that has smaller controls to look at. */
   more: boolean;
   /** Focus is among those smaller controls. */
   inside: boolean;
@@ -42,8 +42,8 @@ export interface PlayerState {
   volume: number;
   muted: boolean;
   fullscreen: boolean;
-  /** The label of a "Skip intro" style button on screen now. */
-  skip: string | null;
+  /** The site has buttons of its own on it. */
+  hasButtons: boolean;
   /**
    * Whether the remote should open by itself. "asked": the user moved to this video or pressed play on it. "main":
    * the page is showing one large video, which is worth offering once per page.
@@ -52,12 +52,8 @@ export interface PlayerState {
   /** The page has a video that it is about, or that was asked for, on screen or not. */
   watchable: boolean;
   page: string;
-  /** In seconds, as of when this was read. */
-  time: number;
-  /** Null while unknown, and "live" for a stream without an end. */
+  /** In seconds. Null while unknown, and "live" for a stream without an end. */
   duration: number | "live" | null;
-  /** Whether time is passing: not while paused, nor while waiting for data. */
-  running: boolean;
   speed: number;
   /** Whether it is in a window of its own. Null where the browser cannot do that. */
   floating: boolean | null;
@@ -84,7 +80,6 @@ export type PlayerOp =
   | { type: "volume"; by: number }
   | { type: "fullscreen" }
   | { type: "captions" }
-  | { type: "skip" }
   | { type: "controls" };
 
 export type AgentCommand =
@@ -96,7 +91,7 @@ export type AgentCommand =
   | { type: "enter"; dir: Direction }
   | { type: "leave" }
   | { type: "activate" }
-  /** Into a card's small controls, or back out. */
+  /** Into something, to the small controls it holds. */
   | { type: "look-inside" }
   | { type: "background" }
   | { type: "top" }
@@ -134,6 +129,8 @@ export interface AgentReply {
   outcome: AgentOutcome;
   focus: FocusInfo | null;
   player: PlayerState | null;
+  /** There is somewhere on the page to type a search. */
+  canSearch: boolean;
   /** The middle of the focused control on screen, for the cursor. */
   at: { x: number; y: number } | null;
 }
@@ -145,7 +142,7 @@ export type AgentEvent =
   /** A video plays, but the browser wants a click before it may be heard. */
   | { type: "sound-needs-click" }
   | { type: "player"; player: PlayerState | null }
-  | { type: "focus"; focus: FocusInfo | null };
+  | { type: "focus"; focus: FocusInfo | null; canSearch: boolean };
 
 export interface LibraryItem {
   kind: "tab" | "bookmark" | "top";

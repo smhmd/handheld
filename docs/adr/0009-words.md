@@ -11,22 +11,22 @@ Somebody new to Handheld read "Look inside" as "open in a new tab". The next try
 
 ## The list
 
-| Word                          | For                                                                            | Not                               |
-| ----------------------------- | ------------------------------------------------------------------------------ | --------------------------------- |
-| Peek                          | going to the small buttons or links of an item, a group or a text, with X or A | look inside, more options, choose |
-| Right click                   | the page's own menu, on what has no buttons of its own                         | more, context menu                |
-| Back                          | one step back, whatever that is                                                | step out, done                    |
-| Close                         | what is open on the page                                                       | dismiss                           |
-| Leave video, Back to video    | from the video to the page, and from its buttons to the video                  | page, done                        |
-| Player controls               | what the site puts around its video                                            | player buttons                    |
-| Skip 10 seconds, Skip faster  | left and right in a video                                                      | seek, scrub                       |
-| Full screen, Exit full screen | the video filling the screen, and not                                          | fullscreen                        |
-| Tabs and bookmarks            | the list of places to go                                                       | launcher                          |
-| Previous tab, Next tab        |                                                                                | tab left, tab right               |
-| Cursor, Cursor off            | the pointer moved by stick                                                     | mouse mode                        |
-| Enable, Disable               | Handheld on a site. The choices are Auto, Enabled and Disabled                 | turn on, turn off, here           |
-| Controls                      | the list of what every button does                                             | shortcuts, bindings               |
-| Stick deadzone                | how far a stick has to move to count                                           | stick drift                       |
+| Word                          | For                                                                               | Not                               |
+| ----------------------------- | --------------------------------------------------------------------------------- | --------------------------------- |
+| Peek                          | going to the small buttons or links of an item, a row, a text, a frame or a video | look inside, more options, choose |
+| Right click                   | the page's own menu, with the cursor                                              | more, context menu                |
+| Back                          | one step back, whatever that is                                                   | step out, done                    |
+| Close                         | what is open on the page                                                          | dismiss                           |
+| Leave video, Back to video    | from the video to the page, and from its buttons to the video                     | page, done                        |
+| Player controls               | what the site puts around its video                                               | player buttons                    |
+| Skip 10 seconds, Skip faster  | left and right in a video                                                         | seek, scrub                       |
+| Full screen, Exit full screen | the video filling the screen, and not                                             | fullscreen                        |
+| Tabs and bookmarks            | the list of places to go                                                          | launcher                          |
+| Previous tab, Next tab        |                                                                                   | tab left, tab right               |
+| Cursor, Cursor off            | the pointer moved by stick                                                        | mouse mode                        |
+| Enable, Disable               | Handheld on a site. The choices are Auto, Enabled and Disabled                    | turn on, turn off, here           |
+| Controls                      | the list of what every button does                                                | shortcuts, bindings               |
+| Stick deadzone                | how far a stick has to move to count                                              | stick drift                       |
 
 Two things are said in a sentence, and say what to do: "Click or touch this page once to hear it. This site blocks controllers." and, in Firefox, "This site blocks controllers. Use the mouse, a touch or the keyboard here."
 
