@@ -85,8 +85,6 @@ import {
   type TextField,
 } from "./text.ts";
 
-/** Off by more than this, the focus is not where it was surveyed. */
-const DRIFT = 3;
 const PAGE_STEP = 0.5;
 const SETTLE_MS = 150;
 /** Moves that turning back can undo, one by one. */
@@ -168,7 +166,7 @@ export class Agent {
   private trail: Step[] = [];
   /** Where the user is travelling, so a column survives passing through wider items. */
   private lane: Rect = { left: 0, top: 0, right: 0, bottom: 0 };
-  private readonly surveyor = new Surveyor();
+  private readonly surveyor = new Surveyor(this.scroller);
   private readonly planner = new Planner(this.surveyor, this.scroller, (target) =>
     this.usable(target),
   );
@@ -587,9 +585,8 @@ export class Agent {
   /** Everything surveyed that is on screen now, where it is now. */
   private targets(): Target[] {
     const { targets } = this.survey();
-    const shifts = this.surveyor.shifts();
     return targets.flatMap((target) => {
-      const rect = this.surveyor.rectOf(target.item, target.rect, shifts);
+      const rect = this.surveyor.rectOf(target.item, target.rect);
       const isShown =
         rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
       return isShown ? [{ ...target, rect }] : [];
@@ -843,17 +840,6 @@ export class Agent {
     if (!this.focus || !stop?.element.isConnected) {
       this.surveyor.forget();
       return true;
-    }
-    if (stop.element === (this.card ?? this.focus)) {
-      const surveyed = this.surveyor.rectOf(stop.element, stop.rect, this.planner.shifts());
-      const actual = this.settled(this.focusRect(), this.focus);
-      if (
-        Math.abs(surveyed.left - actual.left) > DRIFT ||
-        Math.abs(surveyed.top - actual.top) > DRIFT
-      ) {
-        this.surveyor.forget();
-        return true;
-      }
     }
     return false;
   }

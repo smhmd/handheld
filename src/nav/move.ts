@@ -1,23 +1,16 @@
 import { type Direction } from "../pad/buttons.ts";
-import { area, center, intersection, type Rect } from "../shared/geometry.ts";
-import { isSurface, type NavMap, type Place, type Region } from "./map.ts";
+import { area, center, contains, intersection, type Rect } from "../shared/geometry.ts";
+import { holds, type Layout, type Leaf, listOf, type Part, rootOf } from "./layout.ts";
 
-export interface Shift {
-  x: number;
-  y: number;
-}
-
-/** Where someone is on the map, and what is known about the page at this moment. */
+/** Where someone is, and what is known about the page at this moment. */
 export interface Position {
-  map: NavMap;
-  /** The place focus is on. Null for something that is on no map, which then goes by its box. */
-  at: Place | null;
+  layout: Layout;
+  /** The stop focus is on. Null for something that is none, which then goes by its box. */
+  at: Leaf | null;
   rect: Rect;
   /** Where the user is travelling: a column for going up and down, a row for sideways. */
   lane: Rect;
   screen: Rect;
-  /** How far each region has moved since the map was drawn. Null is the page itself. */
-  shifts: ReadonlyMap<Region | null, Shift>;
   /** Whether focus can really land there. Asked only about what would be chosen. */
   isOpen: (stop: number) => boolean;
   /** Whether what floats over the page is in play. From the page, it is not until the page ends. */
@@ -56,26 +49,39 @@ export function isAhead(from: Rect, to: Rect, dir: Direction): boolean {
   return b.near >= a.near + Math.min(a.far - a.near, b.far - b.near) / 2 && b.far > a.far;
 }
 
+const ACROSS: Record<Direction, readonly Direction[]> = {
+  up: ["left", "right"],
+  down: ["left", "right"],
+  left: ["up", "down"],
+  right: ["up", "down"],
+};
+
+/**
+ * The same for two that lie over each other, such as a link that wraps and the next one, or a
+ * picture and the button on it. There the middle tells. It moves on with every move of either kind,
+ * so holding a direction cannot go round in circles.
+ */
+function isOnward(from: Rect, to: Rect, dir: Direction): boolean {
+  const [a, b] = [along(from, dir), along(to, dir)];
+  return (
+    isTangled(from, to) &&
+    !contains(to, from) &&
+    b.near + b.far > a.near + a.far + 2 &&
+    // What is plainly below is not to the left as well because a corner sticks out.
+    !ACROSS[dir].some((other) => isAhead(from, to, other))
+  );
+}
+
 /** How far on something is, 0 if it already begins beside the source. */
 export function distanceTo(from: Rect, to: Rect, dir: Direction): number {
   return Math.max(0, along(to, dir).near - along(from, dir).far);
 }
 
-function move({ left, top, right, bottom }: Rect, { x, y }: Shift = { x: 0, y: 0 }): Rect {
-  return { left: left + x, top: top + y, right: right + x, bottom: bottom + y };
+/** Whether boxes run into each other, so that what holds them says nothing about their order. */
+function isTangled(a: Rect, b: Rect): boolean {
+  const { left, top, right, bottom } = intersection(a, b);
+  return right - left > OVERLAP && bottom - top > OVERLAP;
 }
-
-/** Where a place is now. */
-export function rectNow({ rect, region }: Place, shifts: Position["shifts"]): Rect {
-  return move(rect, shifts.get(region));
-}
-
-/** Where something laid over the page is now. */
-function boxNow({ box, floats, outer = null }: Region, shifts: Position["shifts"]): Rect {
-  return floats ? box : move(box, shifts.get(outer));
-}
-
-export const floats = ({ surface }: Place): boolean => surface?.floats === true;
 
 /** The part of the lane that is still beside or below the source. */
 function laneOf({ lane, rect }: Position, dir: Direction): Span {
@@ -94,47 +100,38 @@ function laneOf({ lane, rect }: Position, dir: Direction): Span {
 const offLane = (lane: Span, to: Span): number =>
   Math.max(0, to.start - lane.end, lane.start - to.end);
 
+const isPanel = (part: Part): boolean => part.holder?.isPanel === true;
+
+/** What stays on screen while the page scrolls. */
+const floats = (part: Part): boolean => part.holder?.stays === true;
+
 /** Something is hidden once this share of it lies behind a panel. */
 const HIDDEN = 0.7;
 
-/** Whether a panel laid over the page hides a place. */
-export function isCovered(
-  place: Place,
-  { map, shifts }: Pick<Position, "map" | "shifts">,
-): boolean {
-  return map.surfaces.some((surface) => {
-    if (!surface.covers || surface === place.surface) {
-      return false;
-    }
-    const rect = rectNow(place, shifts);
-    return area(intersection(rect, boxNow(surface, shifts))) > area(rect) * HIDDEN;
-  });
+function isCovered(leaf: Part, panels: readonly Part[]): boolean {
+  return panels.some(
+    (panel) =>
+      !holds(panel, leaf) && area(intersection(leaf.rect, panel.rect)) > area(leaf.rect) * HIDDEN,
+  );
 }
 
-/** Whether what scrolls around a place shows it. */
-function isShown(place: Place, shifts: Position["shifts"]): boolean {
-  const { x, y } = center(rectNow(place, shifts));
-  let outer: Region | null = null;
-  let isInside = true;
-  for (const { region } of place.around) {
-    if (!region) {
-      continue;
+/** Whether what scrolls a stop shows it now. Further along the shelf someone is in counts as well. */
+function isShown(leaf: Part, at: Part | null): boolean {
+  for (let around = leaf.parent; around; around = around.parent) {
+    if (around.holder?.scrolls && !holds(around, at)) {
+      const { x, y } = center(leaf.rect);
+      const { left, right, top, bottom } = around.rect;
+      if (x < left || x > right || y < top || y > bottom) {
+        return false;
+      }
     }
-    const isOver = isSurface(region);
-    // What is further out does not hide what lies over it.
-    isInside ||= isOver;
-    if (region.scrolls) {
-      const box = isOver ? boxNow(region, shifts) : move(region.box, shifts.get(outer));
-      isInside &&= x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-    }
-    outer = region;
   }
-  return isInside;
+  return true;
 }
 
 /** Something that lies the way of a press. */
 interface Option {
-  place: Place;
+  leaf: Leaf;
   span: Span;
   /** How far on it begins, and how far outside the lane it is. */
   distance: number;
@@ -143,33 +140,34 @@ interface Option {
 
 /** Everything that lies that way, the nearest first. */
 function ahead(dir: Direction, position: Position): Option[] {
-  const { map, at, rect, shifts, screen } = position;
+  const { layout, at, rect, screen } = position;
   const lane = laneOf(position, dir);
-  return map.places
-    .flatMap((place): Option[] => {
-      if (place === at || (!position.withFloating && floats(place))) {
-        return [];
-      }
-      const to = rectNow(place, shifts);
+  const panels = layout.roots.filter(isPanel);
+  const own = at && rootOf(at);
+  return layout.leaves
+    .flatMap((leaf): Option[] => {
+      const { rect: to } = leaf;
+      const root = rootOf(leaf);
       if (
-        !isAhead(rect, to, dir) ||
+        leaf === at ||
+        (!position.withFloating && floats(root)) ||
+        !(isAhead(rect, to, dir) || (own === root && isOnward(rect, to, dir))) ||
         // Sideways never leads to another part of the page.
         (!isVertical(dir) && (to.bottom <= screen.top || to.top >= screen.bottom)) ||
-        // Items further along the shelf someone is in count although they do not show.
-        ((!at || place.region !== at.region) && !isShown(place, shifts)) ||
-        isCovered(place, position)
+        !isShown(leaf, at) ||
+        isCovered(leaf, panels)
       ) {
         return [];
       }
       const span = along(to, dir);
-      return [{ place, span, distance: distanceTo(rect, to, dir), off: offLane(lane, span) }];
+      return [{ leaf, span, distance: distanceTo(rect, to, dir), off: offLane(lane, span) }];
     })
     .toSorted((a, b) => a.distance - b.distance);
 }
 
 /** The first of some that can be landed on. */
 const firstOpen = (options: readonly Option[], { isOpen }: Position): number | null =>
-  options.find(({ place }) => isOpen(place.stop))?.place.stop ?? null;
+  options.find(({ leaf }) => isOpen(leaf.stop))?.leaf.stop ?? null;
 
 /**
  * The next row with something in the way, and what in it is nearest the line of travel. Going up and
@@ -179,12 +177,12 @@ const firstOpen = (options: readonly Option[], { isOpen }: Position): number | n
 function inNextRow(dir: Direction, position: Position, options: readonly Option[]): number | null {
   const own = along(position.rect, dir);
   const lane = laneOf(position, dir);
-  const list = position.at?.list ?? null;
-  const isInTheWay = ({ off, span, place }: Option): boolean =>
+  const list = position.at && listOf(position.at);
+  const isInTheWay = ({ off, span, leaf }: Option): boolean =>
     off === 0 ||
     (isVertical(dir) &&
       (shared(own, span) > 1 ||
-        (list !== null && place.list === list && span.near >= own.far - OVERLAP)));
+        (list !== null && listOf(leaf) === list && span.near >= own.far - OVERLAP)));
   let left = options.filter(isInTheWay);
   for (let [first] = left; first; [first] = left) {
     const end = Math.max(first.span.near, first.span.far - OVERLAP);
@@ -227,24 +225,22 @@ function inPanelAhead(
   options: readonly Option[],
   found: number | null,
 ): number | null {
-  const { map, at, rect, shifts, screen, withFloating } = position;
+  const { layout, at, rect, screen, withFloating } = position;
   const lane = laneOf(position, dir);
-  const before = options.find(({ place }) => place.stop === found)?.distance ?? Infinity;
-  const panels = map.surfaces
+  const own = at && rootOf(at);
+  const before = options.find(({ leaf }) => leaf.stop === found)?.distance ?? Infinity;
+  const panels = layout.roots
+    .filter((root) => root !== own && isPanel(root) && (withFloating || !floats(root)))
     .filter(
-      (surface) => surface !== at?.surface && (surface.covers || (surface.isPanel && withFloating)),
+      (panel) =>
+        isAhead(rect, panel.rect, dir) &&
+        offLane(lane, along(panel.rect, dir)) === 0 &&
+        area(intersection(panel.rect, screen)) > 0 &&
+        distanceTo(rect, panel.rect, dir) < before,
     )
-    .map((surface) => ({ surface, box: boxNow(surface, shifts) }))
-    .filter(
-      ({ box }) =>
-        isAhead(rect, box, dir) &&
-        offLane(lane, along(box, dir)) === 0 &&
-        area(intersection(box, screen)) > 0 &&
-        distanceTo(rect, box, dir) < before,
-    )
-    .toSorted((a, b) => distanceTo(rect, a.box, dir) - distanceTo(rect, b.box, dir));
-  for (const { surface } of panels) {
-    const inside = options.filter(({ place }) => place.surface === surface);
+    .toSorted((a, b) => distanceTo(rect, a.rect, dir) - distanceTo(rect, b.rect, dir));
+  for (const panel of panels) {
+    const inside = options.filter(({ leaf }) => holds(panel, leaf));
     const entered = inNextRow(dir, position, inside) ?? nearest(position, inside);
     if (entered !== null) {
       return entered;
@@ -253,24 +249,66 @@ function inPanelAhead(
   return null;
 }
 
+/** Where someone was before in a column beside this one, or in a shelf above or below, if level. */
+function kept(
+  dir: Direction,
+  { layout, at, rect, screen, isOpen }: Position,
+  options: readonly Option[],
+  found: number | null,
+): number | null {
+  const leaf = found === null ? undefined : layout.leaves[found];
+  let around: Part | null = null;
+  for (let part = leaf?.parent ?? null; part && !holds(part, at); part = part.parent) {
+    if (!isVertical(dir) || part.holder?.scrolls === "x") {
+      around = part;
+    }
+  }
+  const last = around?.last;
+  const isThere = options.some(
+    (option) =>
+      option.leaf === last &&
+      option.off === 0 &&
+      // Never past something in the same row.
+      leaf !== undefined &&
+      option.span.near < along(leaf.rect, dir).far - OVERLAP &&
+      isAhead(rect, option.leaf.rect, dir) &&
+      area(intersection(option.leaf.rect, screen)) > area(option.leaf.rect) / 2 &&
+      isOpen(option.leaf.stop),
+  );
+  return last && isThere ? last.stop : found;
+}
+
 /** The stop a press leads to, straight on. Null if there is none, however much lies to the side. */
 export function next(dir: Direction, given: Position): number | null {
   let position = given;
   let options = ahead(dir, position);
-  const surface = position.at?.surface;
-  if (surface && (surface.covers || surface.isPanel)) {
+  const own = position.at && rootOf(position.at);
+  if (own && isPanel(own)) {
     // What lies over the page is a page of its own, until it ends that way.
-    const inside = options.filter(({ place }) => place.surface === surface);
-    const own = inNextRow(dir, position, inside) ?? nearest(position, inside);
-    if (own !== null) {
-      return own;
+    const inside = options.filter(({ leaf }) => holds(own, leaf));
+    const found = inNextRow(dir, position, inside) ?? nearest(position, inside);
+    if (found !== null) {
+      return found;
     }
     // What comes after it is past its edge, not beside the last thing in it.
-    position = { ...position, rect: boxNow(surface, position.shifts) };
+    position = { ...position, rect: own.rect };
     options = ahead(dir, position);
   }
   const found = inNextRow(dir, position, options);
-  return inPanelAhead(dir, position, options, found) ?? found;
+  return inPanelAhead(dir, position, options, found) ?? kept(dir, position, options, found);
+}
+
+/**
+ * What lies on top of the source, such as what the page put into a box that is a stop too. No press
+ * leads from there back to what is around it, so this cannot go round in circles either.
+ */
+export function onTop({ layout, at, rect, isOpen }: Position): number | null {
+  return (
+    layout.leaves
+      .filter((leaf) => leaf !== at && contains(rect, leaf.rect) && !contains(leaf.rect, rect))
+      .toSorted((a, b) => a.rect.top - b.rect.top)
+      .find((leaf) => isShown(leaf, at) && isOpen(leaf.stop))?.stop ?? null
+  );
 }
 
 /** A row is not walked further than this to reach the side a diagonal is meant for. */
@@ -301,24 +339,22 @@ export function diagonally(
   position: Position,
   inPage: Position = position,
 ): number | null {
-  const { map, rect, shifts } = position;
+  const { layout, rect } = position;
   const from = (stop: number, dir: Direction): number | null => {
-    const at = map.places[stop];
-    const box = at && rectNow(at, shifts);
+    const at = layout.leaves[stop];
+    const box = at?.rect;
     return box
       ? next(dir, { ...(isVertical(dir) ? inPage : position), at, rect: box, lane: box })
       : null;
   };
   const isMeant = (stop: number | null): stop is number => {
-    const leaf = stop === null ? undefined : map.places[stop];
-    const box = leaf && rectNow(leaf, shifts);
+    const box = (stop === null ? undefined : layout.leaves[stop])?.rect;
     return box !== undefined && isFurther(rect, box, vertical) && isAside(rect, box, sideways);
   };
 
   // The next row, and along it to that side. Where it begins over there, its first is the one.
   const below = next(vertical, inPage);
-  const row = below === null ? undefined : map.places[below];
-  const rowBox = row && rectNow(row, shifts);
+  const rowBox = (below === null ? undefined : layout.leaves[below])?.rect;
   if (isMeant(below) && rowBox && along(rowBox, sideways).near >= along(rect, sideways).far - 4) {
     return below;
   }
@@ -338,12 +374,9 @@ export function diagonally(
   }
 
   // A panel is meant as a whole, wherever in it the one thing to land on is.
-  const panel = beside === null ? null : map.places[beside]?.surface;
-  if (
-    panel &&
-    (panel.covers || panel.isPanel) &&
-    along(boxNow(panel, shifts), vertical).far > along(rect, vertical).far
-  ) {
+  const side = beside === null ? undefined : layout.leaves[beside];
+  const panel = side && rootOf(side);
+  if (panel && isPanel(panel) && along(panel.rect, vertical).far > along(rect, vertical).far) {
     return beside;
   }
 

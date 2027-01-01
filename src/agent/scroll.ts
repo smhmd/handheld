@@ -66,6 +66,13 @@ export function canScroll(element: Element, x: number, y: number): boolean {
   return scrolls(y === 0 ? style.overflowX : style.overflowY);
 }
 
+/** How much further an element can be scrolled up or down. */
+export function roomIn(element: Element, y: number): number {
+  return y < 0
+    ? element.scrollTop
+    : element.scrollHeight - element.clientHeight - element.scrollTop;
+}
+
 /** The thing the user means to scroll: around the focus, else what is mid-screen, else the page. */
 export function scrollerFor(from: Element | null, x: number, y: number): Element | null {
   const middle = hit(innerWidth / 2, innerHeight / 2);
@@ -249,6 +256,11 @@ export class Scroller {
       }
     }
     return { x, y };
+  }
+
+  /** Whether anything is on its way to somewhere. */
+  isGliding(): boolean {
+    return this.glides.size > 0;
   }
 
   /** In pixels per second. Zero stops. */

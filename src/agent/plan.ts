@@ -1,12 +1,12 @@
 import {
   anywhere,
-  isAhead,
-  isVertical,
   diagonally,
   inCorner,
+  isAhead,
+  isVertical,
   next,
+  onTop,
   type Position,
-  rectNow,
 } from "../nav/move.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { center, contains, type Rect, toRect } from "../shared/geometry.ts";
@@ -19,6 +19,7 @@ import {
   isOnScreen,
   isPageScroller,
   pinnedAncestor,
+  roomIn,
   type Scroller,
   scrollerFor,
 } from "./scroll.ts";
@@ -26,6 +27,9 @@ import { type Chart, type Survey, type Surveyor } from "./survey.ts";
 
 /** Further than this past the edge of the screen, a vertical move reads on instead of jumping. */
 const JUMP_LIMIT = 0.55;
+
+/** With less than this part of the screen left to scroll, the page counts as over. */
+const END = 0.2;
 
 /**
  * Exclusive focus modes. Encoding them as a union makes invalid combinations (such as being both
@@ -132,7 +136,7 @@ export function stopAround({ stops, indexOf }: Chart, element: Element | null): 
   return index === -1 ? null : index;
 }
 
-/** Works out where a press leads, from the map of the page and what is really there. */
+/** Works out where a press leads, from what the page holds and what is really there. */
 export class Planner {
   private here!: Here;
   private readonly surveyor: Surveyor;
@@ -152,11 +156,6 @@ export class Planner {
   private get focus(): Element | null {
     const { state } = this.here;
     return state.mode === "none" ? null : state.element;
-  }
-
-  /** How far everything will have moved since the survey, once scrolling settles. */
-  shifts(): Position["shifts"] {
-    return this.surveyor.shifts((scroller) => this.scroller.goalOf(scroller));
   }
 
   private settled({ left, top, right, bottom }: Rect, element: Element | null): Rect {
@@ -212,27 +211,25 @@ export class Planner {
     }
     const index = stopAround(survey, whole ?? this.focus);
     const stop = index === null ? undefined : survey.stops[index];
-    const place = (index === null ? null : survey.map.places[index]) ?? null;
-    const shifts = this.shifts();
+    this.surveyor.place(survey);
+    const at = (index === null ? null : survey.layout.leaves[index]) ?? null;
     const open = this.opening(survey);
     const position: Position = {
-      map: survey.map,
-      at: place,
-      rect: place
-        ? rectNow(place, shifts)
-        : whole
-          ? this.settled(cardRect(whole), whole)
-          : here.rect,
+      layout: survey.layout,
+      at,
+      rect: at ? at.rect : whole ? this.settled(cardRect(whole), whole) : here.rect,
       lane: this.here.lane,
       screen: viewport(),
-      shifts,
       isOpen: (candidate) => open(candidate) !== undefined,
       withFloating: true,
     };
     const go = (to: number | null): Decision | null => {
       const card = to === null ? undefined : survey.stops[to];
+      const leaf = to === null ? undefined : survey.layout.leaves[to];
       const target = to === null ? undefined : open(to);
-      return card && target ? { type: "go", card, target } : null;
+      return card && leaf && target
+        ? { type: "go", card: { ...card, rect: leaf.rect }, target }
+        : null;
     };
     const aslant = this.decideAslant(dir, position, go);
     if (aslant) {
@@ -255,10 +252,20 @@ export class Planner {
     // Sideways, the row comes first, then the inside of the card, and only then the rest of the page.
     return (
       go(next(dir, position)) ??
-      (stop && !stop.isLoose ? this.within(dir, stop.element, this.focus) : null) ??
+      // A post that is a link as a whole is nowhere in particular among its own controls.
+      (stop && !stop.isLoose && !this.fills(position.rect)
+        ? this.within(dir, stop.element, this.focus)
+        : null) ??
       go(anywhere(dir, position)) ??
+      go(onTop(position)) ??
       this.toControl(dir) ?? { type: "bump" }
     );
+  }
+
+  /** Whether the control with focus is as large as the whole card. */
+  private fills(card: Rect): boolean {
+    const { control } = this.here;
+    return control !== null && contains(this.settled(control, this.focus), card);
   }
 
   /** Any control that way, for one inside something that is as a whole not that way. */
@@ -270,17 +277,18 @@ export class Planner {
     }
     const chart = this.surveyor.within(document.documentElement, () => this.here.survey.targets);
     const open = this.opening(chart);
-    const at = chart.map.places[chart.indexOf.get(focus) ?? -1] ?? null;
-    const found = anywhere(dir, {
-      map: chart.map,
+    this.surveyor.place(chart);
+    const at = chart.layout.leaves[chart.indexOf.get(focus) ?? -1] ?? null;
+    const position: Position = {
+      layout: chart.layout,
       at,
       rect: this.settled(rect, focus),
       lane: this.here.lane,
       screen: viewport(),
-      shifts: this.shifts(),
       isOpen: (stop) => open(stop) !== undefined,
       withFloating: true,
-    });
+    };
+    const found = anywhere(dir, position);
     const card = found === null ? undefined : chart.stops[found];
     const target = found === null ? undefined : open(found);
     if (!card || !target) {
@@ -307,8 +315,10 @@ export class Planner {
       return null;
     }
     const [vertical, sideways] = isVertical(dir) ? [dir, aside] : [aside, dir];
-    const inPage = { ...position, withFloating: isPinned };
-    const found = diagonally(vertical, sideways, position, inPage);
+    const found = diagonally(vertical, sideways, position, {
+      ...position,
+      withFloating: isPinned,
+    });
     const decision = found !== null && this.isNear(found, position, vertical) ? go(found) : null;
     return decision?.type === "go" ? { ...decision, isAslant: true } : null;
   }
@@ -332,8 +342,7 @@ export class Planner {
     if (decision.type !== "go") {
       return decision;
     }
-    const { element, rect } = decision.card;
-    const { left, right } = this.surveyor.rectOf(element, rect, this.shifts());
+    const { left, right } = decision.card.rect;
     const isAgainst =
       sideways === "right" ? right <= position.rect.left : left >= position.rect.right;
     if (isAgainst) {
@@ -345,13 +354,12 @@ export class Planner {
   }
 
   /** Whether a vertical move may go that far past the edge of the screen. */
-  private isNear(stop: number | null, { map, shifts }: Position, dir: Direction): boolean {
-    const leaf = stop === null ? undefined : map.places[stop];
-    if (!leaf) {
-      return false;
-    }
-    const box = rectNow(leaf, shifts);
-    return (dir === "down" ? box.top - innerHeight : -box.bottom) <= innerHeight * JUMP_LIMIT;
+  private isNear(stop: number | null, { layout }: Position, dir: Direction): boolean {
+    const box = (stop === null ? undefined : layout.leaves[stop])?.rect;
+    return (
+      box !== undefined &&
+      (dir === "down" ? box.top - innerHeight : -box.bottom) <= innerHeight * JUMP_LIMIT
+    );
   }
 
   private decideVertically(
@@ -373,12 +381,13 @@ export class Planner {
     ) {
       return { type: "scroll", scroller, y };
     }
-    const isNear = (to: number | null): boolean => this.isNear(to, position, dir);
-    const inPage = { ...position, withFloating: isPinned };
+    // What floats over the page is as good as in it once that has no more to move.
+    const hasEnded = scroller === null || roomIn(scroller, y) < innerHeight * END;
+    const inPage = { ...position, withFloating: isPinned || hasEnded };
     const beside = next(dir, inPage);
-    const other = isNear(beside) ? null : anywhere(dir, inPage);
-    const near = isNear(beside) ? beside : isNear(other) ? other : null;
-    if (near !== null) {
+    const isNear = this.isNear(beside, position, dir);
+    const near = isNear ? beside : anywhere(dir, inPage);
+    if (this.isNear(near, position, dir)) {
       return go(near) ?? { type: "bump" };
     }
     if (scroller) {
@@ -387,7 +396,8 @@ export class Planner {
       return { type: "scroll", scroller, y, intoPage: isPinned && isPageScroller(scroller) };
     }
     return (
-      go(beside ?? other ?? next(dir, position) ?? anywhere(dir, position)) ??
+      go(next(dir, position)) ??
+      go(anywhere(dir, position)) ??
       this.toControl(dir) ?? { type: "bump" }
     );
   }
@@ -407,18 +417,18 @@ export class Planner {
     const chart = this.surveyor.within(card, () =>
       this.here.survey.targets.filter(({ item }) => item !== card && cardHolds(card, item)),
     );
-    const { map, stops } = chart;
+    const { layout, stops } = chart;
+    this.surveyor.place(chart);
     const open = this.opening(chart);
     const index = stops.findIndex(({ main: { item, twins } }) =>
       [item, ...(twins ?? []).map((twin) => twin.item)].includes(focus),
     );
     const position: Position = {
-      map,
-      at: map.places[index] ?? null,
+      layout,
+      at: layout.leaves[index] ?? null,
       rect: this.settled(from, focus),
       lane: this.here.lane,
       screen: viewport(),
-      shifts: this.shifts(),
       isOpen: (stop) => stop !== index && open(stop) !== undefined,
       withFloating: true,
     };

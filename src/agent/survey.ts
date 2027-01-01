@@ -1,5 +1,12 @@
-import { buildMap, type Group, type NavMap, type Region } from "../nav/map.ts";
-import { type Shift } from "../nav/move.ts";
+import {
+  type Holder,
+  type Layout,
+  layOut,
+  type Outline,
+  type Part,
+  place,
+  visit,
+} from "../nav/layout.ts";
 import { type Rect, toRect } from "../shared/geometry.ts";
 import { type Card, findCards } from "./cards.ts";
 import { collect, type Target } from "./collect.ts";
@@ -12,6 +19,7 @@ import {
   isPageScroller,
   isStuckToScreen,
   pageScroll,
+  type Scroller,
   scrollsAlong,
 } from "./scroll.ts";
 
@@ -19,42 +27,26 @@ import {
 const REACH = 2;
 /** How far a page can scroll before what comes next might not have been surveyed. */
 const SLACK = 0.9;
-/** Off by more than this, a box is not where the survey says. */
-const DRIFT = 3;
 
-/** Some stops and the way they are laid out. */
+/** Some stops and what holds them. */
 export interface Chart {
   stops: Card[];
-  map: NavMap;
+  layout: Layout;
   /** Which stop an element is, by its card and by its main target. */
   indexOf: Map<Element, number>;
 }
 
-/** Everything about the page a press needs, read in one go and good until something changes. */
+/**
+ * What there is on the page, good until something changes. It says what things are, and never where:
+ * boxes are read when a press asks, which is quick, so scrolling makes none of it wrong.
+ */
 export interface Survey extends Chart {
   /** What has the page's attention, if not all of it. */
   scope: Element | null;
   targets: Target[];
 }
 
-/** What makes a part of the page move by itself. */
-interface Anchor {
-  element: Element;
-  region: Region;
-  /** The one it is in, and moves along with. */
-  outer: Region | null;
-  /** How far it was scrolled. */
-  left: number;
-  top: number;
-}
-
-/** Something that goes along with the page at times and stays at others. */
-interface Sticky {
-  element: Element;
-  box: Rect;
-}
-
-export type Goal = (scroller: Element) => { x: number; y: number };
+type Kind = Pick<Holder, "scrolls" | "stays" | "isPanel">;
 
 /** Where focus last was in each container, for coming back to it. */
 const lastIn = new WeakMap<Element, Element>();
@@ -75,14 +67,21 @@ export class Surveyor {
   private controls: Element | null = null;
   private popup: Element | null = null;
   private size = "";
-  private regionsAt = new Map<Element, Region | null>();
-  private anchors = new Map<Region, Anchor>();
-  private stickies: Sticky[] = [];
+  /** How what an element holds moves, for those that are more than a plain container. */
+  private kinds = new Map<Element, Kind>();
+  /** Which elements of those that can be stuck to the screen are. */
+  private stuck = new Map<Element, boolean>();
+  /** The top left corner of each box when it was surveyed. */
+  private corners = new Map<Element, { left: number; top: number }>();
   private inner = new Map<Element, Chart>();
+  /** How far everything that scrolls had scrolled. */
+  private scrolled = new Map<Element, { x: number; y: number }>();
   private page = { x: 0, y: 0 };
+  private readonly scroller: Scroller;
   private readonly observer = new MutationObserver((records) => this.note(records));
 
-  constructor() {
+  constructor(scroller: Scroller) {
+    this.scroller = scroller;
     for (const type of EVENTS) {
       document.addEventListener(type, () => this.forget(), true);
     }
@@ -101,20 +100,21 @@ export class Surveyor {
       controls === this.controls &&
       openPopup() === this.popup &&
       this.size === `${innerWidth} ${innerHeight}` &&
-      !this.hasStrayed() &&
-      this.stickies.every(({ element, box }) => {
-        const now = element.getBoundingClientRect();
-        const { x, y } = this.shiftOf(this.regionsAt.get(element) ?? null);
-        return Math.abs(now.top - box.top - y) + Math.abs(now.left - box.left - x) <= DRIFT;
-      })
+      !this.hasStrayed()
     );
   }
 
+  /** Whether anything has scrolled so far that what comes next was not looked at. */
   private hasStrayed(): boolean {
-    return [null, ...this.anchors.keys()].some((region) => {
-      const { x, y } = this.shiftOf(region);
-      return Math.abs(y) > innerHeight * SLACK || Math.abs(x) > innerWidth * SLACK;
-    });
+    const isFar = (now: { x: number; y: number }, then: { x: number; y: number }): boolean =>
+      Math.abs(now.y - then.y) > innerHeight * SLACK ||
+      Math.abs(now.x - then.x) > innerWidth * SLACK;
+    return (
+      isFar(pageScroll(), this.page) ||
+      [...this.scrolled].some(([element, then]) =>
+        isFar({ x: element.scrollLeft, y: element.scrollTop }, then),
+      )
+    );
   }
 
   private note(records: readonly MutationRecord[]): void {
@@ -134,7 +134,22 @@ export class Surveyor {
 
   /** The survey, taken again if need be. */
   current(controls: Element | null): Survey {
-    return this.last && this.holds(controls) ? this.last : this.take(controls);
+    if (!this.last || !this.holds(controls)) {
+      return this.take(controls);
+    }
+    if ([...this.stuck].some(([element, isStuck]) => isStuckToScreen(element) !== isStuck)) {
+      // The same things, but a bar came loose, or stopped going along with the page.
+      this.forgetMoves();
+      this.last = { ...this.last, ...this.chart(this.last.stops) };
+    }
+    return this.last;
+  }
+
+  private forgetMoves(): void {
+    this.kinds = new Map();
+    this.stuck = new Map();
+    this.inner = new Map();
+    this.scrolled = new Map();
   }
 
   private take(controls: Element | null): Survey {
@@ -149,10 +164,8 @@ export class Surveyor {
     this.controls = controls;
     this.popup = openPopup();
     this.size = `${innerWidth} ${innerHeight}`;
-    this.regionsAt = new Map();
-    this.anchors = new Map();
-    this.stickies = [];
-    this.inner = new Map();
+    this.forgetMoves();
+    this.corners = new Map();
     this.page = pageScroll();
     const scope = controls ?? openModal() ?? this.popup;
     const targets = collect({
@@ -163,32 +176,37 @@ export class Surveyor {
     });
     findPanels(controls ? [] : targets);
     const stops = controls ? targets.map(alone) : findCards(targets);
-    const chart = this.draw(stops);
-    this.last = { ...chart, scope, targets };
+    for (const element of [
+      ...targets.map(({ item }) => item),
+      ...stops.map((stop) => stop.element),
+    ]) {
+      const { left, top } = element.getBoundingClientRect();
+      this.corners.set(element, { left, top });
+    }
+    this.last = { ...this.chart(stops), scope, targets };
     return this.last;
   }
 
-  /** The map of some stops. */
-  private draw(stops: Card[]): Chart {
-    const outline: Group = { members: [] };
-    const groups = new Map<Element, Group>();
-    const groupAt = (element: Element | null): Group => {
+  /** Stops with what holds them, as the page has it. */
+  private chart(stops: Card[]): Chart {
+    const outline: Holder = { members: [] };
+    const holders = new Map<Element, Holder>();
+    const holderOf = (element: Element | null): Holder => {
       if (!element) {
         return outline;
       }
-      const known = groups.get(element);
+      const known = holders.get(element);
       if (known) {
         return known;
       }
-      const group: Group = { members: [] };
-      groups.set(element, group);
-      const region = this.regionOf(element);
-      const parent = parentOf(element);
-      if (region && this.anchors.get(region)?.element === element) {
-        group.region = region;
+      const kind = this.kindOf(element);
+      const holder: Holder = { members: [], ...kind };
+      if (kind.scrolls || kind.isPanel) {
+        holder.box = () => this.settled(element, toRect(element.getBoundingClientRect()));
       }
-      groupAt(parent).members.push(group);
-      return group;
+      holders.set(element, holder);
+      holderOf(parentOf(element)).members.push(holder);
+      return holder;
     };
     const indexOf = new Map<Element, number>();
     for (const [index, { main }] of stops.entries()) {
@@ -196,24 +214,30 @@ export class Surveyor {
     }
     for (const [index, { element }] of stops.entries()) {
       indexOf.set(element, index);
-      // A button that floats on its own is a region with nothing else in it.
-      const isRegion = this.regionAround(element)?.element === element;
-      groupAt(isRegion ? element : parentOf(element)).members.push(index);
+      // A button that floats on its own is all there is to what floats.
+      const isAlone = this.kindOf(element).stays;
+      const member: Outline = index;
+      holderOf(isAlone ? element : parentOf(element)).members.push(member);
     }
-    const map = buildMap(
-      stops.map(({ rect }) => rect),
-      outline,
-    );
-    return { stops, map, indexOf };
+    const layout = layOut(outline);
+    const elements = new Map([...holders].map(([element, holder]) => [holder, element]));
+    const recall = (part: Part): void => {
+      const element = part.holder && elements.get(part.holder);
+      const last = element && lastIn.get(element);
+      part.last = (last && layout.leaves[indexOf.get(last) ?? -1]) ?? null;
+      part.members.forEach(recall);
+    };
+    layout.roots.forEach(recall);
+    return { stops, layout, indexOf };
   }
 
-  /** What is inside a card, laid out in the same way. */
+  /** What is inside a card, in the same way. */
   within(card: Element, targets: () => Target[]): Chart {
     const known = this.inner.get(card);
     if (known) {
       return known;
     }
-    const chart = this.draw(targets().map(alone));
+    const chart = this.chart(targets().map(alone));
     this.inner.set(card, chart);
     return chart;
   }
@@ -222,6 +246,10 @@ export class Surveyor {
   visit(element: Element): void {
     for (const parent of ancestors(element)) {
       lastIn.set(parent, element);
+    }
+    const leaf = this.last?.layout.leaves[this.last.indexOf.get(element) ?? -1];
+    if (leaf) {
+      visit(leaf);
     }
   }
 
@@ -233,90 +261,50 @@ export class Surveyor {
 
   /** What lies over the page and stays there: bars, buttons in a corner. */
   floating(): Element[] {
-    return [...this.anchors.values()].flatMap(({ element, region }) =>
-      region.floats ? [element] : [],
-    );
+    return [...this.kinds].flatMap(([element, { stays }]) => (stays ? [element] : []));
   }
 
-  /** The part of the page an element moves with, itself included. */
-  private regionOf(element: Element): Region | null {
-    const known = this.regionsAt.get(element);
-    if (known !== undefined) {
+  private kindOf(element: Element): Kind {
+    const known = this.kinds.get(element);
+    if (known) {
       return known;
     }
-    const parent = parentOf(element);
-    const outer = parent ? this.regionOf(parent) : null;
-    const region = this.regionFrom(element, outer);
-    if (region) {
-      this.anchors.set(region, {
-        element,
-        region,
-        outer: region.floats ? region : outer,
-        left: element.scrollLeft,
-        top: element.scrollTop,
-      });
-    }
-    this.regionsAt.set(element, region ?? outer);
-    return region ?? outer;
-  }
-
-  /** What a box moves with. A list that scrolls moves its items, but stays where it is itself. */
-  private regionAround(element: Element): Anchor | null {
-    const region = this.regionOf(element);
-    const anchor = region && this.anchors.get(region);
-    if (anchor?.element === element && !region?.floats) {
-      return (anchor.outer && this.anchors.get(anchor.outer)) ?? null;
-    }
-    return anchor ?? null;
-  }
-
-  private regionFrom(element: Element, outer: Region | null): Region | null {
     const style = getComputedStyle(element);
-    const { position } = style;
-    const box = (): Rect => toRect(element.getBoundingClientRect());
-    if (position === "fixed" || position === "sticky") {
-      this.stickies.push({ element, box: box() });
+    const isStuck = isStuckToScreen(element, style);
+    if (style.position === "sticky") {
+      this.stuck.set(element, isStuck);
     }
-    const isFloating =
-      isStuckToScreen(element, style) && !(this.page.y === 0 && isTopBar(element, position));
-    const scrolls = isPageScroller(element) ? null : scrollsAlong(element, style);
-    // Where the page does not scroll, it makes no difference that something would stay.
-    const stays = isFloating && !(isKnownPanel(element) && !canPageScroll());
-    if (stays) {
-      return {
-        box: box(),
-        floats: true,
-        isPanel: isKnownPanel(element),
-        ...(scrolls ? { scrolls } : {}),
-      };
+    const isPanel = isKnownPanel(element);
+    const kind: Kind = {
+      isPanel,
+      // Where the page does not scroll, it makes no difference that a panel would stay.
+      stays: isStuck && !(isPanel && !canPageScroll()),
+      scrolls: (isPageScroller(element) ? null : scrollsAlong(element, style)) ?? undefined,
+    };
+    if (kind.scrolls) {
+      this.scrolled.set(element, { x: element.scrollLeft, y: element.scrollTop });
     }
-    if (isKnownPanel(element)) {
-      return { box: box(), covers: true, outer, ...(scrolls ? { scrolls } : {}) };
-    }
-    return scrolls ? { box: box(), scrolls } : null;
+    this.kinds.set(element, kind);
+    return kind;
   }
 
-  /** How far a region has moved since the survey. With a goal, how far it will have once it rests. */
-  private shiftOf(region: Region | null, goal: Goal = scrollOf): Shift {
-    const anchor = region && this.anchors.get(region);
-    if (!anchor) {
-      const { x, y } = pageScroll(goal);
-      return { x: this.page.x - x, y: this.page.y - y };
-    }
-    const at = goal(anchor.element);
-    const outer = anchor.outer === region ? { x: 0, y: 0 } : this.shiftOf(anchor.outer, goal);
-    return { x: outer.x + anchor.left - at.x, y: outer.y + anchor.top - at.y };
+  /** A box where it will be once scrolling settles. What something scrolls in itself does not move it. */
+  private settled(element: Element, rect: Rect): Rect {
+    const from = isStuckToScreen(element) ? null : parentOf(element);
+    const { x, y } = from ? this.scroller.pendingFor(from) : { x: 0, y: 0 };
+    return {
+      left: rect.left - x,
+      top: rect.top - y,
+      right: rect.right - x,
+      bottom: rect.bottom - y,
+    };
   }
 
-  shifts(goal?: Goal): Map<Region | null, Shift> {
-    return new Map(
-      [null, ...this.anchors.keys()].map((region) => [region, this.shiftOf(region, goal)]),
-    );
-  }
-
-  /** A surveyed box where it is now. */
-  rectOf(element: Element, rect: Rect, shifts: ReadonlyMap<Region | null, Shift>): Rect {
-    const { x, y } = shifts.get(this.regionAround(element)?.region ?? null) ?? { x: 0, y: 0 };
+  /** A surveyed box where it is now. Changes of size are changes of the page, and mean a new survey. */
+  rectOf(element: Element, rect: Rect): Rect {
+    const then = this.corners.get(element);
+    const now = element.getBoundingClientRect();
+    const [x, y] = then ? [now.left - then.left, now.top - then.top] : [0, 0];
     return {
       left: rect.left + x,
       top: rect.top + y,
@@ -324,16 +312,19 @@ export class Surveyor {
       bottom: rect.bottom + y,
     };
   }
-}
 
-/** Before any scrolling, a bar at the top is simply what the page begins with. */
-function isTopBar(element: Element, position: string): boolean {
-  const { top, bottom } = element.getBoundingClientRect();
-  return position === "sticky" ? bottom < innerHeight : top <= 0 && bottom < innerHeight * 0.3;
-}
-
-function scrollOf(element: Element): { x: number; y: number } {
-  return { x: element.scrollLeft, y: element.scrollTop };
+  /** Puts everything in a chart where it will be once scrolling settles. */
+  place({ stops, layout }: Chart): void {
+    const isMoving = this.scroller.isGliding();
+    place(layout, (index) => {
+      const stop = stops[index];
+      if (!stop) {
+        throw new Error(`There is no stop ${index}`);
+      }
+      const rect = this.rectOf(stop.element, stop.rect);
+      return isMoving ? this.settled(stop.element, rect) : rect;
+    });
+  }
 }
 
 function alone(target: Target): Card {

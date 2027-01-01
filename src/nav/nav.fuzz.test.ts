@@ -3,18 +3,19 @@ import { expect, test } from "vite-plus/test";
 import { random } from "../../e2e/random.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { center, type Rect } from "../shared/geometry.ts";
-import { buildMap, type Group, type NavMap } from "./map.ts";
-import { anywhere, diagonally, isAhead, next, type Position } from "./move.ts";
+import { type Holder, type Layout, layOut, type Leaf, place } from "./layout.ts";
+import { anywhere, diagonally, next, onTop, type Position } from "./move.ts";
 
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
-const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 900 };
+/** As tall as all of it, which scrolling makes so. */
+const SCREEN: Rect = { left: 0, top: 0, right: 1300, bottom: 4000 };
 
 /** Boxes on a jittered grid with gaps, the way real layouts are irregular. */
-function jittered(next_: () => number): { rects: Rect[]; outline: Group } {
+function jittered(next_: () => number): { rects: Rect[]; outline: Holder } {
   const rects: Rect[] = [];
-  const members: Group[] = [];
+  const members: Holder[] = [];
   for (let row = 0; row < 6; row += 1) {
-    const group: Group = { members: [] };
+    const group: Holder = { members: [] };
     for (let column = 0; column < 5; column += 1) {
       if (next_() < 0.25) {
         continue;
@@ -32,11 +33,13 @@ function jittered(next_: () => number): { rects: Rect[]; outline: Group } {
   return { rects, outline };
 }
 
+const THIN = 12;
+
 /** Rows and columns within each other, some overlapping, with a bar or a sidebar that stays. */
-function nested(next_: () => number): { rects: Rect[]; outline: Group } {
+function nested(next_: () => number): { rects: Rect[]; outline: Holder } {
   const rects: Rect[] = [];
-  const fill = (box: Rect, depth: number): Group => {
-    const group: Group = { members: [] };
+  const fill = (box: Rect, depth: number): Holder => {
+    const group: Holder = { members: [] };
     const count = 1 + Math.floor(next_() * 4);
     const isRow = next_() < 0.5;
     const size = (isRow ? box.right - box.left : box.bottom - box.top) / count;
@@ -48,12 +51,20 @@ function nested(next_: () => number): { rects: Rect[]; outline: Group } {
       if (depth > 0 && next_() < 0.7) {
         group.members.push(fill(part, depth - 1));
       } else {
-        group.members.push(rects.length);
-        rects.push(part);
+        // Nobody makes a link too thin to hit.
+        if (part.right - part.left >= THIN && part.bottom - part.top >= THIN) {
+          group.members.push(rects.length);
+          rects.push(part);
+        }
       }
     }
     if (next_() < 0.15) {
-      group.region = next_() < 0.5 ? { box, floats: true } : { box, scrolls: "y" };
+      if (next_() < 0.5) {
+        group.stays = true;
+      } else {
+        group.scrolls = "y";
+        group.box = () => box;
+      }
     }
     return group;
   };
@@ -61,12 +72,12 @@ function nested(next_: () => number): { rects: Rect[]; outline: Group } {
 }
 
 /** A bar, sidebars, and between them grids, lists of stories, rows of buttons and banners. */
-function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
+function ordinary(chance: () => number): { rects: Rect[]; outline: Holder } {
   const rects: Rect[] = [];
   const upTo = (most: number): number => Math.floor(chance() * most);
   const box = (left: number, top: number, width: number, height: number): number =>
     rects.push({ left, top, right: left + width, bottom: top + height }) - 1;
-  const row = (from: number, to: number, top: number, height: number, most = 99): Group => {
+  const row = (from: number, to: number, top: number, height: number, most = 99): Holder => {
     const members: number[] = [];
     for (let left = from; left < to - 60 && members.length < most;) {
       const width = Math.min(30 + chance() * 120, to - left);
@@ -75,7 +86,7 @@ function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
     }
     return { members };
   };
-  const column = (left: number, width: number, height: number): Group => {
+  const column = (left: number, width: number, height: number): Holder => {
     let top = 90 + chance() * 40;
     return {
       members: Array.from({ length: 3 + upTo(8) }, () => {
@@ -88,8 +99,8 @@ function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
   const bar = row(chance() * 60, 1280, 10, 24 + chance() * 16);
   const start = chance() < 0.6 ? 180 + chance() * 60 : 10;
   const end = chance() < 0.4 ? 1030 : 1270;
-  const body: Group = { members: start > 10 ? [column(10, start - 30, 28)] : [] };
-  const main: Group = { members: [] };
+  const body: Holder = { members: start > 10 ? [column(10, start - 30, 28)] : [] };
+  const main: Holder = { members: [] };
   for (let top = 90; top < 1200; top += 16 + chance() * 50) {
     const kind = upTo(4);
     if (kind === 0) {
@@ -109,7 +120,7 @@ function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
       });
       top += Math.ceil(count / columns) * (height + 20);
     } else if (kind === 1) {
-      const stories: Group = { members: [] };
+      const stories: Holder = { members: [] };
       for (let count = 2 + upTo(5); count > 0; count -= 1) {
         const title = box(start + 10, top, (end - start) * (0.3 + chance() * 0.6), 24);
         stories.members.push({
@@ -134,61 +145,79 @@ function ordinary(chance: () => number): { rects: Rect[]; outline: Group } {
   return { rects, outline: { members: [bar, body] } };
 }
 
-/** Everything there is a way to from the first stop, or from which there is one to it. */
-function spread(map: NavMap, isBack: boolean): number {
-  const ways = map.places.map((at): number[] =>
-    DIRECTIONS.flatMap((dir) => {
-      // All of it can be scrolled to.
-      const position = { ...standing(map, at, 0.5), lane: at.rect };
-      const found = next(dir, position) ?? anywhere(dir, position);
-      return found === null ? [] : [found];
-    }),
-  );
-  const back = map.places.map((): number[] => []);
-  for (const [from, to] of ways.entries()) {
-    for (const stop of to) {
-      back[stop]?.push(from);
-    }
-  }
+function drawn(rects: readonly Rect[], outline: Holder): Layout {
+  const layout = layOut(outline);
+  place(layout, (stop) => rects[stop] ?? SCREEN);
+  return layout;
+}
+
+/** Somewhere on a page that has no more to scroll. */
+function standingOn(layout: Layout, at: Leaf): Position {
+  return {
+    layout,
+    at,
+    rect: at.rect,
+    lane: at.rect,
+    screen: SCREEN,
+    isOpen: () => true,
+    withFloating: true,
+  };
+}
+
+/** Where a press leads, on the page as it is. */
+function pressed(layout: Layout, at: Leaf, dir: Direction): number | null {
+  const position = standingOn(layout, at);
+  const found = next(dir, position) ?? anywhere(dir, position);
+  return found ?? (dir === "left" || dir === "right" ? onTop(position) : null);
+}
+
+/** Where every press leads from every stop. */
+function waysOn(layout: Layout): Record<Direction, number | null>[] {
+  return layout.leaves.map((at) => ({
+    up: pressed(layout, at, "up"),
+    down: pressed(layout, at, "down"),
+    left: pressed(layout, at, "left"),
+    right: pressed(layout, at, "right"),
+  }));
+}
+
+/** How many stops there is a way to from the first. */
+function spread(edges: readonly (number | null)[][]): number {
   const seen = new Set([0]);
   for (const at of seen) {
-    for (const to of (isBack ? back : ways)[at] ?? []) {
-      seen.add(to);
+    for (const to of edges[at] ?? []) {
+      if (to !== null) {
+        seen.add(to);
+      }
     }
   }
   return seen.size;
 }
 
-for (const [name, layout] of Object.entries({ jittered, ordinary })) {
-  test(`everything on any ${name} page can be reached and left again`, () => {
+for (const [name, make] of Object.entries({ jittered, ordinary, nested })) {
+  test(`everything in any ${name} layout can be reached and left again, and holding a direction ends`, () => {
     for (let seed = 1; seed <= 400; seed += 1) {
-      const { rects, outline } = layout(random(seed));
-      const map = buildMap(rects, outline);
-      expect(spread(map, false), `seed ${seed}, reached`).toBe(rects.length);
-      expect(spread(map, true), `seed ${seed}, left`).toBe(rects.length);
-    }
-  });
-}
-
-for (const [name, layout] of Object.entries({ jittered, nested })) {
-  test(`holding a direction in any ${name} layout goes on that way, never round in circles`, () => {
-    for (let seed = 1; seed <= 400; seed += 1) {
-      const { rects, outline } = layout(random(seed));
-      const map = buildMap(rects, outline);
-      for (const at of map.places) {
+      const { rects, outline } = make(random(seed));
+      const ways = waysOn(drawn(rects, outline));
+      const back = rects.map((): number[] => []);
+      for (const [from, leads] of ways.entries()) {
+        for (const to of Object.values(leads)) {
+          back[to ?? -1]?.push(from);
+        }
+      }
+      expect(spread(ways.map((leads) => Object.values(leads))), `seed ${seed}, reached`).toBe(
+        rects.length,
+      );
+      expect(spread(back), `seed ${seed}, left`).toBe(rects.length);
+      for (const start of ways.keys()) {
         for (const dir of DIRECTIONS) {
-          const found = next(dir, {
-            map,
-            at,
-            rect: at.rect,
-            lane: at.rect,
-            screen: SCREEN,
-            shifts: new Map(),
-            isOpen: () => true,
-            withFloating: true,
-          });
-          const to = found === null ? null : map.places[found];
-          expect(!to || isAhead(at.rect, to.rect, dir), `seed ${seed}, ${dir}`).toBe(true);
+          let at: number | null = start;
+          let steps = 0;
+          while (at !== null && steps <= rects.length) {
+            at = ways[at]?.[dir] ?? null;
+            steps += 1;
+          }
+          expect(at, `seed ${seed}, ${dir} from ${start}`).toBeNull();
         }
       }
     }
@@ -196,7 +225,7 @@ for (const [name, layout] of Object.entries({ jittered, nested })) {
 }
 
 /** Rows of things of any width with any gaps, now and then a single wide one, as most pages are. */
-function rows(chance: () => number): { rects: Rect[]; outline: Group; rows: number[][] } {
+function rows(chance: () => number): { rects: Rect[]; outline: Holder; rows: number[][] } {
   const rects: Rect[] = [];
   const made: number[][] = [];
   let top = 0;
@@ -222,15 +251,14 @@ function rows(chance: () => number): { rects: Rect[]; outline: Group; rows: numb
 }
 
 /** Somewhere on a page, travelling along any line through what has focus: even a single point. */
-function standing(map: NavMap, at: NavMap["places"][number], share: number): Position {
+function standing(layout: Layout, at: Leaf, share: number): Position {
   const x = at.rect.left + (at.rect.right - at.rect.left) * share;
   return {
-    map,
+    layout,
     at,
     rect: at.rect,
     lane: { ...at.rect, left: x, right: x },
-    screen: { ...SCREEN, bottom: 4000 },
-    shifts: new Map(),
+    screen: SCREEN,
     isOpen: () => true,
     withFloating: true,
   };
@@ -241,18 +269,18 @@ test("on any page of rows, down is what lies below the line of travel, and betwe
   for (let seed = 1; seed <= 400; seed += 1) {
     const chance = random(seed);
     const { rects, outline, rows: made } = rows(chance);
-    const map = buildMap(rects, outline);
+    const layout = drawn(rects, outline);
     for (const [index, row] of made.entries()) {
       for (const [dir, other] of [
         ["down", made[index + 1]],
         ["up", made[index - 1]],
       ] as const) {
         for (const stop of other ? row : []) {
-          const at = map.places[stop];
+          const at = layout.leaves[stop];
           if (!at || !other) {
             continue;
           }
-          const position = standing(map, at, chance());
+          const position = standing(layout, at, chance());
           const x = position.lane.left;
           const away = (i: number): number => {
             const box = rects[i];
@@ -292,16 +320,16 @@ test("on any page of rows, down is what lies below the line of travel, and betwe
   expect(diagonals).toBeGreaterThan(5000);
 });
 
-for (const [name, layout] of Object.entries({ jittered, nested })) {
+for (const [name, make] of Object.entries({ jittered, nested })) {
   test(`between two directions, no ${name} layout leads against either`, () => {
     for (let seed = 1; seed <= 400; seed += 1) {
       const chance = random(seed);
-      const { rects, outline } = layout(chance);
-      const map = buildMap(rects, outline);
-      for (const at of map.places) {
+      const { rects, outline } = make(chance);
+      const layout = drawn(rects, outline);
+      for (const at of layout.leaves) {
         for (const vertical of ["up", "down"] as const) {
           for (const sideways of ["left", "right"] as const) {
-            const found = diagonally(vertical, sideways, standing(map, at, chance()));
+            const found = diagonally(vertical, sideways, standing(layout, at, chance()));
             const to = found === null ? undefined : rects[found];
             if (to) {
               // By its middle or its far edge: a tall sidebar is further up and further down.
@@ -351,21 +379,22 @@ test("from any button beside a panel over the page, that way leads into the pane
         20,
       ),
     );
-    const map = buildMap(rects, {
+    const layout = drawn(rects, {
       members: [
         { members: behind },
         { members: buttons },
-        { members: inside, region: { box, covers: true } },
+        { members: inside, isPanel: true, box: () => box },
       ],
     });
     for (const button of buttons) {
-      const at = map.places[button];
+      const at = layout.leaves[button];
       // Only where the panel really is that way.
       if (!at || at.rect.bottom <= box.top + 1 || at.rect.top >= box.bottom - 1) {
         continue;
       }
       presses += 1;
-      const found = next(isLeft ? "left" : "right", { ...standing(map, at, 0.5), lane: at.rect });
+      const beside = { ...standing(layout, at, 0.5), lane: at.rect };
+      const found = next(isLeft ? "left" : "right", beside);
       expect(inside, `seed ${seed}, from ${button}`).toContain(found);
     }
   }

@@ -1,4 +1,4 @@
-import { unite } from "../nav/map.ts";
+import { unite } from "../nav/layout.ts";
 import { area, type Rect, toRect } from "../shared/geometry.ts";
 import { type Card } from "./cards.ts";
 import { type Target, WIDGET } from "./collect.ts";

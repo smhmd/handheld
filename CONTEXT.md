@@ -30,13 +30,13 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Opened post**: the post a page is about, known by its time linking to the page itself. Opening it again would do nothing, so its parts are stops of their own, and focus starts on its video.
 
-**Map**: every stop on the page as a box, with what it is in and what it lies on. Drawn from a **survey**, the one reading of the page it stands on.
+**Survey**: what there is to go to on the page, and what holds what. It says nothing of where things are: boxes are read when a press asks.
 
-**Region**: a part of the page that moves by itself: a shelf that scrolls sideways, a panel, a header that stays.
+**Next row**: the first row that way with something in the way in it. A press lands in it and nowhere further. In the way is what lies on the lane or under the focus, and every row of the list someone is in. _Avoid_: map, neighbour.
 
-**Surface**: what a stop lies on: the page, or something laid over it, such as a panel, a dialog or a bar that stays.
+**List**: the innermost container with more than one line of stops in it.
 
-**List**: the innermost container with more than one line of stops in it. Going up or down, none of its rows is passed.
+**Floating**: staying on screen while the page scrolls: a header, a bar, a button in a corner. Up and down, it comes after the page.
 
 **Aslant**: with the left stick held between two directions: to the next row, and there one over on that side. The stick has eight directions, the D-pad four.
 

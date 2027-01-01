@@ -22,6 +22,7 @@ import { SITES } from "./sites.ts";
  *                                    meant as one of four directions
  *   vpx e2e/bench/run.ts --only github    pages whose name contains this
  *   vpx e2e/bench/run.ts --thorough       three times as many trips
+ *   vpx e2e/bench/run.ts --seeds 51,52    other trips, for a verdict on what was chosen by the usual ones
  *   vpx e2e/bench/run.ts --profile        also what each function costs per press
  *
  * Every trip, press by press, is in .temp/bench/result-<version>.json.
@@ -35,7 +36,9 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const VIEWPORT = { width: 1280, height: 800 };
 const TRIPS = 24;
 /** One round of trips tells versions apart. More rounds are for close calls and for the record. */
-const SEEDS = process.argv.includes("--thorough") ? [1, 2, 3] : [1];
+const SEEDS =
+  option("seeds")?.split(",").map(Number) ??
+  (process.argv.includes("--thorough") ? [1, 2, 3] : [1]);
 /** Pages at once, with room left so that timings stay comparable. */
 const AT_ONCE = Math.max(2, Math.floor(os.availableParallelism() * 0.6));
 /** A page that takes longer than this is reported rather than waited for. */
