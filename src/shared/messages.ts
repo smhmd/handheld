@@ -189,8 +189,20 @@ export interface PadSession {
   hasCursor: boolean;
 }
 
+/** The page the controller is for. */
+export interface Front {
+  tabId: number;
+  /** Extensions cannot run there. */
+  isRestricted: boolean;
+}
+
+/** The line between a page and whoever reads the controller. */
+export const PORT = "pad";
+
 /** Everything a page sends to the service worker, with its answer. */
 export interface Requests {
+  /** Makes sure that somebody reads the controller. */
+  reader: { request: object; reply: boolean };
   hello: { request: object; reply: PadSession };
   /** The cursor was turned on or off. It stays on from tab to tab and page to page. */
   cursor: { request: { on: boolean }; reply: void };
@@ -226,13 +238,14 @@ export type Push =
 
 export interface OffscreenPush {
   to: "offscreen";
-  type: "rescue";
-  on: boolean;
+  front: Front | null;
   /** Storage cannot be read there. */
-  settings?: Pick<Settings, "deadzone" | "swapConfirm" | "holdTime">;
+  settings: Settings;
 }
 
-export type OffscreenReport = { to: "worker"; type: "rescue-action"; action: TabAction };
+export type OffscreenReport =
+  | { to: "worker"; type: "rescue-action"; action: TabAction }
+  | { to: "worker"; type: "reader-started" };
 
 /** Resolves to null when the worker is gone, which happens after the extension is reloaded. */
 export async function ask<T extends RequestType>(

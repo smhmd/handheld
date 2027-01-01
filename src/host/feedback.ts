@@ -18,6 +18,15 @@ const TONES: Record<Cue, { from: number; to: number; length: number; gain: numbe
   open: { from: 440, to: 660, length: 0.1, gain: 0.045 },
 };
 
+/** Empty where the site keeps controllers from its pages. */
+function readPads(): (Gamepad | null)[] {
+  try {
+    return navigator.getGamepads();
+  } catch {
+    return [];
+  }
+}
+
 /** Optional rumble and sound. Both are too subtle to notice missing, so failures are ignored. */
 export class Feedback {
   private audio: AudioContext | null = null;
@@ -25,7 +34,7 @@ export class Feedback {
   play(cue: Cue, settings: Settings, padIndex: number): void {
     if (settings.haptics) {
       const { duration, weak, strong } = RUMBLE[cue];
-      const pad = navigator.getGamepads()[padIndex];
+      const pad = readPads()[padIndex];
       pad?.vibrationActuator
         ?.playEffect("dual-rumble", { duration, weakMagnitude: weak, strongMagnitude: strong })
         .catch(() => null);

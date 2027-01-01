@@ -1,6 +1,5 @@
 import { type Page } from "@playwright/test";
 
-import { CARRY_OVER_MS } from "../src/pad/reader.ts";
 import { expect, test } from "./extension.ts";
 import { type FakePad } from "./pad.ts";
 
@@ -102,7 +101,7 @@ test.describe("sharing the page", () => {
       `<!doctype html><title>0</title><button onclick="document.title = Number(document.title) + 1">Go</button>`,
     );
     // Long after the page appeared, when a held button no longer counts as left over from the last.
-    await page.waitForTimeout(CARRY_OVER_MS * 2);
+    await page.waitForTimeout(500);
     const pad = await connectPad(page, ["a"]);
     await expect.poll(() => pad.ring()).not.toBeNull();
     await pad.up("a");

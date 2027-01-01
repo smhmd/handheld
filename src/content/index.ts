@@ -1,6 +1,7 @@
 import { Agent } from "../agent/agent.ts";
 import { connectFrames } from "../agent/frames.ts";
 import { Host } from "../host/host.ts";
+import { Link } from "../host/link.ts";
 import { ask, type AgentEvent, type Push } from "../shared/messages.ts";
 import { loadSettings, onSettingsChange } from "../shared/settings.ts";
 
@@ -85,11 +86,12 @@ function startTopFrame(): void {
   });
   onOtherInput((input) => host?.yieldTo(input));
 
+  const link = new Link();
   let creating: Promise<Host> | null = null;
   const create = async (): Promise<Host> => {
     const settings = await loadSettings();
     const agent = new Agent((event) => host?.onAgentEvent(0, event));
-    const created = new Host({ agent, settings, startPage: isStartPage });
+    const created = new Host({ agent, link, settings, startPage: isStartPage });
     host = created;
     if (native) {
       created.onNativePad();
@@ -104,30 +106,20 @@ function startTopFrame(): void {
     });
     return creating;
   };
-  const hasConnectedPad = (): boolean => {
-    try {
-      return navigator.getGamepads().some((pad) => pad?.connected === true);
-    } catch {
-      return false;
-    }
+  // Until something is pressed, there is nothing to set up.
+  link.onPads = () => {
+    const isUsed = link.news.some((pads) =>
+      pads.some(({ buttons }) => buttons.some(({ pressed }) => pressed)),
+    );
+    void ensureHost().then((created) => {
+      const [pad] = link.pads;
+      if (isUsed && pad) {
+        created.onPadConnected(pad.id);
+      }
+      link.onPads();
+    });
   };
-  // Until there is a pad, or one was in use on the page before, there is nothing to set up.
-  addEventListener(
-    "gamepadconnected",
-    (event) => {
-      const gamepad = "gamepad" in event ? event.gamepad : null;
-      const wasActive =
-        gamepad !== null &&
-        (gamepad.buttons.some((button) => button.pressed) ||
-          gamepad.axes.some((axis) => Math.abs(axis) > 0.5));
-      void ensureHost().then((created) => {
-        if (wasActive && !document.hidden) {
-          created.onPadConnected(gamepad.id);
-        }
-      });
-    },
-    { once: true },
-  );
+  link.connect();
 
   /** Carries on from another page or tab, with whichever input was in use there. */
   const resume = async (): Promise<void> => {
@@ -139,9 +131,6 @@ function startTopFrame(): void {
       (await ensureHost()).resume(session);
     } else {
       host?.yieldTo("pointer");
-      if (!creating && hasConnectedPad()) {
-        void ensureHost();
-      }
     }
   };
   document.addEventListener("visibilitychange", () => void resume());

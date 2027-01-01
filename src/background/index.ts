@@ -4,9 +4,11 @@ import {
   type Push,
   type Request,
 } from "../shared/messages.ts";
+import { loadSettings, onSettingsChange } from "../shared/settings.ts";
+import { findFront, frontTab, isRestricted, onFrontChange } from "./front.ts";
 import { find, readLibrary } from "./library.ts";
 import { copyLog, logStatus, pushLog, startLog, stopLog } from "./log.ts";
-import { releaseOffscreen, acquireOffscreen } from "./offscreen.ts";
+import { openReader, tellReader } from "./offscreen.ts";
 import { runTabAction } from "./tabs.ts";
 
 type Sender = chrome.runtime.MessageSender;
@@ -48,6 +50,9 @@ async function readSession(): Promise<PadSession> {
 async function answer(message: Request, { tab, frameId = 0 }: Sender): Promise<unknown> {
   const tabId = tab?.id;
   switch (message.type) {
+    case "reader":
+      await openReader();
+      return !IS_FIREFOX;
     case "hello":
       return readSession();
     case "cursor":
@@ -126,6 +131,10 @@ chrome.runtime.onMessage.addListener(
       void rescue(message.action);
       return false;
     }
+    if (message.type === "reader-started") {
+      updateFront();
+      return false;
+    }
     answer(message, sender).then(reply, () => reply(null));
     return true;
   },
@@ -134,19 +143,8 @@ chrome.runtime.onMessage.addListener(
 // Rescue: browser pages and the store do not allow content scripts, so a controller would be
 // stuck there.
 
-function isRestricted(url: string): boolean {
-  return (
-    (!/^(https?|file|about|data|blob):/.test(url) && !url.startsWith(chrome.runtime.getURL(""))) ||
-    /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/.test(url)
-  );
-}
-
 async function rescue(action: Parameters<typeof runTabAction>[0]): Promise<void> {
-  const window = await chrome.windows.getLastFocused({ populate: true });
-  if (!window.focused) {
-    return;
-  }
-  const tab = window.tabs?.find(({ active }) => active);
+  const tab = await frontTab();
   if (!tab || !isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
     // Its own page reads the pad by now, and would do the same once more.
     return;
@@ -159,20 +157,14 @@ async function rescue(action: Parameters<typeof runTabAction>[0]): Promise<void>
   await runTabAction(action, tab);
 }
 
-async function applyRescue(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (tab && isRestricted(tab.pendingUrl ?? tab.url ?? "")) {
-    await acquireOffscreen({ to: "offscreen", type: "rescue", on: true });
-  } else {
-    await releaseOffscreen();
-  }
-}
+let telling = Promise.resolve();
 
-let rescueQueue = Promise.resolve();
-
-/** One at a time, or switching tabs quickly could leave it in the state of an earlier tab. */
-function updateRescue(): void {
-  rescueQueue = rescueQueue.then(applyRescue).catch(() => {});
+/** One at a time and in order, or the reader could be left with an earlier answer. */
+function updateFront(): void {
+  telling = telling
+    .then(openReader)
+    .then(async () => tellReader(await findFront(), await loadSettings()))
+    .catch(() => {});
 }
 
 /** Re-injects content scripts into already-open tabs after an install or extension reload. */
@@ -196,19 +188,13 @@ async function reinjectOpenTabs(): Promise<void> {
   );
 }
 
-// Chrome opens on its own new tab page, so this has to work before any website has.
-chrome.runtime.onStartup.addListener(() => updateRescue());
+chrome.runtime.onStartup.addListener(() => void openReader());
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") {
     void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   }
-  updateRescue();
   void reinjectOpenTabs();
 });
-chrome.tabs.onActivated.addListener(() => updateRescue());
-chrome.windows.onFocusChanged.addListener(() => updateRescue());
-chrome.tabs.onUpdated.addListener((_tabId, { url }, { active }) => {
-  if (url !== undefined && active) {
-    updateRescue();
-  }
-});
+onFrontChange(updateFront);
+onSettingsChange(updateFront);
+void openReader();

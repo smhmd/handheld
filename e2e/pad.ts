@@ -1,7 +1,7 @@
 import { type BrowserContext, type CDPSession, type Page } from "@playwright/test";
 
 import { BUTTONS, type Button } from "../src/pad/buttons.ts";
-import { CARRY_OVER_MS } from "../src/pad/reader.ts";
+import { type Reader } from "./reader.ts";
 
 export interface Box {
   x: number;
@@ -18,58 +18,75 @@ const RING = `() => {
   return { x, y, width, height };
 }`;
 
-/** Resolves once the present state has been read and acted on, however slow the machine is. */
-const SEEN = `new Promise((done) => {
-  let reads = 0;
-  (globalThis.padReads ??= []).push(() => { reads += 1; if (reads === 3) done(); return reads === 3; });
+/** Resolves once the present state has been read, and read once more. */
+const READ = `new Promise((done) => {
+  let count = 0;
+  globalThis.reads.push(() => { count += 1; if (count === 2) done(); return count === 2; });
+  setTimeout(done, 1500);
+})`;
+
+/** And once the page has acted on it and drawn the result. */
+const DRAWN = `new Promise((done) => {
+  let frames = 0;
+  const next = () => { frames += 1; frames === 3 ? done() : requestAnimationFrame(next); };
+  requestAnimationFrame(next);
   setTimeout(done, 1500);
 })`;
 
 /**
- * A fake controller. It replaces `getGamepads` only in the extension's own world, where the page
- * cannot see it, so the extension under test is exactly what ships.
+ * A fake controller, in place of the real ones where Handheld reads them. What looks at a page here
+ * does it from the extension's own world, so the extension under test is exactly what ships.
  */
 export class FakePad {
   private readonly cdp: CDPSession;
+  private readonly reader: Reader;
   private readonly held = new Set<Button>();
   private axes = [0, 0, 0, 0];
   private readonly triggers = { lt: 0, rt: 0 };
   /** The extension's execution context in the top frame. It changes with every navigation. */
   private world: number | null = null;
+  /** Our own pages draw the controller, so they have to see it too. */
+  private isOurs = false;
   id = "Xbox 360 Controller (XInput STANDARD GAMEPAD)";
 
-  private constructor(cdp: CDPSession) {
+  private constructor(cdp: CDPSession, reader: Reader) {
     this.cdp = cdp;
+    this.reader = reader;
   }
 
   /** `held`: buttons down as it connects. Browsers only show a controller once one is pressed. */
-  static async connect(context: BrowserContext, page: Page, held: Button[] = []): Promise<FakePad> {
+  static async connect(
+    context: BrowserContext,
+    reader: Reader,
+    page: Page,
+    held: Button[] = [],
+  ): Promise<FakePad> {
     const cdp = await context.newCDPSession(page);
-    const pad = new FakePad(cdp);
+    const pad = new FakePad(cdp, reader);
     for (const button of held) {
       pad.held.add(button);
     }
     const { frameTree } = await cdp.send("Page.getFrameTree");
     cdp.on("Runtime.executionContextCreated", ({ context: world }) => {
-      const isOurs =
-        world.name === "Handheld" ||
-        (world.origin.startsWith("chrome-extension:") && world.auxData?.["type"] === "default");
-      if (isOurs && world.auxData?.["frameId"] === frameTree.frame.id) {
+      const isOurPage =
+        world.origin.startsWith("chrome-extension:") && world.auxData?.["type"] === "default";
+      if (
+        (world.name === "Handheld" || isOurPage) &&
+        world.auxData?.["frameId"] === frameTree.frame.id
+      ) {
         pad.world = world.id;
-        void pad.sync(true);
+        pad.isOurs = isOurPage && page.url().startsWith("chrome-extension:");
+        void pad.sync();
       }
     });
     await cdp.send("Runtime.enable");
     await page.waitForLoadState();
-    // Only once it is being read, which on a busy machine is not at once.
     await pad.sync();
-    // Presses right after that count as left over from the page before.
-    await pad.evaluate(`new Promise((done) => setTimeout(done, ${CARRY_OVER_MS + 100}))`);
     return pad;
   }
 
   /** Runs an expression where the extension runs. */
-  async evaluate<T>(expression: string): Promise<T> {
+  async evaluate<T>(expression: string, isPress = false): Promise<T> {
     if (this.world === null) {
       throw new Error("The extension is not running on this page");
     }
@@ -78,8 +95,7 @@ export class FakePad {
       expression,
       awaitPromise: true,
       returnByValue: true,
-      // Chromium counts a real button press as user activation, so this one does too.
-      userGesture: true,
+      userGesture: isPress,
     });
     if (exceptionDetails) {
       throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
@@ -222,40 +238,53 @@ export class FakePad {
     });
   }
 
-  private async sync(connect = false): Promise<void> {
-    const change = `globalThis.fakePad = ${this.state()};`;
-    const setup = `
-      globalThis.padReads = [];
-      navigator.getGamepads = () => {
-        globalThis.padReads = globalThis.padReads.filter((read) => !read());
-        return [globalThis.fakePad];
-      };
-      dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: globalThis.fakePad }));`;
-    await this.apply(change + (connect ? setup : SEEN));
+  private async sync(): Promise<void> {
+    await this.show(this.state());
+    await this.seen();
+  }
+
+  /** Shows a state for one reading, and then the present one. */
+  private async pulse(state: string): Promise<void> {
+    await this.show(state, true);
+    await this.seen();
+  }
+
+  private async show(state: string, isBrief = false): Promise<void> {
+    await this.click();
+    if (this.isOurs) {
+      await this.inPage(`navigator.getGamepads = () => [${state}]`);
+    }
+    await this.reader.evaluate(
+      isBrief
+        ? `globalThis.fakePads = [${state}]; ${READ}.then(() => { globalThis.fakePads = [${this.state()}]; return ${READ}; })`
+        : `globalThis.fakePads = [${state}]; ${READ}`,
+    );
+    if (this.isOurs && isBrief) {
+      await this.inPage(`navigator.getGamepads = () => [${this.state()}]`);
+    }
   }
 
   /**
-   * Shows a state for one frame, and then the present one. Two calls from here would hold a button
-   * for as long as they take, which on a busy machine is long enough for it to repeat.
+   * Chromium counts a press as user activation for a page that reads the controller, so this does.
+   * Where the site forbids reading it there is none, nor in the document that reads it for us.
    */
-  private async pulse(state: string): Promise<void> {
-    await this.apply(`globalThis.fakePad = ${state};
-      new Promise((done) => {
-        // After everyone who reads in this frame has done so.
-        (globalThis.padReads ??= []).push(() => { setTimeout(done); return true; });
-        setTimeout(done, 1500);
-      }).then(() => {
-        globalThis.fakePad = ${this.state()};
-        return ${SEEN};
-      })`);
+  private async click(): Promise<void> {
+    const mayRead = `(() => { try { navigator.getGamepads(); return true; } catch { return false; } })()`;
+    if (await this.evaluate<boolean>(mayRead).catch(() => false)) {
+      await this.evaluate("0", true).catch(() => {});
+    }
   }
 
-  private async apply(expression: string): Promise<void> {
+  private seen(): Promise<void> {
+    return this.inPage(DRAWN);
+  }
+
+  private async inPage(expression: string): Promise<void> {
     try {
       await this.evaluate(expression);
     } catch (error) {
-      // A press can navigate, which replaces the world underneath it. The new one syncs itself.
-      if (!/context|navigat|Target/i.test(String(error))) {
+      // A press can navigate, which replaces the world underneath it.
+      if (!/context|navigat|Target|not running/i.test(String(error))) {
         throw error;
       }
     }

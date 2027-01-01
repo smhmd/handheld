@@ -15,6 +15,7 @@ import {
 import { type Button } from "../src/pad/buttons.ts";
 import { browserPath } from "./browser.ts";
 import { FakePad } from "./pad.ts";
+import { Reader } from "./reader.ts";
 
 const distDir = path.resolve(fileURLToPath(new URL("../dist/chrome", import.meta.url)));
 
@@ -32,12 +33,16 @@ interface ExtensionFixtures {
   connectPad: (page: Page, held?: Button[]) => Promise<FakePad>;
 }
 
+/** In a page's markup: its site keeps controllers from its pages, as some large ones do. */
+export const FORBIDS_PADS = "<!-- no controllers -->";
+
 /** Pages by path. "/" is opened first. */
 export type Site = Record<string, string>;
 
 interface WorkerFixtures {
   /** One browser per worker. Starting one for every test is slow, and visible on some systems. */
   sharedContext: BrowserContext;
+  reader: Reader;
 }
 
 async function serviceWorker(context: BrowserContext): Promise<Worker> {
@@ -55,28 +60,6 @@ async function closeWelcome(context: BrowserContext): Promise<void> {
   await welcome.close();
 }
 
-/**
- * Whoever is at this computer may be using a real controller meanwhile, and every page sees it. On
- * our own pages it is taken away here, and on test pages by a header.
- */
-async function hideRealPads(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    if (location.protocol !== "chrome-extension:") {
-      return;
-    }
-    navigator.getGamepads = () => [];
-    addEventListener(
-      "gamepadconnected",
-      (event) => {
-        if (event.isTrusted) {
-          event.stopImmediatePropagation();
-        }
-      },
-      true,
-    );
-  });
-}
-
 /** Leaves the next test what a new profile would: one blank tab and nothing stored. */
 async function reset(context: BrowserContext): Promise<void> {
   const blank = await context.newPage();
@@ -88,6 +71,8 @@ async function reset(context: BrowserContext): Promise<void> {
   );
   const worker = await serviceWorker(context);
   await worker.evaluate(async () => {
+    // Everything known about the controller is in there. The next page to show opens a new one.
+    await chrome.offscreen.closeDocument().catch(() => {});
     // A closing page's last message may still be on its way, and would mark the pad as in use. On a
     // busy machine that takes a while, so this goes on until nothing has arrived for a moment.
     for (let isQuiet = false; !isQuiet;) {
@@ -112,12 +97,18 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
       });
       try {
         await closeWelcome(context);
-        await hideRealPads(context);
         await provide(context);
       } finally {
         await context.close();
         fs.rmSync(userDataDir, { recursive: true, force: true });
       }
+    },
+    { scope: "worker" },
+  ],
+
+  reader: [
+    async ({ sharedContext }, provide) => {
+      await provide(await Reader.of(sharedContext));
     },
     { scope: "worker" },
   ],
@@ -142,21 +133,18 @@ export const test = base.extend<ExtensionFixtures, WorkerFixtures>({
     });
   },
 
-  connectPad: async ({ context }, provide) => {
-    await provide((page, held) => FakePad.connect(context, page, held));
+  connectPad: async ({ context, reader }, provide) => {
+    await provide((page, held) => FakePad.connect(context, reader, page, held));
   },
 
   openTestPage: async ({ context }, provide) => {
     let site: Site = {};
     const server = http.createServer((req, res) => {
       const html = site[req.url ?? "/"];
-      const asksForPads = Object.values(site).some((page) => page.includes("getGamepads"));
       res.writeHead(html === undefined ? 404 : 200, {
         "content-type": "text/html; charset=utf-8",
         connection: "close",
-        // Real controllers only. The fake one takes the place of what this forbids. Sites that ask
-        // for the pad themselves have to be allowed to, in frames too.
-        ...(asksForPads ? {} : { "permissions-policy": "gamepad=()" }),
+        ...(html?.includes(FORBIDS_PADS) ? { "permissions-policy": "gamepad=()" } : {}),
       });
       res.end(html);
     });

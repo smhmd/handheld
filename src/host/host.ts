@@ -4,7 +4,7 @@ import { MousePointer } from "../agent/mouse.ts";
 import { type MenuEntry, type OverlayKit } from "../overlays/kit.ts";
 import { type Button, type Direction } from "../pad/buttons.ts";
 import { detectFamily } from "../pad/glyphs.ts";
-import { PadReader, type PadFrame } from "../pad/reader.ts";
+import { PadReader, type PadFrame, type PadState } from "../pad/reader.ts";
 import { ACTION_IDS, ACTIONS, isBindable, isBumper, isTabSwitch } from "../shared/actions.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
 import {
@@ -35,6 +35,7 @@ import { CursorLayer } from "./cursor.ts";
 import { Feedback, type Cue } from "./feedback.ts";
 import { KeyboardLayer } from "./keyboard.ts";
 import { type HostApi, type Layer } from "./layer.ts";
+import { type Link } from "./link.ts";
 import { ControlsLayer, LauncherLayer, loadOverlays, MenuLayer } from "./overlay-layers.ts";
 import { AdjustLayer, PlayerLayer, type PlayerOptions } from "./player-layer.ts";
 import { PressTracker } from "./presses.ts";
@@ -56,6 +57,7 @@ const AFTER_FULLSCREEN_MS = 500;
 
 export interface HostOptions {
   agent: Agent;
+  link: Link;
   settings: Settings;
   /** The start page shows only a launcher. */
   startPage: boolean;
@@ -83,6 +85,16 @@ function goBack(): Promise<boolean> {
   });
 }
 
+/**
+ * Chromium counts a press as user activation for a page that reads the controller itself. That is all
+ * this is for: what it reads is not looked at, and a site may forbid it.
+ */
+function askForActivation(): void {
+  try {
+    navigator.getGamepads();
+  } catch {}
+}
+
 export class Host implements HostApi {
   readonly ui = new Ui(async () => (await loadOverlays())?.glyph ?? null);
   settings: Settings;
@@ -92,6 +104,7 @@ export class Host implements HostApi {
   focusPoint: { x: number; y: number } | null = null;
 
   private readonly agent: Agent;
+  private readonly link: Link;
   private readonly startPage: boolean;
   private readonly reader = new PadReader();
   private readonly feedback = new Feedback();
@@ -161,8 +174,13 @@ export class Host implements HostApi {
   private windowFocused = false;
   private checkedFocusAt = -Infinity;
 
-  constructor({ agent, settings, startPage }: HostOptions) {
+  constructor({ agent, link, settings, startPage }: HostOptions) {
     this.agent = agent;
+    this.link = link;
+    link.onPads = () => {
+      this.readNews();
+      this.startPolling();
+    };
     this.settings = settings;
     this.startPage = startPage;
     this.nativePad = !startPage && usesPadNatively(location.host + location.pathname);
@@ -247,30 +265,33 @@ export class Host implements HostApi {
       this.ui.destroy();
       return;
     }
-    const seconds = Math.min(0.1, (now - this.lastFrame) / 1000);
-    this.lastFrame = now;
-    let frame: PadFrame | null = null;
-    try {
-      frame = this.reader.read(navigator.getGamepads(), now, {
-        deadzone: this.settings.deadzone,
-        swapConfirm: this.swapsConfirm(),
-      });
-    } catch {
-      // The page's permissions policy blocks the Gamepad API. There is nothing to poll.
-      return;
+    askForActivation();
+    this.readNews();
+    if (this.read(this.link.pads, now)) {
+      this.polling = requestAnimationFrame((next) => this.poll(next));
     }
-    if (!frame) {
-      // No pad: stop until gamepadconnected, so pages cost nothing without one.
-      return;
-    }
-    this.polling = requestAnimationFrame((next) => this.poll(next));
-    if (frame.active && !this.hasWindowFocus(now)) {
-      return;
-    }
-    this.handle(frame, seconds);
     if (this.awake) {
       this.ui.setStatus(this.top()?.status?.() ?? null);
     }
+  }
+
+  private readNews(): void {
+    for (const pads of this.link.news.splice(0)) {
+      this.read(pads, performance.now());
+    }
+  }
+
+  private read(pads: PadState[], now: number): boolean {
+    const seconds = Math.min(0.1, Math.max(0, now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    const frame = this.reader.read(pads, now, {
+      deadzone: this.settings.deadzone,
+      swapConfirm: this.swapsConfirm(),
+    });
+    if (frame && !(frame.active && !this.hasWindowFocus(now))) {
+      this.handle(frame, seconds);
+    }
+    return frame !== null;
   }
 
   /** The address bar can have focus while this window is still the one in use. */

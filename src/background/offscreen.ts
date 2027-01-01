@@ -1,43 +1,34 @@
-import { type OffscreenPush } from "../shared/messages.ts";
-import { loadSettings } from "../shared/settings.ts";
+import { type Front, type OffscreenPush } from "../shared/messages.ts";
+import { type Settings } from "../shared/settings.ts";
 
-/** Keeps one offscreen document open while browser-page rescue is active (Chromium only). */
+/** The document that reads the controller for every page. Chromium only. */
 
-let active = false;
 let opening: Promise<void> | null = null;
 
 async function open(): Promise<void> {
-  if (await chrome.offscreen.hasDocument()) {
-    return;
-  }
-  opening ??= chrome.offscreen
-    .createDocument({
+  if (!(await chrome.offscreen.hasDocument())) {
+    await chrome.offscreen.createDocument({
       url: "offscreen.html",
       reasons: ["DOM_SCRAPING"],
-      justification: "Reads the controller on browser pages where content scripts cannot run.",
-    })
-    .finally(() => {
-      opening = null;
+      justification: "Reads the controller, which pages may not allow or may not be able to.",
     });
-  await opening;
+  }
 }
 
-export async function acquireOffscreen(message: OffscreenPush): Promise<void> {
+export function openReader(): Promise<void> {
+  if (IS_FIREFOX) {
+    return Promise.resolve();
+  }
+  opening ??= open().finally(() => {
+    opening = null;
+  });
+  return opening;
+}
+
+export async function tellReader(front: Front | null, settings: Settings): Promise<void> {
   if (IS_FIREFOX) {
     return;
   }
-  active = true;
-  await open();
-  const { deadzone, swapConfirm, holdTime } = await loadSettings();
-  await chrome.runtime.sendMessage({ ...message, settings: { deadzone, swapConfirm, holdTime } });
-}
-
-export async function releaseOffscreen(): Promise<void> {
-  if (IS_FIREFOX) {
-    return;
-  }
-  active = false;
-  if (!active && (await chrome.offscreen.hasDocument())) {
-    await chrome.offscreen.closeDocument();
-  }
+  const message: OffscreenPush = { to: "offscreen", front, settings };
+  await chrome.runtime.sendMessage(message);
 }
