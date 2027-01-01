@@ -47,6 +47,8 @@ interface Page {
   line: Line;
   /** The page has the controller for itself. */
   yields: boolean;
+  /** What it was last told, if nobody has asked yet. */
+  memory: { isAwake: boolean; hasCursor: boolean } | null;
 }
 
 export interface Browser {
@@ -134,7 +136,7 @@ export class Session {
   // Pages
 
   connect(tabId: number, line: Line): void {
-    this.pages.set(tabId, { line, yields: true });
+    this.pages.set(tabId, { line, yields: true, memory: null });
   }
 
   disconnect(tabId: number, line: Line): void {
@@ -152,10 +154,8 @@ export class Session {
     switch (message.type) {
       case "hello":
         page.yields = message.yields;
+        page.memory = message;
         if (isFront) {
-          // Only news if this has just been started again, and then the page knows best.
-          this.isAwake ||= message.isAwake;
-          this.hasCursor ||= message.hasCursor;
           this.introduce();
         }
         break;
@@ -200,6 +200,15 @@ export class Session {
 
   /** Tells the page in front how things are. */
   private introduce(): void {
+    const memory = this.page()?.memory;
+    if (memory) {
+      // Only news if this has just been started again, and then the page in front knows best.
+      this.isAwake ||= memory.isAwake;
+      this.hasCursor ||= memory.hasCursor;
+      for (const page of this.pages.values()) {
+        page.memory = null;
+      }
+    }
     this.analog = JSON.stringify(AT_REST);
     this.tell({
       type: "state",

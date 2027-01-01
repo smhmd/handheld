@@ -33,6 +33,10 @@ export class Link {
     this.open();
   }
 
+  get isOpen(): boolean {
+    return this.port !== null;
+  }
+
   get yields(): boolean {
     return this.options.yields;
   }
@@ -53,7 +57,7 @@ export class Link {
     this.port = null;
   }
 
-  private open(): void {
+  open(): void {
     if (this.port || document.hidden) {
       return;
     }
@@ -65,8 +69,13 @@ export class Link {
     this.port = port;
     port.onMessage.addListener(this.options.onMessage);
     port.onDisconnect.addListener(() => {
+      const wasRefused = chrome.runtime?.lastError !== undefined;
       this.port = null;
-      void this.reopen(chrome.runtime?.lastError !== undefined);
+      if (IS_FIREFOX && chrome.runtime?.id) {
+        // It sleeps when nobody presses anything. The next press opens the line again.
+        return;
+      }
+      void this.reopen(wasRefused);
     });
     this.send({ type: "hello", yields: this.yields, ...this.options.remember() });
   }

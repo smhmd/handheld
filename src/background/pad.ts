@@ -72,8 +72,13 @@ export function startSession(): void {
     openLines(own, (tabId, message) => {
       if (message.type === "focus-moved") {
         void refreshSession();
-      } else if (own.isInFront(tabId)) {
-        own.read(message.pads, performance.now());
+      } else {
+        // A press can be what started all this, and then it is not known yet what is in front.
+        void telling.then(() => {
+          if (own.isInFront(tabId)) {
+            own.read(message.pads, performance.now());
+          }
+        });
       }
     });
   }

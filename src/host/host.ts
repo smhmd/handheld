@@ -1068,6 +1068,15 @@ export class Host implements HostApi {
     }
   }
 
+  /** Firefox only: elsewhere, no site can keep the controller from us. */
+  explainBlocked(): void {
+    if (this.toldAboutPassthrough) {
+      return;
+    }
+    this.toldAboutPassthrough = true;
+    this.ui.say("This site blocks controllers. Use the mouse, a touch or the keyboard here.");
+  }
+
   private explainPassthrough(): void {
     if (this.toldAboutPassthrough) {
       return;

@@ -2,6 +2,7 @@ import { Agent } from "../agent/agent.ts";
 import { connectFrames } from "../agent/frames.ts";
 import { Host } from "../host/host.ts";
 import { Link } from "../host/link.ts";
+import { canReadPads, sharePads } from "../host/page-pads.ts";
 import { ask, type AgentEvent, type Push } from "../shared/messages.ts";
 import { loadSettings, onSettingsChange } from "../shared/settings.ts";
 import { siteMode, usesPadNatively } from "../shared/sites.ts";
@@ -110,9 +111,15 @@ async function startTopFrame(): Promise<void> {
         host = makeHost();
       }
       host?.receive(message);
+      if (IS_FIREFOX && message.type === "state" && message.isAwake && !canReadPads()) {
+        host?.explainBlocked();
+      }
     },
     onGone: () => host?.leave(),
   });
+  if (IS_FIREFOX) {
+    sharePads(link);
+  }
   const update = (): void => {
     link.yields = yields();
   };
