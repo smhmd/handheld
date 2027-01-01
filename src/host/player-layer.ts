@@ -100,8 +100,10 @@ export class PlayerLayer implements Layer {
     }
   }
 
-  step(dir: Direction, _stick: boolean, repeat: boolean): void {
-    if (dir === "left" || dir === "right") {
+  step(dir: Direction, _stick: boolean, repeat: boolean, aside?: Direction): void {
+    // Down and to the side is a way down to the page, and no way through the video.
+    const isLeaving = (dir === "down" || aside === "down") && !this.host.player?.fullscreen;
+    if (!isLeaving && (dir === "left" || dir === "right")) {
       const now = performance.now();
       const by = repeat
         ? repeatedSeek(this.host.player?.duration ?? null, now - this.soughtAt)
@@ -112,9 +114,9 @@ export class PlayerLayer implements Layer {
     }
     // Below a video on a page are its comments and suggestions. In fullscreen there is only the
     // player, so both ways lead to the site's own buttons.
-    if (dir === "down" && !this.host.player?.fullscreen) {
+    if (isLeaving) {
       this.host.close(this);
-      void this.host.act({ type: "move", dir });
+      void this.host.act({ type: "move", dir, ...(aside ? { aside } : {}) });
       return;
     }
     void this.host.command({ type: "player", op: { type: "controls" } }).then((reply) => {

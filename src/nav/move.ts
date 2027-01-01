@@ -101,7 +101,8 @@ function laneOf({ lane, rect }: Position, dir: Direction): Span {
   const [wanted, own] = [along(lane, dir), along(rect, dir)];
   const start = Math.max(wanted.start, own.start);
   const end = Math.min(wanted.end, own.end);
-  if (end > start) {
+  // A lane can be a single point, such as the middle of a video.
+  if (end >= start) {
     return { ...own, start, end };
   }
   const edge = wanted.start >= own.end ? own.end : own.start;

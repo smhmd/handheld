@@ -324,3 +324,43 @@ test("buttons keep the meaning they were given, and the menu has what has no but
   await expect.poll(() => pad.hud()).toContain("Exit full screen");
   expect(await pad.hud()).not.toContain("Right click");
 });
+
+/** An opened post on x.com, in the sizes of a real one. */
+const post = `<!doctype html><title>Post</title><style>body{margin:0}button{position:absolute;top:585px;height:27px;padding:0}#player{position:absolute;left:18px;top:4px;width:860px;height:486px;background:#000}video{width:100%;height:100%}</style>
+  <div id="player"><video></video></div>${[
+    ["reply", 25, 70],
+    ["repost", 222, 73],
+    ["like", 423, 59],
+    ["bookmark", 624, 58],
+    ["share", 822, 26],
+  ]
+    .map(
+      ([id, left, width]) => `<button id="${id}" style="left:${left}px;width:${width}px"></button>`,
+    )
+    .join("")}${media}`;
+
+for (const isPlaying of [false, true]) {
+  test(`below a ${isPlaying ? "playing" : "still"} video, down, down-left and down-right lead to three buttons`, async ({
+    openTestPage,
+    connectPad,
+  }) => {
+    const page = await openTestPage(post);
+    const pad = await connectPad(page);
+    if (isPlaying) {
+      await play(page, pad);
+    } else {
+      await pad.tap("down");
+    }
+    for (const [x, id] of [
+      [0, "like"],
+      [-0.7, "repost"],
+      [0.7, "bookmark"],
+    ] as const) {
+      await pad.tilt(x, x === 0 ? 1 : 0.7);
+      await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe(id);
+      // Back on the video, which takes the pad again.
+      await pad.tap("up");
+      await expect.poll(() => pad.hud()).toContain("Captions");
+    }
+  });
+}

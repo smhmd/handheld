@@ -417,7 +417,7 @@ export class Host implements HostApi {
       return;
     }
     if (layer?.step) {
-      layer.step(dir, stick, repeat);
+      layer.step(dir, stick, repeat, aside);
     } else {
       const started = performance.now();
       void this.act({ type: "move", dir, ...(aside ? { aside } : {}) }).then(() => {

@@ -29,7 +29,8 @@ export interface Layer {
   /** Return false for what means the same everywhere, which the host does. */
   perform?(deed: Deed): boolean;
   release?(button: Button): void;
-  step?(dir: Direction, stick: boolean, repeat: boolean): void;
+  /** `aside`: the other direction, for a stick held between two. */
+  step?(dir: Direction, stick: boolean, repeat: boolean, aside?: Direction): void;
   /** Every frame, for sticks and triggers. */
   tick?(frame: PadFrame, seconds: number): void;
   /** Whether this is the topmost layer now. Called when that may have changed. */
