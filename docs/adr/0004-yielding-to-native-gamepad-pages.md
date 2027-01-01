@@ -4,4 +4,4 @@ A main-world script watches the page's own use of the pad. Polling alone proves 
 
 Getting it wrong costs little either way: holding View + Menu switches, and is remembered per site. When the user takes over a page that polls, the pad is masked from it so one press never does two things.
 
-Chromium gates pad data on visibility, not focus, so Handheld also checks that the window is focused.
+Chromium gates pad data on visibility, not focus, so Handheld reads nothing while none of the browser's windows is in front.

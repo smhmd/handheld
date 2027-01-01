@@ -48,6 +48,8 @@ Handheld disables itself for cloud gaming and for games that fill the page. If i
 
 ## What it cannot do
 
+Some sites keep controllers from their pages. In Chrome Handheld works there all the same, but a video has no sound until the page was clicked or touched once, and one that is embedded from another site cannot fill the screen. In Firefox such a page needs the mouse.
+
 Browsers do not let extensions operate permission prompts, `alert()` boxes, file pickers or their own pages. On Chrome, `chrome://` pages still keep the bumpers (tabs), B (back, or held, close tab) and A, Y or Menu (start page). On Firefox, browser pages (`about:*`) and `addons.mozilla.org` cannot be controlled at all, because Firefox does not expose gamepad input to background extension pages.
 
 ## Privacy
@@ -58,14 +60,15 @@ Nothing leaves the browser. See [PRIVACY.md](PRIVACY.md).
 
 [CONTEXT.md](CONTEXT.md) defines the terms, and [docs/adr](docs/adr) explains the decisions.
 
-- `src/pad/`: reading the controller. Presses, repeats, deadzone, button art (`vp run glyphs` compiles `src/pad/sprites/`).
+- `src/session/`: the one place that knows what the controller does, for all pages. Taps, holds, which of them are the browser's.
+- `src/pad/`: making sense of a controller's state. Presses, repeats, deadzone, button art (`vp run glyphs` compiles `src/pad/sprites/`).
 - `src/agent/`: works one frame's document. Finds targets, moves focus, scrolls, clicks, types, drives players.
 - `src/nav/`: where a press leads, as plain functions on boxes. A map of the page, and moves on it.
-- `src/host/`: runs in the top frame. Input loop, taps and holds, layers (keyboard, overlays, player, cursor), HUD. `controls.ts` says what every button does where.
+- `src/host/`: runs in the top frame. What a press means there, layers (keyboard, overlays, player, cursor), HUD. `controls.ts` says what every button does where.
 - `src/content/`: starts the agent in every frame, and the host in the top one (`dist/content.js`).
 - `src/page/`: runs in the page's own world. Notices games and hides the pad from pages (`dist/page.js`).
-- `src/background/`: service worker. Tabs, history and bookmarks, messages between frames.
-- `src/offscreen/`: reading the pad on browser pages (Chrome only).
+- `src/background/`: service worker. What is in front, tabs, history and bookmarks, messages between frames.
+- `src/offscreen/`: where the session lives in Chrome. In Firefox it is in the background page.
 - `src/overlays/`: quick menu, Controls list and launcher, in React and Base UI. The service worker injects them once a pad is in use (`dist/overlays.js`).
 - `src/welcome/`: the first run, on the real engine. Its video comes from `vp run film`.
 - `src/options/`, `src/popup/`: settings, in React, Base UI and Tailwind. `start.html` is the pad's new tab page.

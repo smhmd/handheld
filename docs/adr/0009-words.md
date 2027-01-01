@@ -28,6 +28,8 @@ Somebody new to Handheld read "Look inside" as "open in a new tab". The next try
 | Controls                      | the list of what every button does                                             | shortcuts, bindings               |
 | Stick deadzone                | how far a stick has to move to count                                           | stick drift                       |
 
+Two things are said in a sentence, and say what to do: "Click or touch this page once to hear it. This site blocks controllers." and, in Firefox, "This site blocks controllers. Use the mouse, a touch or the keyboard here."
+
 "Back" stands on the bar only where it is not plain what it goes back to: in an item, a frame or a video.
 
 Peek stands next to Open on the bar, and the two explain each other: one takes you there, the other does not.

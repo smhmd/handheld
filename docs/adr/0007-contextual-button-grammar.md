@@ -8,7 +8,7 @@ Handheld maps a controller using Steam Input's distinction between **Action Laye
 - **Menu** opens the quick menu and is never soft-locked by a layer.
 - **All browser holds** stay invariant everywhere (see [ADR 0006](0006-one-way-to-move-taps-and-holds.md)).
 - **Movement stays unified**: Left Stick and D-pad perform the same spatial navigation (half of handheld and TV users navigate UI exclusively with the D-pad).
-- **LB / RB** switch tabs, whatever is open: "Browser buttons should always be browser buttons and not change behavior." They once skipped 30 seconds in full screen and moved the caret in the keyboard, and people lost track of which. The host handles them before any layer, so no layer can take them. What was open is still open on coming back. The keyboard's caret moves with the right stick.
+- **LB / RB** switch tabs, whatever is open: "Browser buttons should always be browser buttons and not change behavior." They once skipped 30 seconds in full screen and moved the caret in the keyboard, and people lost track of which. The session handles them before any page hears of them ([ADR 0010](0010-one-session-for-the-controller.md)), so no layer can take them. What was open is still open on coming back. The keyboard's caret moves with the right stick.
 - **R3** is the cursor beside a page and mutes in full screen, where there is no page to point at.
 - **No chords, double-taps, or holds on burst buttons** (`A`, `LB`, `RB`, `L3`, `R3`).
 

@@ -8,11 +8,15 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Pad**: the one active controller. _Avoid_: joystick, device.
 
-**Host**: the part that runs in a tab's top frame. It reads the pad, owns the layers and draws the HUD.
+**Session**: the one place that reads the pad and remembers how it is used, for as long as the browser runs. Tells taps from holds and does what belongs to the browser itself.
+
+**Front**: the page the pad is for, as the browser says. Nothing while another program is in front.
+
+**Host**: the part that runs in a tab's top frame. It hears from the session what was pressed, owns the layers and draws the HUD. It never reads the pad. _Avoid_: reader.
 
 **Agent**: the part that runs in every frame. It carries out commands on that frame's document and never reads the pad. _Avoid_: frame script.
 
-**Layer**: one meaning of the buttons (page, cursor, player, keyboard, launcher, menu). The topmost layer gets input first.
+**Layer**: one meaning of the buttons (page, cursor, player, keyboard, launcher, menu). The topmost layer gets input first, after the browser.
 
 **Target**: something on a page that focus can land on. One card or player is one target, even when built from several links.
 
@@ -68,4 +72,4 @@ These are words for us. Card, stop, inside, launcher, remote, passthrough, layer
 
 **Launcher**: the overlay for going somewhere: address, search, tabs, bookmarks.
 
-**Rescue**: reduced controls (tabs, back, start page) on browser pages where extensions cannot run.
+**Restricted page**: a page of the browser or its store, where extensions cannot run. Tabs, back and the start page still work there.

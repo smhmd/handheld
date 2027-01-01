@@ -274,6 +274,35 @@ test("the menu loops, and a click outside closes it", async ({ openTestPage, con
   expect(page.url()).not.toContain("#");
 });
 
+test("holding is the browser's over a menu and the keyboard too, and the page's holds are out of reach", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const page = await openTestPage(
+    `<!doctype html><title>Form</title><main><input id="q" aria-label="Name"></main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("a");
+  await expect.poll(() => pad.keyboardIsOpen()).toBe(true);
+  // To open in a new tab, which is nothing one does to a field.
+  await pad.down("x");
+  await page.waitForTimeout(400);
+  expect(await pad.holdShown()).toBe("");
+  await pad.up("x");
+  await pad.hold("y");
+  await expect.poll(() => pad.launcherText()).toBe("");
+  expect(await pad.keyboardIsOpen()).toBe(false);
+  await pad.tap("b");
+  await expect.poll(() => pad.launcherText()).toBeNull();
+  await pad.tap("menu");
+  await expect.poll(() => pad.menuFocus()).toBe("Reload page");
+  const closed = page.waitForEvent("close");
+  await pad.down("b");
+  await expect.poll(() => pad.holdShown()).toContain("Close tab");
+  await closed;
+});
+
 test("Controls lists what every button does here, and choosing a line does it", async ({
   openTestPage,
   connectPad,
