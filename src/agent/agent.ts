@@ -1,4 +1,4 @@
-import { isLeaning, isVertical } from "../nav/move.ts";
+import { isVertical } from "../nav/move.ts";
 import { type Direction } from "../pad/buttons.ts";
 import { area, center, gap, toRect, type Rect, similarity } from "../shared/geometry.ts";
 import { emitLog, isLogging, watchLogRecording } from "../shared/log-client.ts";
@@ -323,7 +323,7 @@ export class Agent {
         this.sleep(command.type === "leave");
         return DONE;
       case "move":
-        return this.move(command.dir, command.aim);
+        return this.move(command.dir, command.aside);
       case "enter":
         return this.enter(command.dir);
       case "activate":
@@ -788,7 +788,7 @@ export class Agent {
    * control outside any card. Failing that, scroll on; failing that, anything that way, even inside
    * the card. So a bump means there really is nothing there.
    */
-  private move(dir: Direction, aim?: Here["aim"]): AgentOutcome {
+  private move(dir: Direction, aside?: Direction): AgentOutcome {
     if (this.controls) {
       this.keepControlsShown();
     }
@@ -796,15 +796,15 @@ export class Agent {
     if (!this.showFocus()) {
       return this.landOnScreen(dir);
     }
-    let decision = this.planner.decide(dir, this.here(aim));
+    let decision = this.planner.decide(dir, this.here(aside));
     if (!isFresh && (this.planner.isSurprised || decision.type === "bump")) {
       // Something is not as surveyed. Look again before going elsewhere, or giving up.
       this.surveyor.forget();
-      decision = this.planner.decide(dir, this.here(aim));
+      decision = this.planner.decide(dir, this.here(aside));
     }
     switch (decision.type) {
       case "go":
-        return this.follow(dir, decision, aim !== undefined && isLeaning(dir, aim));
+        return this.follow(dir, aside, decision);
       case "back":
         return this.retrace(decision);
       case "scroll":
@@ -814,7 +814,7 @@ export class Agent {
     }
   }
 
-  private here(aim?: Here["aim"]): Here {
+  private here(aside?: Direction): Here {
     const { state, lane, controls } = this;
     return {
       survey: this.survey(),
@@ -825,7 +825,7 @@ export class Agent {
       rect: this.settled(this.focusRect(), this.focus),
       control: this.controlRect(),
       isPinned: this.focusIsPinned(),
-      ...(aim ? { aim } : {}),
+      ...(aside ? { aside } : {}),
     };
   }
 
@@ -864,15 +864,19 @@ export class Agent {
 
   private follow(
     dir: Direction,
-    { card, target, inside }: Decision & { type: "go" },
-    isLeaned: boolean,
+    aside: Direction | undefined,
+    { card, target, inside, isAslant = false, instead }: Decision & { type: "go" },
   ): AgentOutcome {
+    const went = instead ? { dir: instead, aside: dir } : { dir, aside };
     const { state, lane } = this;
     const outcome = this.arrive(target, inside ? null : card, inside);
     const to = this.settled(this.focusRect(), this.focus);
-    // Leaning aside is how a stick changes columns.
-    this.lane = isVertical(dir) && !isLeaned ? { ...lane, top: to.top, bottom: to.bottom } : to;
-    this.trail = [...this.trail, { dir, to: this.state, from: state, lane }].slice(-TRAIL);
+    // Going aslant is how a stick changes columns.
+    this.lane =
+      isVertical(went.dir) && !isAslant ? { ...lane, top: to.top, bottom: to.bottom } : to;
+    this.trail = [...this.trail, { ...went, isAslant, to: this.state, from: state, lane }].slice(
+      -TRAIL,
+    );
     return outcome;
   }
 

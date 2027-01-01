@@ -36,7 +36,7 @@ Names are Xbox ones. The prompts on screen follow your controller, and buttons c
 
 The bar in the corner says what the buttons do where you are. For all of them, holds included, open the quick menu and choose **Controls**. Choosing a line there does it, so nothing has to be held. After the mouse or keyboard was used, the first press only shows where you are.
 
-Moving goes from item to item: a video, a post, a story. To reach the small buttons on one, press X, or go sideways where nothing else is beside it. If there is no item that way, it takes any link or button that is, so a bump means there is nothing there. Turning back retraces your steps, and a shelf or sidebar you return to is where you left it.
+Moving goes from item to item: a video, a post, a story. To reach the small buttons on one, press X, or go sideways where nothing else is beside it. If there is no item that way, it takes any link or button that is, so a bump means there is nothing there. The left stick also goes diagonally, to the next row and one over. Turning back retraces your steps, and a shelf or sidebar you return to is where you left it.
 
 With the cursor on, the left stick moves the cursor and the D-pad still moves focus, taking the cursor along.
 
