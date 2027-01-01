@@ -141,6 +141,22 @@ describe("steps", () => {
     expect(names.length).toBeGreaterThan(5);
     expect(new Set(names)).toEqual(new Set(["up-right"]));
   });
+
+  test("a push is read where it ends, not where it begins to count", () => {
+    // Curving from straight up to the corner on its way out.
+    expect(stepsOf([at(5, 0.4), at(15, 0.7), at(30, 0.85), at(45)]).at(-1)).toEqual({
+      dir: "up",
+      aside: "right",
+      repeat: false,
+      stick: true,
+    });
+    // A flick that is already on its way back, and a push that only goes half way.
+    expect(stepsOf([at(45, 0.8), at(20, 0.3)]).at(-1)).toMatchObject({ aside: "right" });
+    expect(stepsOf([at(90, 0.75), at(90, 0.75)]).at(-1)).toMatchObject({ dir: "right" });
+    // Slowly further and further: it does not wait for ever.
+    const slow = Array.from({ length: 12 }, (_, i) => at(90, 0.66 + i * 0.01));
+    expect(stepsOf(slow).findIndex(Boolean)).toBeLessThanOrEqual(6);
+  });
 });
 
 test("View and Menu together report the chord once and not their own releases", () => {

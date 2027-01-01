@@ -60,6 +60,12 @@ export const STRAIGHT_DEGREES = 25;
 const HOLD_DEGREES = 5;
 /** Held between two, it is up or down first, unless sideways is this many times longer. */
 const SIDEWAYS_FIRST = 1.35;
+/**
+ * A thumb is still on its way when a push begins to count, and often not yet where it is going. The
+ * push is read once it is nearly out, goes no further, or has taken this long.
+ */
+const STICK_OUT = 0.9;
+const STICK_SETTLE_MS = 50;
 const PRESS_THRESHOLD = 0.5;
 const TRIGGER_REST = 0.08;
 
@@ -90,8 +96,11 @@ export interface Heading {
   aside?: Direction;
 }
 
-/** The left stick, resting or held out. */
-type StickState = { phase: "idle" } | { phase: "held"; heading: Heading };
+/** The left stick, from resting to held out. A push is only read once it is clear where it goes. */
+type StickState =
+  | { phase: "idle" }
+  | { phase: "pushing"; since: number; furthest: Stick }
+  | { phase: "held"; heading: Heading };
 
 /** Directional step repeat lifecycle. */
 type RepeatState =
@@ -291,7 +300,7 @@ export class PadReader {
 
   private readStep(held: Set<Button>, left: Stick, now: number): PadFrame["step"] {
     const pressed = [...held].find(isDirection);
-    const pushed = this.readStick(left);
+    const pushed = this.readStick(left, now);
     const heading = pressed ? { dir: pressed } : pushed;
     const stick = pressed === undefined;
     if (!heading) {
@@ -311,14 +320,34 @@ export class PadReader {
     return { ...heading, repeat: true, stick };
   }
 
-  /** Where the stick is held. */
-  private readStick(left: Stick): Heading | null {
-    const current = this.stick.phase === "held" ? this.stick.heading : undefined;
-    if (Math.hypot(left.x, left.y) < (current ? STICK_RELEASE : STICK_ENGAGE)) {
+  /** Where the stick is held, once that is clear. */
+  private readStick(left: Stick, now: number): Heading | null {
+    const length = Math.hypot(left.x, left.y);
+    if (this.stick.phase === "idle") {
+      if (length < STICK_ENGAGE) {
+        return null;
+      }
+      this.stick = { phase: "pushing", since: now, furthest: left };
+      if (length < STICK_OUT) {
+        return null;
+      }
+    }
+    if (this.stick.phase === "pushing") {
+      const { since, furthest } = this.stick;
+      const isGoing = length > Math.hypot(furthest.x, furthest.y);
+      if (isGoing && length < STICK_OUT && now - since < STICK_SETTLE_MS) {
+        this.stick = { phase: "pushing", since, furthest: left };
+        return null;
+      }
+      // A flick may already be on its way back. Where it got to is what was meant.
+      this.stick = { phase: "held", heading: headingOf(isGoing ? left : furthest) };
+      return this.stick.heading;
+    }
+    if (length < STICK_RELEASE) {
       this.stick = { phase: "idle" };
       return null;
     }
-    this.stick = { phase: "held", heading: headingOf(left, current) };
+    this.stick = { phase: "held", heading: headingOf(left, this.stick.heading) };
     return this.stick.heading;
   }
 }
