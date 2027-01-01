@@ -27,3 +27,9 @@ Cards come from repetition. Three things that do not repeat are gathered afterwa
 Judge a change by the benchmark, not by one page: `vpx e2e/bench/run.ts --ref <commit>` sends the same simulated person on the same trips with both versions.
 
 Considered and measured: the distance `13d² + s²` that Android uses when nothing is in line (arrives as often, but takes more presses than `d + 2s`); placing a link that wraps by its longest line (fewer arrive, on Wikipedia).
+
+## Videos that were passed over
+
+Shadow roots were never the trouble, open or closed. These were, each seen on a copy of how Reddit builds its posts (`e2e/reddit-page.ts`): a slot taken for the player's box, which has no size, so the ring stayed where it was; every silent loop taken for decoration, though in a post it is what the post is about, and one with buttons is there to be watched; a frame that fills its post taken for the post itself; and a link laid over a whole post, which hid what is under it once it led to the page it was on. A link like that makes its box a card, and where it leads nowhere new it is no stop at all.
+
+The ring around a row of actions fits its buttons. What holds them can be much wider.
