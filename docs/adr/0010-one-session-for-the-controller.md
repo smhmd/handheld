@@ -12,7 +12,7 @@ Now there is one **session** (`src/session/`). It reads the controller, tells ta
 
 ## Where it lives
 
-In Chromium, in an offscreen document. It counts as visible, belongs to no site, and is there between pages. It reads every 4 ms on a timer, because animation frames do not run there, and shares a process with the service worker. Firefox has nothing like it. There the page in front reports what the controller looks like, and the session is in the background page, which may sleep when nothing is pressed.
+In Chromium, in an offscreen document. It counts as visible, belongs to no site, and is there between pages. It reads on a timer, because animation frames do not run there: every 4 ms while the controller is in use, every 16 once it has rested for five seconds, and every 50 without one. It shares a process with the service worker. Firefox has nothing like it. There the page in front reports what the controller looks like, and the session is in the background page, which may sleep when nothing is pressed.
 
 ## Without a click
 

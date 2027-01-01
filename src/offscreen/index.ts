@@ -1,7 +1,7 @@
 import { type PadState } from "../pad/reader.ts";
 import { Feedback } from "../session/feedback.ts";
 import { openLines } from "../session/lines.ts";
-import { Session } from "../session/session.ts";
+import { type Pace, Session } from "../session/session.ts";
 import { ask, type OffscreenPush } from "../shared/messages.ts";
 
 /**
@@ -10,8 +10,11 @@ import { ask, type OffscreenPush } from "../shared/messages.ts";
  * before, between and after pages.
  */
 
-/** Animation frames do not run here, so this reads on a timer. */
-const READ_MS = 4;
+/**
+ * How long until the next look, in milliseconds. Animation frames do not run here. In use, a press
+ * should be felt at once. Otherwise somebody may be reading or watching for an hour, on a battery.
+ */
+const WAIT: Record<Pace, number> = { "in-use": 4, resting: 16, absent: 50 };
 
 const feedback = new Feedback();
 const pads = (): (PadState | null)[] => navigator.getGamepads();
@@ -27,20 +30,19 @@ const session = new Session({
 let timer = 0;
 
 /** Nothing is read while no window of this browser has focus. A game beside it has the controller. */
-function readWhileListening(): void {
-  if (!session.isListening) {
-    clearInterval(timer);
-    timer = 0;
-  } else if (timer === 0) {
-    timer = window.setInterval(() => session.read(pads(), performance.now()), READ_MS);
-  }
+function read(): void {
+  timer = session.isListening
+    ? window.setTimeout(read, WAIT[session.read(pads(), performance.now())])
+    : 0;
 }
 
 chrome.runtime.onMessage.addListener((message: OffscreenPush) => {
   if (message.to === "offscreen") {
     session.setSettings(message.settings);
     session.setFront(message.front);
-    readWhileListening();
+    if (timer === 0) {
+      read();
+    }
   }
 });
 openLines(session, () => void ask("session", {}));

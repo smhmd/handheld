@@ -61,6 +61,12 @@ export interface Browser {
   cue(cue: Cue, settings: Settings, padIndex: number): void;
 }
 
+/** What there is to read: a controller somebody uses, one that lies there, or none. */
+export type Pace = "in-use" | "resting" | "absent";
+
+/** Between two presses, people look at where they got to. */
+const REST_MS = 5000;
+
 const round = (value: number): number => Math.round(value * 100) / 100;
 
 /**
@@ -85,8 +91,9 @@ export class Session {
   private changing = 0;
   private queue: Promise<void> = Promise.resolve();
   private down: readonly Button[] = [];
-  /** When the controller was last read. */
+  /** When the controller was last read, and last in use. */
   private now = 0;
+  private usedAt = -Infinity;
 
   private readonly presses = new PressTracker({
     holdOf: (button) => {
@@ -221,8 +228,8 @@ export class Session {
 
   // The controller
 
-  /** Takes in how the controller is at a moment. */
-  read(pads: readonly (PadState | null)[], now: number): void {
+  /** Takes in how the controller is at a moment. Answers how soon it is worth looking again. */
+  read(pads: readonly (PadState | null)[], now: number): Pace {
     this.now = now;
     const frame = this.reader.read(pads, now, {
       deadzone: this.settings.deadzone,
@@ -243,7 +250,12 @@ export class Session {
       this.handle(frame, now);
     } else {
       this.presses.clear();
+      return "absent";
     }
+    if (frame.active) {
+      this.usedAt = now;
+    }
+    return now - this.usedAt < REST_MS ? "in-use" : "resting";
   }
 
   private isSwapped(id: string): boolean {

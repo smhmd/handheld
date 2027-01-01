@@ -221,3 +221,15 @@ test("a session that had to start again goes by what the page in front was last 
   await hold(["a"]);
   expect(heard.at(-1)).toBe("page: tap a");
 });
+
+test("a controller that lies there is looked at less often, until it is picked up", () => {
+  const { session } = browser(["one"]);
+  const at = (now: number, held: Button[] = []) => session.read([padWith(held, [0, 0, 0, 0])], now);
+  expect(session.read([null], 0)).toBe("absent");
+  at(10);
+  expect(at(20, ["a"])).toBe("in-use");
+  // Between two presses.
+  expect(at(2000)).toBe("in-use");
+  expect(at(20_000)).toBe("resting");
+  expect(at(20_016, ["a"])).toBe("in-use");
+});

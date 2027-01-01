@@ -381,4 +381,15 @@ test("where the site forbids controllers, a video still fills the screen and sti
   await expect.poll(windowState).toBe("fullscreen");
   await page.goto("about:blank");
   await expect.poll(windowState).toBe(before);
+  // Nor does one that is closed by holding B.
+  const last = await openTestPage(`${FORBIDS_PADS}${site}`);
+  const onLast = await connectPad(last);
+  await expect.poll(() => onLast.evaluate("document.querySelector('video').duration")).toBe(120);
+  await onLast.tap("down");
+  await onLast.tap("view");
+  await expect.poll(windowState).toBe("fullscreen");
+  const closed = last.waitForEvent("close");
+  void onLast.down("b");
+  await closed;
+  await expect.poll(windowState).toBe(before);
 });
