@@ -77,7 +77,8 @@ test("moving on a page that has not changed does not read it again", async ({
     globalThis.styles = 0;
     globalThis.getComputedStyle = (...given) => { globalThis.styles += 1; return read(...given); };
   })()`);
-  await pad.tap("down", 4);
+  // Once focus rests the page may have changed by being hovered, and is read again.
+  await pad.burst("down", 4);
   await expect(opened.locator("#s5")).toBeFocused();
   // Fewer than there are elements on the page, for four presses together.
   expect(await pad.evaluate<number>("globalThis.styles")).toBeLessThan(900);

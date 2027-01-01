@@ -112,6 +112,24 @@ export class FakePad {
     }
   }
 
+  /** Presses in quick succession, however long this side takes on a busy machine. */
+  async burst(button: Button, times: number): Promise<void> {
+    const up = this.state();
+    this.held.add(button);
+    const down = this.state();
+    this.held.delete(button);
+    await this.reader.evaluate(`(async () => {
+      for (let count = 0; count < ${times}; count += 1) {
+        globalThis.fakePads = [${down}];
+        await ${READ};
+        globalThis.fakePads = [${up}];
+        await ${READ};
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+    })()`);
+    await this.seen();
+  }
+
   async down(...buttons: Button[]): Promise<void> {
     for (const button of buttons) {
       this.held.add(button);
