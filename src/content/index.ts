@@ -115,7 +115,6 @@ async function startTopFrame(): Promise<void> {
         host?.explainBlocked();
       }
     },
-    onGone: () => host?.leave(),
   });
   if (IS_FIREFOX) {
     sharePads(link);

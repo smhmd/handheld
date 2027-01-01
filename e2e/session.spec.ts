@@ -1,5 +1,6 @@
 import { type BrowserContext, type Page } from "@playwright/test";
 
+import { BUTTONS } from "../src/pad/buttons.ts";
 import { expect, FORBIDS_PADS, test } from "./extension.ts";
 import { type FakePad } from "./pad.ts";
 
@@ -157,6 +158,8 @@ test("nothing happens while no window of the browser is in front", async ({
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("one");
   await pad.down("b");
   await setState("normal");
+  // Playwright keeps from pages what a window that comes to the front would tell them.
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
   await page.waitForTimeout(1600);
   // Pressed before the browser was back, it is not meant for it.
   expect(page.isClosed()).toBe(false);
@@ -247,4 +250,46 @@ test("while the pad is in use a page goes on reading it, for the click that coun
   const before = await pad.evaluate("globalThis.asked");
   await page.waitForTimeout(200);
   expect(await pad.evaluate("globalThis.asked")).toBe(before);
+});
+
+test("LB leaves a page that is busy with itself, and a worker that was asleep is no hurdle", async ({
+  context,
+  frontTab,
+  openTestPage,
+  connectPad,
+  reader,
+}) => {
+  const first = await openTestPage(simple);
+  const busy = await named(context, first.url(), "Busy");
+  const pad = await connectPad(busy);
+  await pad.tap("down");
+  void busy
+    .evaluate(() => {
+      for (const end = Date.now() + 4000; Date.now() < end;);
+    })
+    .catch(() => null);
+  await first.waitForTimeout(100);
+  // Not through the pad's own ways, which ask the page.
+  const lb = BUTTONS.indexOf("lb");
+  await reader.evaluate(`(() => {
+    const before = globalThis.fakePads;
+    const pad = structuredClone(before[0]);
+    pad.buttons[${lb}] = { pressed: true, touched: true, value: 1 };
+    globalThis.fakePads = [pad];
+    setTimeout(() => { globalThis.fakePads = before; }, 40);
+  })()`);
+  await expect.poll(frontTab, { timeout: 1500 }).toBe("Page");
+
+  const browser = context.browser();
+  const cdp = await browser?.newBrowserCDPSession();
+  const workers = async () =>
+    (await cdp?.send("Target.getTargets"))?.targetInfos.filter(
+      ({ type }) => type === "service_worker",
+    ) ?? [];
+  const [worker] = await workers();
+  await cdp?.send("Target.closeTarget", { targetId: worker?.targetId ?? "" });
+  await expect.poll(async () => (await workers()).length).toBe(0);
+  const onFirst = await connectPad(first);
+  await onFirst.tap("rb");
+  await expect.poll(async () => (context.serviceWorkers()[0] ? await frontTab() : "")).toBe("Busy");
 });

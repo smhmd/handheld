@@ -6,8 +6,6 @@ export interface LinkOptions {
   /** As the page was last told, in case the session had to start again. */
   remember: () => { isAwake: boolean; hasCursor: boolean };
   onMessage: (message: ToPage) => void;
-  /** The extension was reloaded or turned off, and will not be back for this page. */
-  onGone?: () => void;
 }
 
 /**
@@ -49,7 +47,10 @@ export class Link {
   }
 
   send(message: FromPage): void {
-    this.port?.postMessage(message);
+    // Once the extension has been reloaded, this page's part of it can say nothing any more.
+    if (chrome.runtime?.id) {
+      this.port?.postMessage(message);
+    }
   }
 
   close(): void {
@@ -58,11 +59,7 @@ export class Link {
   }
 
   open(): void {
-    if (this.port || document.hidden) {
-      return;
-    }
-    if (!chrome.runtime?.id) {
-      this.options.onGone?.();
+    if (this.port || document.hidden || !chrome.runtime?.id) {
       return;
     }
     const port = chrome.runtime.connect({ name: PORT });
@@ -71,19 +68,17 @@ export class Link {
     port.onDisconnect.addListener(() => {
       const wasRefused = chrome.runtime?.lastError !== undefined;
       this.port = null;
-      if (IS_FIREFOX && chrome.runtime?.id) {
-        // It sleeps when nobody presses anything. The next press opens the line again.
-        return;
+      // In Firefox it sleeps when nobody presses anything. The next press opens the line again.
+      if (!IS_FIREFOX) {
+        void this.reopen(wasRefused);
       }
-      void this.reopen(wasRefused);
     });
     this.send({ type: "hello", yields: this.yields, ...this.options.remember() });
   }
 
   private async reopen(wasRefused: boolean): Promise<void> {
-    if (!chrome.runtime?.id) {
-      this.options.onGone?.();
-    } else if ((await ask("session", {})) === true && (wasRefused || !document.hidden)) {
+    const isThere = await ask("session", {});
+    if (isThere === true && (wasRefused || !document.hidden)) {
       this.open();
     }
   }

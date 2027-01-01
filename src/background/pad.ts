@@ -3,6 +3,7 @@ import { Session } from "../session/session.ts";
 import { type Acted, type OffscreenPush, type TabAction } from "../shared/messages.ts";
 import { loadSettings, onSettingsChange } from "../shared/settings.ts";
 import { findFront, frontTab, onFrontChange } from "./front.ts";
+import { pushLog } from "./log.ts";
 import { runTabAction } from "./tabs.ts";
 
 /**
@@ -51,6 +52,9 @@ export function refreshSession(): Promise<void> {
 /** Does something for the session, to what is in front at this moment. */
 export async function act(action: TabAction): Promise<Acted> {
   const tab = await frontTab();
+  if (import.meta.env.MODE !== "production") {
+    void pushLog({ weight: 1, text: `tab ${action.type}`, ...(tab?.url ? { page: tab.url } : {}) });
+  }
   const isDone = tab !== null && (await runTabAction(action, tab)) !== false;
   return { isDone, front: await findFront() };
 }

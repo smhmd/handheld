@@ -292,6 +292,11 @@ export class Host implements HostApi {
   private run(now: number): void {
     const seconds = Math.min(0.1, Math.max(0, now - this.lastFrame) / 1000);
     this.lastFrame = now;
+    if (this.awake && !chrome.runtime?.id) {
+      // The extension was reloaded or turned off, which nothing tells a page.
+      this.sleep();
+      this.ui.destroy();
+    }
     if (!this.awake) {
       this.frame = 0;
       return;
@@ -1160,12 +1165,6 @@ export class Host implements HostApi {
 
   get hasCursor(): boolean {
     return this.layers.some((layer) => layer instanceof CursorLayer);
-  }
-
-  /** The extension was reloaded or turned off. */
-  leave(): void {
-    this.sleep();
-    this.ui.destroy();
   }
 
   private restyle(): void {
