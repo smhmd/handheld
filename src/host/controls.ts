@@ -85,7 +85,6 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   link: "Open",
   button: "Select",
   text: "Type",
-  expander: "Show more",
   // Going in is the same thing whichever button does it.
   "text-block": ACTIONS["look-inside"],
   group: ACTIONS["look-inside"],
@@ -93,7 +92,7 @@ const VERBS: Record<FocusInfo["kind"], string> = {
   select: "Choose",
   slider: "Adjust",
   player: "Play",
-  frame: "Enter",
+  frame: ACTIONS["look-inside"],
 };
 
 function shown(deed: Deed, label: string): Meaning {

@@ -3,6 +3,7 @@ import { type PlayerOp, type PlayerState } from "../shared/messages.ts";
 import { seeksWithKeys } from "../shared/sites.ts";
 import {
   ancestors,
+  closest,
   containsDeep,
   isVisible,
   nameOf,
@@ -26,10 +27,24 @@ export interface Player {
   /** The video together with the site's own controls. */
   container: Element;
   rect: Rect;
+  /** Plays over and over without a sound, as moving pictures do. */
+  isLoop: boolean;
 }
 
-function isBackdrop(video: HTMLVideoElement): boolean {
-  return video.muted && video.loop && !video.controls;
+/** What sites call the buttons around a video that is there to be watched. */
+const PLAYBACK = /\b(play|pause|playback|mute|unmute|volume)\b|full[\s_-]?screen/i;
+
+/**
+ * Whether a silent loop is decoration. In a post it is what the post is about, and one that the site
+ * gives buttons to is there to be watched.
+ */
+function isBackdrop(video: HTMLVideoElement, container: Element): boolean {
+  return (
+    postAround(video) === null &&
+    !queryAll(CONTROL).some(
+      (control) => containsDeep(container, control) && PLAYBACK.test(nameOf(control)),
+    )
+  );
 }
 
 /** Climbs while the parent is still about the size of the video, which takes in overlaid controls. */
@@ -49,8 +64,12 @@ function containerOf(video: HTMLVideoElement): Element {
     ) {
       break;
     }
-    // Wrappers without a box of their own say nothing about size.
-    if (area(rect) > 0 && (area(rect) > size * 1.35 || videoBox.top - rect.top > 24)) {
+    // Wrappers without a box of their own, such as slots, say nothing about size. Nor can one stand
+    // for the player, which then would have no size either.
+    if (area(rect) === 0) {
+      continue;
+    }
+    if (area(rect) > size * 1.35 || videoBox.top - rect.top > 24) {
       break;
     }
     container = parent;
@@ -61,7 +80,7 @@ function containerOf(video: HTMLVideoElement): Element {
 export function findPlayers(): Player[] {
   const players: Player[] = [];
   for (const video of queryAll("video")) {
-    if (!(video instanceof HTMLVideoElement) || isBackdrop(video) || !isVisible(video)) {
+    if (!(video instanceof HTMLVideoElement) || !isVisible(video)) {
       continue;
     }
     const box = toRect(video.getBoundingClientRect());
@@ -69,12 +88,15 @@ export function findPlayers(): Player[] {
       continue;
     }
     // A preview playing inside a link belongs to that link.
-    if (video.closest("a[href]") && !video.controls) {
+    if (!video.controls && closest(video, "a[href]")) {
       continue;
     }
     const container = containerOf(video);
-    const rect = toRect(container.getBoundingClientRect());
-    players.push({ video, container, rect: area(rect) > 0 ? rect : box });
+    const isLoop = video.muted && video.loop && !video.controls;
+    if (isLoop && isBackdrop(video, container)) {
+      continue;
+    }
+    players.push({ video, container, rect: toRect(container.getBoundingClientRect()), isLoop });
   }
   return players;
 }
@@ -88,7 +110,7 @@ function visibleArea(rect: Rect): number {
 /** Whether a video is large, alone and in no post, so most likely what the page is for. */
 export function isFeature(player: Player, count: number): boolean {
   const share = visibleArea(player.rect) / (innerWidth * innerHeight);
-  return count === 1 && share > 0.35 && postAround(player.container) === null;
+  return count === 1 && share > 0.35 && !player.isLoop && postAround(player.container) === null;
 }
 
 export function isMainEvent(player: Player, count: number): boolean {

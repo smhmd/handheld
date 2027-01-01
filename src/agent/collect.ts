@@ -417,6 +417,16 @@ export function collect({
   return mergeSameLinks(targets).filter((target) => target.pinned || !pinnedOnly);
 }
 
+/** Whether an element shows nothing of its own. */
+function isClear(element: Element): boolean {
+  const { backgroundColor, backgroundImage } = getComputedStyle(element);
+  return (
+    /^(transparent|rgba\(.*, 0\))$/.test(backgroundColor) &&
+    backgroundImage === "none" &&
+    element.querySelector("img, picture, video, svg, canvas") === null
+  );
+}
+
 /** Whether a click there would reach the target, or something is covering it. */
 export function isReachable({ item, rect, player }: Target): boolean {
   const own = player ? rect : rectOf(item);
@@ -440,6 +450,10 @@ export function isReachable({ item, rect, player }: Target): boolean {
       return false;
     }
     if (containsDeep(box, top) || containsDeep(top, box)) {
+      return true;
+    }
+    // Playing takes no click, so a link laid over a whole post does not get in the way of its video.
+    if (player && top.matches("a[href]") && isClear(top)) {
       return true;
     }
     // A decorative ripple or overlay laid over a control inside a shared ancestor.

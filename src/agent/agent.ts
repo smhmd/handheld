@@ -133,10 +133,9 @@ function describe(element: Element): Pick<FocusInfo, "kind" | "label"> {
   ) {
     return { kind: "toggle", label };
   }
-  if (opensText({ item: element })) {
-    return { kind: "expander", label };
-  }
-  return { kind: element.matches("a[href]") ? "link" : "button", label };
+  // Both open what they belong to.
+  const opens = element.matches("a[href]") || opensText({ item: element });
+  return { kind: opens ? "link" : "button", label };
 }
 
 /** Commands that come in quick succession while something is held, so each has to be cheap. */
@@ -287,16 +286,17 @@ export class Agent {
   private canClose = false;
 
   /**
-   * Whether there is anything to look inside for takes a search. In passing, the last answer will do:
-   * it is mostly the same from card to card, and `restHere` reports again once focus stops.
+   * In passing, whether there is anything to look inside for goes by the survey alone, so that the
+   * bar is right at once. `restHere` asks the page itself once focus stops.
    */
   private describeFocus(inPassing = false): FocusInfo | null {
     if (!this.focus) {
       return null;
     }
+    const whole = this.inside || this.holds ? null : this.card;
+    this.hasMore =
+      whole !== null && (inPassing ? this.partsIn(whole) : this.controlsIn(whole)).length > 0;
     if (!inPassing) {
-      const whole = this.inside || this.holds ? null : this.card;
-      this.hasMore = whole !== null && this.controlsIn(whole).length > 0;
       this.canClose = whatIsOpen(this.focus) !== null;
     }
     return {
@@ -922,17 +922,26 @@ export class Agent {
     }
     this.setFocus(first, true, null, { card: whole, outside: focus });
     this.lane = first.rect;
-    return MOVED;
+    const frameId = frameIdOf(first.item);
+    return frameId === null ? MOVED : { type: "enter", frameId };
   }
 
   /** A card's controls other than the one A already presses, in reading order. */
   private controlsIn(whole: Element): Target[] {
+    return this.partsIn(whole, (target) => this.usable(target));
+  }
+
+  /** The same, without asking whether each can be reached unless `usable` does. */
+  private partsIn(
+    whole: Element,
+    usable: (target: Target) => Target | undefined = (target) => target,
+  ): Target[] {
     const box = cardRect(whole);
     return this.targets()
       .filter((target) =>
         [target, ...(target.twins ?? [])].some(({ item }) => cardHolds(whole, item)),
       )
-      .map((target) => this.usable(target))
+      .map(usable)
       .filter((target) => target !== undefined)
       .filter(
         ({ item, rect, twins, player, plays }) =>
@@ -941,6 +950,7 @@ export class Agent {
           (player !== undefined ||
             plays === true ||
             item.matches(WIDGET) ||
+            item instanceof HTMLIFrameElement ||
             similarity(rect, box) < 0.7) &&
           item !== this.focus &&
           !twins?.some((twin) => twin.item === this.focus) &&

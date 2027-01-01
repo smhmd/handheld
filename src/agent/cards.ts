@@ -1,7 +1,7 @@
 import { area, center, type Rect, similarity, toRect } from "../shared/geometry.ts";
 import { type Target } from "./collect.ts";
-import { closest, containsDeep, nameOf, parentOf, postAround } from "./dom.ts";
-import { gather, openedPost } from "./gather.ts";
+import { ancestors, closest, containsDeep, nameOf, parentOf, postAround } from "./dom.ts";
+import { gather, openedPost, outlineOf } from "./gather.ts";
 import { isKnownPanel } from "./panels.ts";
 
 /**
@@ -25,6 +25,8 @@ export interface Card {
 
 const MIN_SIBLINGS = 3;
 const ROW_HEIGHT = 64;
+/** How far up the box is that a link is laid over. */
+const MAX_COVERED = 5;
 /** Two alike are enough when they are large and of matching size, as in a shelf of two videos. */
 const PAIR_SCREEN_SHARE = 0.06;
 const MAX_CLIMB = 14;
@@ -158,7 +160,8 @@ function mainOf(card: Element, rect: Rect, targets: readonly Target[]): Target |
       ({ item, rect: own }) =>
         item === card || postAround(item) === item || similarity(own, rect) > 0.75,
     ) ??
-    bySize.find(({ player, plays }) => player ?? plays) ??
+    // A silent loop is a picture that moves, and A opens what a picture belongs to.
+    bySize.find(({ player, plays }) => plays === true || player?.isLoop === false) ??
     targets.find(({ item }) => item.matches(HEADING_LINK) && card.contains(item)) ??
     (rect.bottom - rect.top < ROW_HEIGHT ? leadingLink(targets) : undefined) ??
     bySize.find(({ item }) => item.matches("a[href]")) ??
@@ -181,7 +184,7 @@ export function cardHolds(card: Element, element: Element): boolean {
 }
 
 export function cardRect(card: Element): Rect {
-  return partsOf(card)
+  return (outlineOf(card) ?? partsOf(card))
     .map((part) => toRect(part.getBoundingClientRect()))
     .filter((rect) => area(rect) > 0)
     .reduce(
@@ -251,17 +254,58 @@ function standalone(target: Target): Card {
   return { element: target.item, rect: target.rect, main: target, isLoose: true };
 }
 
+/**
+ * The box a link is laid over as a whole, other controls included, so that clicking anywhere in it
+ * opens the item. That makes the box a card, whatever it is made of.
+ */
+function coveredBy({ item, rect }: Target, targets: readonly Target[]): Element | null {
+  if (!item.matches("a[href]") || getComputedStyle(item).position !== "absolute") {
+    return null;
+  }
+  const box = [...ancestors(item)]
+    .slice(0, MAX_COVERED)
+    .find((parent) => similarity(toRect(parent.getBoundingClientRect()), rect) > 0.9);
+  const hasOthers = targets.some(
+    (other) =>
+      other.item !== item &&
+      box !== undefined &&
+      containsDeep(box, other.item) &&
+      !containsDeep(item, other.item),
+  );
+  return box && hasOthers ? box : null;
+}
+
+/** Whether a link leads to the page it is on. */
+function leadsHere(link: Element): boolean {
+  return (
+    link instanceof HTMLAnchorElement &&
+    link.origin === location.origin &&
+    link.pathname === location.pathname &&
+    link.search === location.search
+  );
+}
+
 /** Every stop among some targets. Between them they hold every target, so none is out of reach. */
 export function findCards(targets: readonly Target[]): Card[] {
   const groups = new Map<Element, Target[]>();
   const small: Target[] = [];
   const families: Families = new Map();
   const cards: Card[] = [];
+  const covers = new Map(
+    targets.flatMap((target) => {
+      const box = coveredBy(target, targets);
+      return box ? [[target.item, box] as const] : [];
+    }),
+  );
+  const boxes = [...covers].flatMap(([link, box]) => (leadsHere(link) ? [] : [box]));
   for (const target of targets) {
-    if (openedPost(target.item) === target.item) {
+    const { item } = target;
+    // Where it leads is where we are, so it is only in the way of what is under it.
+    if (openedPost(item) === item || (covers.has(item) && leadsHere(item))) {
       continue;
     }
-    const element = cardAround(target.item, families);
+    const element =
+      cardAround(item, families) ?? boxes.find((box) => containsDeep(box, item)) ?? null;
     if (element) {
       groups.set(element, [...(groups.get(element) ?? []), target]);
     } else if (standsAlone(target)) {

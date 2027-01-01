@@ -1,3 +1,4 @@
+import { unite } from "../nav/map.ts";
 import { area, type Rect, toRect } from "../shared/geometry.ts";
 import { type Card } from "./cards.ts";
 import { type Target, WIDGET } from "./collect.ts";
@@ -139,24 +140,33 @@ function actionsAmong(stops: readonly Card[]): Card[] {
   return found.flatMap(([container, members]) => {
     const [first] = members;
     const isOutermost = ![...ancestors(container)].some((parent) => containers.has(parent));
-    return first && isOutermost
-      ? [
-          {
-            // The closest box around them. Those further out can be much wider.
-            element:
-              found.findLast(
-                ([inner, some]) =>
-                  some.length === members.length &&
-                  some[0] === first &&
-                  containsDeep(container, inner),
-              )?.[0] ?? container,
-            rect: toRect(container.getBoundingClientRect()),
-            main: first.main,
-            holds: "actions" as const,
-          },
-        ]
-      : [];
+    if (!first || !isOutermost) {
+      return [];
+    }
+    // The closest box around them. Those further out can be much wider.
+    const element =
+      found.findLast(
+        ([inner, some]) =>
+          some.length === members.length && some[0] === first && containsDeep(container, inner),
+      )?.[0] ?? container;
+    outlines.set(
+      element,
+      members.map((member) => member.element),
+    );
+    const rect = unite(members.map((member) => member.rect));
+    return [{ element, rect, main: first.main, holds: "actions" as const }];
   });
+}
+
+/**
+ * What to draw the ring around for a row of actions: its buttons. What holds them can be much wider,
+ * and a ring around empty space looks like a mistake.
+ */
+const outlines = new WeakMap<Element, Element[]>();
+
+export function outlineOf(row: Element): Element[] | null {
+  const members = outlines.get(row)?.filter((member) => member.isConnected);
+  return members && members.length > 0 ? members : null;
 }
 
 /** Whether a control shows the rest of the text it is in. */
