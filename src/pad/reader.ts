@@ -18,8 +18,8 @@ export interface PadFrame {
     dir: Direction;
     repeat: boolean;
     stick: boolean;
-    /** Where the stick points exactly, as a vector of length 1. */
-    aim?: Stick;
+    /** The other direction, when the stick is held between two. The D-pad never is. */
+    aside?: Direction;
   } | null;
   left: Stick;
   right: Stick;
@@ -51,8 +51,21 @@ const REPEATS_UNTIL_FAST = 6;
 const CHORD_MS = 700;
 const STICK_ENGAGE = 0.55;
 const STICK_RELEASE = 0.35;
-/** The other axis has to win clearly before a held stick changes direction. */
-const AXIS_STICKINESS = 1.35;
+/**
+ * The eight directions of the stick. Up, down, left and right reach this many degrees to either side,
+ * so each is 50 wide, and the four between them have the other 40.
+ */
+export const STRAIGHT_DEGREES = 25;
+/** A held stick goes this much further before it counts as the next direction over. */
+const HOLD_DEGREES = 5;
+/** Held between two, it is up or down first, unless sideways is this many times longer. */
+const SIDEWAYS_FIRST = 1.35;
+/**
+ * A thumb is still on its way when a push begins to count, and often not yet where it is going. The
+ * push is read once it is nearly out, goes no further, or has taken this long.
+ */
+const STICK_OUT = 0.9;
+const STICK_SETTLE_MS = 50;
 const PRESS_THRESHOLD = 0.5;
 const TRIGGER_REST = 0.08;
 
@@ -77,15 +90,51 @@ type CarryOverState =
 /** View + Menu takeover chord lifecycle. */
 type ChordState = { phase: "idle" } | { phase: "arming"; since: number } | { phase: "fired" };
 
+/** One of eight directions: `aside` is there when it is between two. */
+export interface Heading {
+  dir: Direction;
+  aside?: Direction;
+}
+
+/** The left stick, from resting to held out. A push is only read once it is clear where it goes. */
+type StickState =
+  | { phase: "idle" }
+  | { phase: "pushing"; since: number; furthest: Stick }
+  | { phase: "held"; heading: Heading };
+
 /** Directional step repeat lifecycle. */
 type RepeatState =
   | { phase: "idle" }
-  | { phase: "held"; dir: Direction; nextAt: number; count: number };
+  | { phase: "held"; heading: Heading; nextAt: number; count: number };
+
+/** Which of the eight directions a stick points in, staying with the one it has if that is close. */
+export function headingOf({ x, y }: Stick, current?: Heading): Heading {
+  const sideways: Direction = x < 0 ? "left" : "right";
+  const vertical: Direction = y < 0 ? "up" : "down";
+  /** Degrees from straight up or down. */
+  const angle = (Math.atan2(Math.abs(x), Math.abs(y)) * 180) / Math.PI;
+  const isBetween = current?.aside !== undefined;
+  const reach = STRAIGHT_DEGREES + (current ? (isBetween ? -HOLD_DEGREES : HOLD_DEGREES) : 0);
+  if (angle <= reach) {
+    return { dir: vertical };
+  }
+  if (angle >= 90 - reach) {
+    return { dir: sideways };
+  }
+  return Math.abs(x) > Math.abs(y) * SIDEWAYS_FIRST
+    ? { dir: sideways, aside: vertical }
+    : { dir: vertical, aside: sideways };
+}
+
+/** Whether two are at most one over from each other, as when a held thumb wanders. */
+function isClose(a: Heading, b: Heading): boolean {
+  return [b.dir, b.aside].some((dir) => dir !== undefined && (dir === a.dir || dir === a.aside));
+}
 
 export class PadReader {
   private index: number | null = null;
   private readonly down = new Set<Button>();
-  private stickDir: Direction | null = null;
+  private stick: StickState = { phase: "idle" };
   private carryOver: CarryOverState;
   private chord: ChordState = { phase: "idle" };
   private repeat: RepeatState = { phase: "idle" };
@@ -102,7 +151,7 @@ export class PadReader {
   restart(until = Infinity): void {
     this.index = null;
     this.down.clear();
-    this.stickDir = null;
+    this.stick = { phase: "idle" };
     this.carryOver = { phase: "fresh", until };
     this.chord = { phase: "idle" };
     this.repeat = { phase: "idle" };
@@ -251,41 +300,54 @@ export class PadReader {
 
   private readStep(held: Set<Button>, left: Stick, now: number): PadFrame["step"] {
     const pressed = [...held].find(isDirection);
-    const dir = pressed ?? this.readStickDirection(left);
+    const pushed = this.readStick(left, now);
+    const heading = pressed ? { dir: pressed } : pushed;
     const stick = pressed === undefined;
-    const length = Math.hypot(left.x, left.y);
-    const aim = stick && length > 0 ? { aim: { x: left.x / length, y: left.y / length } } : {};
-    if (!dir) {
+    if (!heading) {
       this.repeat = { phase: "idle" };
       return null;
     }
-    if (this.repeat.phase === "idle" || this.repeat.dir !== dir) {
-      this.repeat = { phase: "held", dir, nextAt: now + REPEAT_DELAY_MS, count: 0 };
-      return { dir, repeat: false, stick, ...aim };
+    if (this.repeat.phase === "idle" || !isClose(this.repeat.heading, heading)) {
+      this.repeat = { phase: "held", heading, nextAt: now + REPEAT_DELAY_MS, count: 0 };
+      return { ...heading, repeat: false, stick };
     }
     if (now < this.repeat.nextAt) {
       return null;
     }
     const count = this.repeat.count + 1;
     const delay = count < REPEATS_UNTIL_FAST ? REPEAT_SLOW_MS : REPEAT_FAST_MS;
-    this.repeat = { phase: "held", dir, nextAt: now + delay, count };
-    return { dir, repeat: true, stick, ...aim };
+    this.repeat = { phase: "held", heading, nextAt: now + delay, count };
+    return { ...heading, repeat: true, stick };
   }
 
-  private readStickDirection({ x, y }: Stick): Direction | null {
-    const wasHorizontal = this.stickDir === "left" || this.stickDir === "right";
-    const wasVertical = this.stickDir === "up" || this.stickDir === "down";
-    const horizontal =
-      Math.abs(x) * (wasHorizontal ? AXIS_STICKINESS : 1) >
-      Math.abs(y) * (wasVertical ? AXIS_STICKINESS : 1);
-    const strength = Math.abs(horizontal ? x : y);
-    if (strength < (this.stickDir ? STICK_RELEASE : STICK_ENGAGE)) {
-      this.stickDir = null;
-    } else if (horizontal) {
-      this.stickDir = x < 0 ? "left" : "right";
-    } else {
-      this.stickDir = y < 0 ? "up" : "down";
+  /** Where the stick is held, once that is clear. */
+  private readStick(left: Stick, now: number): Heading | null {
+    const length = Math.hypot(left.x, left.y);
+    if (this.stick.phase === "idle") {
+      if (length < STICK_ENGAGE) {
+        return null;
+      }
+      this.stick = { phase: "pushing", since: now, furthest: left };
+      if (length < STICK_OUT) {
+        return null;
+      }
     }
-    return this.stickDir;
+    if (this.stick.phase === "pushing") {
+      const { since, furthest } = this.stick;
+      const isGoing = length > Math.hypot(furthest.x, furthest.y);
+      if (isGoing && length < STICK_OUT && now - since < STICK_SETTLE_MS) {
+        this.stick = { phase: "pushing", since, furthest: left };
+        return null;
+      }
+      // A flick may already be on its way back. Where it got to is what was meant.
+      this.stick = { phase: "held", heading: headingOf(isGoing ? left : furthest) };
+      return this.stick.heading;
+    }
+    if (length < STICK_RELEASE) {
+      this.stick = { phase: "idle" };
+      return null;
+    }
+    this.stick = { phase: "held", heading: headingOf(left, this.stick.heading) };
+    return this.stick.heading;
   }
 }

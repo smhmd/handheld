@@ -1,3 +1,4 @@
+import { headingOf } from "../../src/pad/reader.ts";
 import { type AgentCommand, type AgentReply } from "../../src/shared/messages.ts";
 import { random } from "../random.ts";
 
@@ -40,6 +41,10 @@ export interface BenchResult {
   backwards: number;
   /** Things right in the way, of the same kind and in the same column or row, that a move passed over. */
   skipped: number;
+  /** Presses between two directions, with something to go to in that corner. */
+  diagonals: number;
+  /** Those that ended right below, above or beside all the same. */
+  straightened: number;
   /** Moves that ended well aside of where they pointed, of those that can be told. */
   surprises: number;
   landings: number;
@@ -180,8 +185,9 @@ function field(source: object, name: string): unknown {
 /** What someone holds, and how well they point with it, in degrees. */
 export interface Person {
   /**
-   * A D-pad; a stick pointed at the goal, whose exact angle is ignored (`stick`) or listened to
-   * (`aim`); or a stick that is listened to though they think in four directions (`thumb`).
+   * A D-pad; a stick pushed in whichever of eight directions is nearest to the goal, of which only
+   * the nearest of four is heard (`stick`) or all (`aim`); or a stick of which all eight are heard
+   * though they think in four (`thumb`).
    */
   uses: "dpad" | "stick" | "aim" | "thumb";
   error: number;
@@ -193,6 +199,12 @@ const AXES: Record<Dir, { x: number; y: number }> = {
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
 };
+
+/** All the directions a stick is pushed in. */
+const EIGHT = Object.values(AXES).flatMap((a) => [
+  a,
+  { x: (a.x - a.y) * Math.SQRT1_2, y: (a.x + a.y) * Math.SQRT1_2 },
+]);
 
 const turned = ({ x, y }: { x: number; y: number }, degrees: number) => {
   const by = (degrees * Math.PI) / 180;
@@ -222,6 +234,8 @@ export async function runSessions(
     deadEnds: 0,
     backwards: 0,
     skipped: 0,
+    diagonals: 0,
+    straightened: 0,
     surprises: 0,
     landings: 0,
     reversals: 0,
@@ -244,6 +258,18 @@ export async function runSessions(
     const box: unknown = typeof locate === "function" ? locate.call(agent) : null;
     return isBox(box) ? { ...box } : null;
   };
+  /** Everything focus can land on by moving, where it is now. */
+  const stops = (): Box[] => {
+    const surveyor = field(agent, "surveyor");
+    const last = surveyor && typeof surveyor === "object" ? field(surveyor, "last") : null;
+    const all: unknown = last && typeof last === "object" ? field(last, "stops") : null;
+    return (Array.isArray(all) ? all : []).flatMap((stop: unknown) => {
+      const element: unknown = stop && typeof stop === "object" ? field(stop, "element") : null;
+      return element instanceof Element ? [boxOf(element)] : [];
+    });
+  };
+  /** Where the last move began. */
+  let cameFrom: Element | null = null;
   const where = (): string => {
     const [focus, box] = [focused(), ring()];
     return focus && box ? `${nameOf(focus)} ${spot(box)}` : "nothing";
@@ -290,12 +316,17 @@ export async function runSessions(
     const focus = focused();
     const scroll = scrolled();
     const before = visible();
+    const corners = stops();
+    const returnsTo = cameFrom;
     const boxes = new Map(before.map((element) => [element, boxOf(element)]));
+    const { aside } = headingOf(aim);
+    const isHeard = person.uses === "aim" || person.uses === "thumb";
     const started = performance.now();
     await agent.run({
       type: "move",
       dir,
-      ...(person.uses === "aim" || person.uses === "thumb" ? { aim } : {}),
+      // Earlier versions are told the exact angle instead, and work the rest out themselves.
+      ...(isHeard ? { aim, ...(aside ? { aside } : {}) } : {}),
     });
     result.times.push(performance.now() - started);
     result.moves += 1;
@@ -303,22 +334,27 @@ export async function runSessions(
     idle();
     const to = ring();
     const after = focused();
+    cameFrom = after === focus ? cameFrom : focus;
     const hasScrolled = Math.abs(scrolled() - scroll) > 2;
     if (after === focus) {
       if (hasScrolled) {
         return "scrolled";
       }
       if (from) {
+        const isPast = (box: Box, way: Dir): boolean =>
+          way === "left"
+            ? box.right <= from.left + 8
+            : way === "right"
+              ? box.left >= from.right - 8
+              : way === "up"
+                ? box.bottom <= from.top + 8
+                : box.top >= from.bottom - 8;
+        // Pushed between two directions, that way is where both are.
         const beyond = [...boxes].filter(
           ([element, box]) =>
             element !== focus &&
-            (dir === "left"
-              ? box.right <= from.left + 8
-              : dir === "right"
-                ? box.left >= from.right - 8
-                : dir === "up"
-                  ? box.bottom <= from.top + 8
-                  : box.top >= from.bottom - 8),
+            isPast(box, dir) &&
+            (!aside || person.uses !== "aim" || isPast(box, aside)),
         );
         if (beyond.length > 0) {
           result.deadEnds += 1;
@@ -339,6 +375,24 @@ export async function runSessions(
           const went = { x: ends.x - a.x, y: ends.y - a.y };
           result.surprises +=
             between(person.uses === "thumb" ? AXES[dir] : aim, went) > SURPRISE ? 1 : 0;
+        }
+        if (aside && person.uses !== "thumb" && after !== returnsTo) {
+          const landed = { ...to, top: to.top + shifted, bottom: to.bottom + shifted };
+          // Seen from the middle of the ring, and about as far on as what they landed on.
+          const reach = Math.max(gap(landed, from) + height(landed), 80);
+          const isThere = (box: Box): boolean =>
+            (aim.x < 0 ? box.right < a.x : box.left > a.x) &&
+            (aim.y < 0 ? box.bottom <= from.top + 8 : box.top >= from.bottom - 8) &&
+            box.bottom > 0 &&
+            box.top < innerHeight &&
+            gap(box, from) <= reach;
+          if (corners.some(isThere)) {
+            result.diagonals += 1;
+            const isStraight =
+              (landed.left <= a.x && landed.right >= a.x) ||
+              (landed.top <= a.y && landed.bottom >= a.y);
+            result.straightened += isStraight ? 1 : 0;
+          }
         }
         const along =
           dir === "left"
@@ -434,7 +488,7 @@ export async function runSessions(
     let doubted: Dir | null = null;
     let idlePresses = 0;
     /** What was tried at each place without getting closer. People do not repeat what did not help. */
-    const tried = new Map<Element | null, Set<Dir | "X">>();
+    const tried = new Map<Element | null, Set<string>>();
     for (; count < MAX_PRESSES && !isThere(goal); count += 1) {
       const from = ring();
       const focus = focused();
@@ -443,7 +497,7 @@ export async function runSessions(
         trail.push(`down: ${where()}`);
         continue;
       }
-      const useless = tried.get(focus) ?? new Set<Dir | "X">();
+      const useless = tried.get(focus) ?? new Set<string>();
       tried.set(focus, useless);
       const want = boxOf(goal);
       const aim = middle(want);
@@ -474,32 +528,40 @@ export async function runSessions(
       let pointed: { x: number; y: number } | undefined;
       if (person.uses === "stick" || person.uses === "aim") {
         // They point straight at it, more or less, and what they push is the nearest direction.
-        const towards = turned({ x: aim.x - at.x, y: aim.y - at.y }, miss());
-        const length = Math.hypot(towards.x, towards.y) || 1;
-        pointed = { x: towards.x / length, y: towards.y / length };
-        const meant = pointed;
-        order.sort((a, b) => between(AXES[a], meant) - between(AXES[b], meant));
+        const towards = { x: aim.x - at.x, y: aim.y - at.y };
+        const hears = (way: { x: number; y: number }): string => {
+          const { dir, aside } = headingOf(way);
+          return aside && person.uses === "aim" ? `${dir}+${aside}` : dir;
+        };
+        const meant = EIGHT.toSorted((a, b) => between(a, towards) - between(b, towards)).find(
+          (way) => !useless.has(hears(way)),
+        );
+        if (!meant) {
+          break;
+        }
+        pointed = turned(meant, miss());
       }
-      const dir = order.find((option) => !useless.has(option));
+      const pushed = pointed && headingOf(pointed);
+      const dir = pushed?.dir ?? order.find((option) => !useless.has(option));
       if (!dir) {
         break;
       }
-      // Where that did not help before, they push straight another way.
       const heading =
-        person.uses === "thumb"
+        pointed ??
+        (person.uses === "thumb"
           ? turned(AXES[dir], Math.min(44, Math.max(-44, miss())))
-          : pointed && between(AXES[dir], pointed) <= 45
-            ? pointed
-            : AXES[dir];
+          : AXES[dir]);
+      const heard =
+        pushed?.aside && person.uses === "aim" ? (`${dir}+${pushed.aside}` as const) : dir;
       const was = gap(from, want);
       const scroll = scrolled();
       const outcome = await press(dir, heading);
-      trail.push(outcome === "moved" ? `${dir}: ${where()}` : `${dir}: ${outcome}`);
+      trail.push(`${heard}: ${outcome === "moved" ? where() : outcome}`);
       const now = ring();
       if (outcome === "stuck" || (now && gap(now, boxOf(goal)) >= was - 4)) {
         patience -= outcome === "scrolled" ? 1 : 0;
         if (outcome !== "scrolled" || patience <= 0) {
-          useless.add(dir);
+          useless.add(heard);
         }
       }
       const isPassing = Math.abs(scrolled() - scroll) > 2;
@@ -507,7 +569,7 @@ export async function runSessions(
       idlePresses = now && gap(now, boxOf(goal)) >= was - 4 ? idlePresses + 1 : 0;
       doubted = isPinnedGoal || idlePresses > 1 ? dir : null;
       if (outcome === "moved" && next() < 0.15) {
-        await press(OPPOSITE[dir]);
+        await press(OPPOSITE[dir], { x: -heading.x, y: -heading.y });
         const returned = ring();
         result.reversals += 1;
         if (

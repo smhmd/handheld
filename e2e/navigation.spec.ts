@@ -532,7 +532,7 @@ for (const [name, panelStyle, wrapper] of [
   });
 }
 
-test("a stick held aside goes to the item that way, a D-pad straight on, and both turn back", async ({
+test("a stick held between two directions goes to the next row and one over, and back", async ({
   openTestPage,
   connectPad,
 }) => {
@@ -542,7 +542,7 @@ test("a stick held aside goes to the item that way, a D-pad straight on, and bot
   expect(await active(page)).toBe("c0");
   await pad.tilt(0.68, 0.73);
   expect(await active(page)).toBe("c4");
-  await pad.tilt(0, -1);
+  await pad.tilt(-0.73, -0.68);
   expect(await active(page)).toBe("c0");
   // Nobody pushes a stick exactly straight.
   await pad.tilt(0.25, 0.95);
@@ -551,6 +551,17 @@ test("a stick held aside goes to the item that way, a D-pad straight on, and bot
   await pad.tilt(0.68, 0.73);
   await pad.tap("down");
   expect(await active(page)).toBe("c10");
+  await pad.tilt(-0.68, 0.73);
+  expect(await active(page)).toBe("c12");
+  // Straight up after that is only that.
+  await pad.tilt(0, -1);
+  expect(await active(page)).toBe("c9");
+  // Held, it goes on corner by corner.
+  await pad.tilt(0, -1);
+  await pad.sticks({ lx: 0.7, ly: 0.7 });
+  await expect.poll(() => active(page)).toBe("c10");
+  await expect.poll(() => active(page)).toBe("c14");
+  await pad.sticks({});
 });
 
 test("a page that is all in one placed box does not turn into a panel by scrolling", async ({
@@ -577,4 +588,42 @@ test("a page that is all in one placed box does not turn into a panel by scrolli
   }
   await pad.tap("right");
   expect(await active(page)).toBe("topic");
+});
+
+test("a stick between two directions never goes against either, when that corner is empty", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const row = (i: number) =>
+    `<a id="row${i}" href="#${i}" style="display:block;margin:0 0 8px 200px;width:700px;height:60px;background:#ddd">Row ${i}</a>`;
+  const page = await openTestPage(`<!doctype html><title>Corner</title><style>body{margin:0}</style>
+    <div style="position:fixed;left:0;top:0"><a id="tab" href="#tab" style="display:block;width:120px;height:40px">Tab</a></div>
+    <main style="padding-top:60px">${Array.from({ length: 30 }, (_, i) => row(i)).join("")}</main>`);
+  const pad = await connectPad(page);
+  await pad.tap("down", 3);
+  expect(await active(page)).toBe("row2");
+  // More left than down, and the only thing to the left is above.
+  await pad.tilt(-0.85, 0.52);
+  expect(await active(page)).toBe("row3");
+  await pad.tilt(0.52, -0.85);
+  expect(await active(page)).toBe("row2");
+});
+
+test("a stick between two directions does not go down to what is far on the other side", async ({
+  openTestPage,
+  connectPad,
+}) => {
+  const link = (id: string, left: number, top: number) =>
+    `<a id="${id}" href="#${id}" style="position:absolute;left:${left}px;top:${top}px;width:100px;height:30px;background:#ddd">${id}</a>`;
+  const page = await openTestPage(
+    `<!doctype html><title>Footer</title><main>${link("help", 100, 40)}${link("terms", 900, 40)}${link("status", 100, 90)}</main>`,
+  );
+  const pad = await connectPad(page);
+  await pad.tap("down");
+  await pad.tap("right");
+  expect(await active(page)).toBe("terms");
+  await pad.tilt(0.7, 0.7);
+  expect(await active(page)).toBe("terms");
+  await pad.tap("down");
+  expect(await active(page)).toBe("status");
 });

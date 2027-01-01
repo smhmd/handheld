@@ -4,7 +4,7 @@ import { type Direction } from "../pad/buttons.ts";
 import { type Rect } from "../shared/geometry.ts";
 import { repair } from "./check.ts";
 import { buildMap, type Group, type NavMap, type Region } from "./map.ts";
-import { anywhere, next, type Position, rectNow, type Shift } from "./move.ts";
+import { anywhere, diagonally, next, type Position, rectNow, type Shift } from "./move.ts";
 
 type Boxes = Record<string, [left: number, top: number, width: number, height: number]>;
 /** The page's own containers, by the names of what is in them. */
@@ -68,9 +68,13 @@ class Walker {
     }
   }
 
-  from(name: string): this {
+  /** `column`: where the user is travelling, if not anywhere along it. */
+  from(name: string, column?: number): this {
     this.arrive(name);
     this.lane = this.rect();
+    if (column !== undefined) {
+      this.lane = { ...this.lane, left: column - 1, right: column + 1 };
+    }
     return this;
   }
 
@@ -96,9 +100,8 @@ class Walker {
     return found === null ? null : (this.names[found] ?? null);
   }
 
-  /** What lies that way at all. */
-  any(dir: Direction, options: Partial<Position>): string | null {
-    const found = anywhere(dir, { ...this.position(), ...options });
+  aslant(vertical: "up" | "down", sideways: "left" | "right"): string | null {
+    const found = diagonally(vertical, sideways, this.position());
     return found === null ? null : (this.names[found] ?? null);
   }
 
@@ -358,36 +361,90 @@ test("a panel over the page is what lies that way, even with nothing in it level
   ]);
 });
 
-describe("a stick held aside", () => {
-  /** So many degrees off a direction, to the right or down. */
-  const off = (dir: Direction, degrees: number) => {
-    const [on, across] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-    const sign = dir === "up" || dir === "left" ? -1 : 1;
-    return dir === "up" || dir === "down"
-      ? { x: across, y: on * sign }
-      : { x: on * sign, y: across };
-  };
+describe("a stick held between two directions", () => {
+  const corners = [
+    ["up", "left"],
+    ["up", "right"],
+    ["down", "left"],
+    ["down", "right"],
+  ] as const;
+  const all = (walker: () => Walker) =>
+    corners.map(([vertical, sideways]) => walker().aslant(vertical, sideways));
 
-  test("leads to the item of the next row that way, once it is meant", () => {
-    const from = () => new Walker(grid).from("01");
-    expect(from().only("down", { aim: off("down", 15) })).toBe("11");
-    expect(from().only("down", { aim: off("down", 44) })).toBe("12");
-    expect(from().only("down", { aim: off("down", -44) })).toBe("10");
+  test("in a grid, leads to the corners, and nowhere where there is none", () => {
+    expect(all(() => new Walker(grid).from("11"))).toEqual(["00", "02", "20", "22"]);
+    expect(all(() => new Walker(grid).from("00"))).toEqual([null, null, null, "11"]);
   });
 
-  test("does not go past something plainly nearer, nor leave the row it goes along", () => {
-    const list: Boxes = { a: [0, 0, 200, 40], b: [0, 60, 200, 40], far: [260, 400, 200, 40] };
-    expect(new Walker(list).from("a").only("down", { aim: off("down", 40) })).toBe("b");
-    expect(new Walker(grid).from("00").only("right", { aim: off("right", 40) })).toBe("01");
-  });
-
-  test("finds what it points at where the row has ended", () => {
+  test("below something wide, leads to the next one over from what straight down leads to", () => {
     const page: Boxes = {
-      a: [0, 0, 100, 40],
-      near: [130, 200, 100, 40],
-      pointed: [420, 260, 100, 40],
+      video: [18, 4, 850, 486],
+      reply: [25, 585, 70, 27],
+      repost: [222, 585, 73, 27],
+      like: [423, 585, 59, 27],
+      bookmark: [624, 585, 58, 27],
+      share: [822, 585, 26, 27],
     };
-    expect(new Walker(page).from("a").any("right", {})).toBe("near");
-    expect(new Walker(page).from("a").any("right", { aim: off("right", 32) })).toBe("pointed");
+    const middle = () => new Walker(page).from("video", 443);
+    expect(middle().press("down")).toEqual(["like"]);
+    expect(middle().aslant("down", "left")).toBe("repost");
+    expect(middle().aslant("down", "right")).toBe("bookmark");
+    // Travelling along the left edge, straight down is the first. What is right is seen from the middle.
+    const edge = () => new Walker(page).from("video", 40);
+    expect(edge().press("down")).toEqual(["reply"]);
+    expect(edge().aslant("down", "right")).toBe("bookmark");
+  });
+
+  test("where the next row begins on that side, leads to its first", () => {
+    const page: Boxes = { a: [0, 0, 60, 30], far: [400, 50, 60, 30], further: [500, 50, 60, 30] };
+    expect(new Walker(page).from("a").aslant("down", "right")).toBe("far");
+  });
+
+  test("does not take what straight down leads to for reaching out a little on that side", () => {
+    const page: Boxes = {
+      news: [380, 80, 90, 42],
+      asia: [340, 122, 40, 32],
+      europe: [420, 122, 57, 32],
+      latin: [478, 122, 91, 32],
+    };
+    const from = () => new Walker(page).from("news");
+    expect(from().press("down")).toEqual(["europe"]);
+    expect(from().aslant("down", "right")).toBe("latin");
+  });
+
+  test("does not go past row after row for the one thing on that side", () => {
+    const stories: Boxes = Object.fromEntries(
+      [0, 1, 2, 3, 4, 5].map((i) => [`story${i}`, [0, i * 60, 600, 50]]),
+    );
+    const page = { ...stories, tag: [700, 300, 40, 20] } satisfies Boxes;
+    expect(new Walker(page).from("story0").aslant("down", "right")).toBeNull();
+    expect(new Walker(page).from("story4").aslant("down", "right")).toBe("tag");
+  });
+
+  test("goes over first where there is no next row, and then up or down", () => {
+    const page: Boxes = { a: [0, 200, 200, 60], b: [300, 200, 200, 60], c: [300, 100, 200, 60] };
+    // Straight up from the first leads to the third as well, for want of anything else.
+    expect(new Walker(page, ["a", ["c", "b"]]).from("a").aslant("up", "right")).toBe("c");
+  });
+
+  test("never leads against either direction", () => {
+    const list: Boxes = { a: [0, 0, 200, 40], b: [0, 60, 200, 40], c: [0, 120, 200, 40] };
+    expect(all(() => new Walker(list).from("b"))).toEqual([null, null, null, null]);
+    const page: Boxes = { ...list, higher: [260, 0, 200, 40] };
+    expect(new Walker(page).from("b").aslant("down", "right")).toBeNull();
+  });
+
+  test("leads into a panel on that side from above and from below", () => {
+    const panel: Region = { box: { left: 14, top: 20, right: 695, bottom: 688 }, covers: true };
+    const page: Boxes = {
+      above: [724, 278, 60, 60],
+      icon: [724, 338, 60, 60],
+      below: [724, 398, 60, 60],
+      setup: [186, 287, 336, 28],
+    };
+    const outline: Outline = [["above", "icon", "below"], { region: panel, members: ["setup"] }];
+    const from = () => new Walker(page, outline).from("icon");
+    expect(from().aslant("up", "left")).toBe("setup");
+    expect(from().aslant("down", "left")).toBe("setup");
   });
 });

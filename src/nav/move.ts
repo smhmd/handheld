@@ -2,11 +2,6 @@ import { type Direction } from "../pad/buttons.ts";
 import { area, center, intersection, type Rect } from "../shared/geometry.ts";
 import { type NavMap, type Place, type Region } from "./map.ts";
 
-/** A stick held within so many degrees of straight is straight: thumbs are not that exact. */
-const STRAIGHT = 20;
-/** What lies this close to where a stick points is what it points at. */
-const POINTED = 25;
-
 export interface Shift {
   x: number;
   y: number;
@@ -29,8 +24,6 @@ export interface Position {
   withFloating: boolean;
   /** Whether the page has nothing more to scroll to that way. */
   isAtEnd: boolean;
-  /** Where a stick points exactly, as a vector of length 1. The D-pad has none. */
-  aim?: Shift;
 }
 
 /** Straight ahead counts as plainly nearer when it is over before the other begins. */
@@ -101,31 +94,6 @@ export function rootOf(place: Place): Place {
 
 export function floats(place: Place): boolean {
   return rootOf(place).region?.floats === true;
-}
-
-/** How many degrees a stick is off the direction it counts as. */
-function leanOf(dir: Direction, { x, y }: Shift): number {
-  const [on, off] = isVertical(dir) ? [y, x] : [x, y];
-  return (Math.atan2(off, Math.abs(on)) * 180) / Math.PI;
-}
-
-/** Whether a stick points far enough aside for that to be meant. */
-export function isLeaning(dir: Direction, aim: Shift): boolean {
-  return Math.abs(leanOf(dir, aim)) > STRAIGHT;
-}
-
-/** Where someone leaning aside gets to by the time they are level with a place. */
-function leanedLane(dir: Direction, position: Position, to: Span): Span | null {
-  const { aim, rect } = position;
-  if (!aim || !isLeaning(dir, aim)) {
-    return null;
-  }
-  const lane = laneOf(position, dir);
-  const from = along(rect, dir);
-  const on = (to.near + to.far) / 2 - (from.near + from.far) / 2;
-  const across =
-    (lane.start + lane.end) / 2 + Math.max(0, on) * Math.tan((leanOf(dir, aim) * Math.PI) / 180);
-  return { ...lane, start: across, end: across };
 }
 
 /** The part of the lane that is still beside or below the source. */
@@ -229,14 +197,12 @@ function enter(place: Place, dir: Direction, position: Position): number | null 
     : place.members
         .map((member) => {
           const span = along(rectNow(member, shifts), dir);
-          const leaned = leanedLane(dir, position, span);
-          const off = offLane(leaned ?? lane, span);
-          const centre = leaned ? leaned.start : middle;
+          const off = offLane(lane, span);
           return {
             member,
             // Overlap first, and whatever is nearest the middle of the lane among equals.
-            score: off > 0 ? off : leaned ? 0 : -shared(lane, span),
-            tie: Math.max(0, span.start - centre, centre - span.end),
+            score: off > 0 ? off : -shared(lane, span),
+            tie: Math.max(0, span.start - middle, middle - span.end),
           };
         })
         .toSorted((a, b) => a.score - b.score || a.tie - b.tie)
@@ -363,30 +329,7 @@ function panelAhead(dir: Direction, position: Position, nearest: Rect | null): n
 /** What lies that way at all, by the measure Android uses: straight counts for much more than near. */
 export function anywhere(dir: Direction, position: Position): number | null {
   const lane = laneOf(position, dir);
-  return (
-    pointedAt(dir, position) ??
-    first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)))
-  );
-}
-
-/** With a stick, what lies where it points, if it points aside. */
-export function pointedAt(dir: Direction, position: Position): number | null {
-  const { aim, rect } = position;
-  if (!aim || !isLeaning(dir, aim)) {
-    return null;
-  }
-  const from = along(rect, dir);
-  const [on, across] = [(from.near + from.far) / 2, (from.start + from.end) / 2];
-  return first(
-    ranked(dir, position, (to, distance) => {
-      // The nearest point of it: something large is pointed at anywhere.
-      const wanted = across + (to.near - on) * Math.tan((leanOf(dir, aim) * Math.PI) / 180);
-      const aside = Math.min(to.end, Math.max(to.start, wanted)) - across;
-      const angle = (Math.atan2(aside, Math.max(1, to.near - on)) * 180) / Math.PI;
-      const off = Math.abs(angle - leanOf(dir, aim));
-      return off > POINTED ? null : (distance + Math.abs(aside)) * (1 + off / POINTED);
-    }),
-  );
+  return first(ranked(dir, position, (to, distance) => distance + 2 * offLane(lane, to)));
 }
 
 /** Where the check decided that a press should lead, unless the page has moved since. */
@@ -441,4 +384,107 @@ export function next(dir: Direction, position: Position): number | null {
   // Below the end of a short column, what is left of the one beside it comes before what is under both.
   const aside = isOut && isVertical(dir) ? anywhere(dir, position) : null;
   return isBefore(aside, box) ? aside : stop;
+}
+
+/** A row is not walked further than this to reach the side a diagonal is meant for. */
+const MOST_OVER = 12;
+
+/** Whether a place reaches well past another that way, or has its middle there. */
+function isFurther(from: Rect, to: Rect, dir: Direction): boolean {
+  const [a, b] = [along(from, dir), along(to, dir)];
+  return b.near + b.far > a.near + a.far + 2 || b.far > a.far + (a.far - a.near);
+}
+
+/** Whether a place is to one side as seen from the middle of another, rather than straight on. */
+function isAside(from: Rect, to: Rect, dir: Direction): boolean {
+  const [a, b] = [along(from, dir), along(to, dir)];
+  return b.near > (a.near + a.far) / 2;
+}
+
+/**
+ * Where a stick held between two directions leads: in the next row, the next one over on that side.
+ * Nobody aims along a line. From something wide, a line down and to the left still ends below its
+ * middle, when what people mean is the button to the left of that. Null if that side has nothing.
+ *
+ * `inPage` is for going up and down, which has rules of its own about what floats over a page.
+ */
+export function diagonally(
+  vertical: Direction,
+  sideways: Direction,
+  position: Position,
+  inPage: Position = position,
+): number | null {
+  const { map, rect, shifts } = position;
+  const from = (stop: number, dir: Direction): number | null => {
+    const at = map.leaves[stop];
+    const box = at && rectNow(at, shifts);
+    return box
+      ? next(dir, { ...(isVertical(dir) ? inPage : position), at, rect: box, lane: box })
+      : null;
+  };
+  const isMeant = (stop: number | null): stop is number => {
+    const leaf = stop === null ? undefined : map.leaves[stop];
+    const box = leaf && rectNow(leaf, shifts);
+    return box !== undefined && isFurther(rect, box, vertical) && isAside(rect, box, sideways);
+  };
+
+  // The next row, and along it to that side. Where it begins over there, its first is the one.
+  const below = next(vertical, inPage);
+  const row = below === null ? undefined : map.leaves[below];
+  const rowBox = row && rectNow(row, shifts);
+  if (isMeant(below) && rowBox && along(rowBox, sideways).near >= along(rect, sideways).far - 4) {
+    return below;
+  }
+  let over = below;
+  for (let count = 0; over !== null && count < MOST_OVER; count += 1) {
+    over = from(over, sideways);
+    if (isMeant(over)) {
+      return over;
+    }
+  }
+
+  // Or the next one over, and from there to the next row.
+  const beside = next(sideways, position);
+  const corner = beside === null ? null : from(beside, vertical);
+  if (isMeant(corner)) {
+    return corner;
+  }
+
+  // A panel is meant as a whole, wherever in it the one thing to land on is.
+  const panel = beside === null ? undefined : map.leaves[beside] && rootOf(map.leaves[beside]);
+  if (
+    panel &&
+    (panel.region?.covers || panel.region?.isPanel) &&
+    along(rectNow(panel, shifts), vertical).far > along(rect, vertical).far
+  ) {
+    return beside;
+  }
+
+  // Or anything over there, but not past more than one row that has nothing there.
+  return inCorner(
+    vertical,
+    sideways,
+    inPage,
+    rowBox && distanceTo(rect, rowBox, vertical) + 2 * (rowBox.bottom - rowBox.top),
+  );
+}
+
+/** Anything on that side further up or down, the nearest first, as far as `reach`. */
+export function inCorner(
+  vertical: Direction,
+  sideways: Direction,
+  position: Position,
+  reach = Infinity,
+): number | null {
+  const { rect } = position;
+  const own = along(rect, vertical);
+  const isLeft = sideways === "left";
+  const middle = (own.start + own.end) / 2;
+  return first(
+    ranked(vertical, position, ({ start, end }, distance) => {
+      const isThere = isLeft ? end < middle : start > middle;
+      const gap = Math.max(0, isLeft ? own.start - end : start - own.end);
+      return isThere && distance <= reach ? Math.hypot(distance, gap) : null;
+    }),
+  );
 }

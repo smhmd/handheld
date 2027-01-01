@@ -86,8 +86,8 @@ export type PlayerOp =
 export type AgentCommand =
   | { type: "wake" }
   | { type: "sleep" }
-  /** `aim`: where the stick points exactly, as a vector of length 1. */
-  | { type: "move"; dir: Direction; aim?: { x: number; y: number } }
+  /** `aside`: the other direction, for a stick held between two. */
+  | { type: "move"; dir: Direction; aside?: Direction }
   /** Focus arrives from the parent frame, or by cursor when `at` is set. */
   | { type: "enter"; dir: Direction }
   | { type: "leave" }
